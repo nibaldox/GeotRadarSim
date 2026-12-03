@@ -35,6 +35,8 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 
 ## What it does
 
+- Estimates wall scan time from the visible azimuth arc and configurable scan time; parallel networks take the slowest radar.
+
 - **Line of sight per cell.** Each terrain cell is classified as visible, in shadow, out of range, outside the field
   of view or without data, for the radar position and limits you set.
 - **Quality layers.** Visible cells are painted by surface incidence or by the projection of an assumed

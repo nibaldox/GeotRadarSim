@@ -25,6 +25,8 @@ validado. **No** calcula ni mide SNR, potencia recibida, probabilidad de detecci
 
 ### Una posición de radar
 
+**Parámetros** permite configurar el tiempo de barrido de fábrica. La barra de cifras y **Resultados** muestran el tiempo de la pared, proporcional al arco visible; en una red en paralelo cuenta el radar más lento. Son valores por defecto de la aplicación o ingresados por el usuario; solo el PS-2000 coincide con su ficha (360° en 120 s).
+
 1. En **Terreno**, carga un archivo DXF o STL con **Cargar STL / DXF**, o carga el rajo de ejemplo con
    **Terreno sintético**.
 2. En **Radar**, elige un **Modelo de radar**. En **Parámetros** puedes modificar rango, elevación, azimut y
@@ -150,6 +152,8 @@ modelo de propagación ni una calidad de radar validada.
     el área.
 
 ## Exportes
+
+El informe para reunión incluye el tiempo por radar y de la red; las filas de metadatos del CSV incluyen tiempo congelado, origen, barrido de fábrica, arco de pared, segundos y alcance, además del tiempo de red con varios radares. Un análisis sin tiempo congelado no agrega filas de escaneo. El PDF técnico no cambia.
 
 Los exportes están al pie de la barra lateral y usan el análisis activo compatible.
 

@@ -683,12 +683,13 @@ export async function exportPDF(
 export async function exportCSV(
   snapshot: AnalysisSnapshot,
   customResult?: LOSResponse,
-  context?: QualityExportContext
+  context?: QualityExportContext,
+  scan?: import("../utils/scanTime").ScanTimeExport,
 ): Promise<Blob> {
   if (!snapshot || !customResult) {
     throw new Error("No hay datos de análisis para exportar. Calcula primero la cobertura LOS.");
   }
-  return generateCSVBlob(snapshot, customResult, context);
+  return scan === undefined ? generateCSVBlob(snapshot, customResult, context) : generateCSVBlob(snapshot, customResult, context, scan);
 }
 
 function inflateLOSResult(

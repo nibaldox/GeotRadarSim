@@ -35,6 +35,8 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 
 ## Qué hace
 
+- Estima el tiempo de escaneo de la pared a partir del arco visible y del tiempo configurable; en una red en paralelo cuenta el radar más lento.
+
 - **Línea de visión por celda.** Cada celda del terreno se clasifica como visible, en sombra, fuera de rango, fuera
   del campo de visión o sin datos, según la posición y los límites del radar que configures.
 - **Capas de calidad.** Las celdas visibles se pintan por incidencia superficial o por la proyección de un movimiento

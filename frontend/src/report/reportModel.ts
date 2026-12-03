@@ -36,6 +36,7 @@ import type {
 } from "../types/api";
 import { isValidQualityPolicy } from "../utils/qualityMetrics";
 import { factoryAzimuthSector } from "../utils/radarSector";
+import { radarScanTime, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
 import type { QualityPolicy } from "../utils/qualityMetrics";
 import { buildQualityExportContext, metricForVisualizationMode } from "../utils/qualityReport";
 import { aoiMaskForGrid, computeAoiCoverage, validateAoiPolygon } from "../utils/aoi";
@@ -322,7 +323,8 @@ const sameOverrides = (left: AnalysisRadarOverrides, right: AnalysisRadarOverrid
 const sameRadar = (left: AnalysisRadarSnapshot, right: AnalysisRadarSnapshot): boolean =>
   left.radarId === right.radarId && left.radarModelId === right.radarModelId &&
   left.position.x === right.position.x && left.position.y === right.position.y &&
-  left.position.z === right.position.z && sameOverrides(left.overrides, right.overrides);
+  left.position.z === right.position.z && sameOverrides(left.overrides, right.overrides) &&
+  ((!left.scan && !right.scan) || (!!left.scan && !!right.scan && left.scan.timeMin === right.scan.timeMin && left.scan.overridden === right.scan.overridden && left.scan.factorySweepDeg === right.scan.factorySweepDeg));
 
 interface ResolvedRadar {
   radar: AnalysisRadarSnapshot;
@@ -385,7 +387,8 @@ function resolveFromDeployed(snapshot: AnalysisSnapshot, deployed: readonly Depl
       elMin: current.elMin ?? null, elMax: current.elMax ?? null,
       azCenter: current.azCenter ?? null, azWidth: current.azWidth ?? null,
     };
-    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides }, radar)) {
+    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides, scan: radar.scan }, radar) ||
+        (current.scanTimeMin ?? null) !== (radar.scan?.overridden ? radar.scan.timeMin : null)) {
       throw mismatched(index, "radar o posición");
     }
     if (!current.result) throw missing(index);
@@ -537,6 +540,8 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
   const terrain = copyTerrain(inputs);
   const aoi = captureAoi(inputs);
   const ctx: MetricContext = { inputs, mask: aoi.mask };
+  const scanGrid = scanGridFromMetadata(metadata);
+  const { radars: _scanRadars, ...scan } = summarizeScanTimes(snapshot, resolved.map(r => r.result), scanGrid, aoi.mask);
   const cellArea = metadata.resolution * metadata.resolution;
   const multi = count > 1;
 
@@ -569,6 +574,7 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
       cellStates: own.cell_states.slice(),
       qualityValues,
       metrics,
+      scan: radarScanTime(radar, own, scanGrid, aoi.mask),
       exclusiveAreaM2: multi ? exclusiveCells * cellArea : null,
     };
   });
@@ -597,6 +603,7 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
     metric: inputs.metric,
     qualityModel: result.quality_model ?? null,
     radars: Object.freeze(radars),
+    scan,
     union,
     aoi: aoi.model,
     provenance: { generation: snapshot.generation, sourceAnalysisIds: Object.freeze([...snapshot.sourceAnalysisIds]) },

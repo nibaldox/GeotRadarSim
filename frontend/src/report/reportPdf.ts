@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { renderReportRaster, unionQualityCounts } from "./reportRaster";
 import { formatQualityThreshold, metricLabel } from "../utils/qualityMetrics";
+import { formatRadarScan, formatScanDuration, formatScanSummary } from "../utils/scanTime";
 import { REPORT_COVER_SLOT } from "./reportCover3d";
 import { zlibSync } from "fflate";
 import type { ReportCoverImage, ReportMapTarget, ReportModel, ReportRaster } from "./types";
@@ -103,18 +104,18 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
   autoTable(doc, { ...tableStyle, startY: 33, head: [["Radar", "Modelo", "Este (m)", "Norte (m)", "Cota (m)", "Altura sobre el terreno (m)", "Alcance (m)", "Azimut y apertura"]], body: model.radars.map(r => [r.label, r.modelName ?? "Sin datos", num(r.position.x,1), num(r.position.y,1), num(r.position.z,1), num(r.heightAboveGround,1), num(r.rangeM,1), direction(r.azimuthDeg,r.apertureDeg)]) });
   const tableEnd = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   text("Cobertura", M, tableEnd + 7, 11, "#1f2a44", "bold");
-  autoTable(doc, { ...tableStyle, startY: tableEnd + 10, head: [["Radar", "Visibilidad", "Cobertura útil", "Área útil", "Área visible exclusiva", "Cobertura útil del área"]], body: model.radars.map(r => [r.label, pct(r.metrics.visiblePct), pct(r.metrics.usefulPct), ha(r.metrics.usefulAreaM2), ha(r.exclusiveAreaM2), pct(r.metrics.aoi?.usefulPct)]) });
+  autoTable(doc, { ...tableStyle, startY: tableEnd + 10, head: [["Radar", "Visibilidad", "Cobertura útil", "Área útil", "Área visible exclusiva", "Cobertura útil del área", "Escaneo de la pared"]], body: model.radars.map(r => [r.label, pct(r.metrics.visiblePct), pct(r.metrics.usefulPct), ha(r.metrics.usefulAreaM2), ha(r.exclusiveAreaM2), pct(r.metrics.aoi?.usefulPct), formatRadarScan(r.scan)]) });
   for (const radar of model.radars) {
     doc.addPage(); heading(radar.label); const r = map({ kind: "radar", index: radar.index }, M, 30, 180, 153);
     let y = 36; const line = (label: string, value: string) => { text(label, 200, y, 8, "#6b7280"); text(value, 200, y + 5, 10, "#1f2a44", "bold"); y += 14; };
-    line("Modelo", radar.modelName ?? "Sin datos"); line("Visibilidad", pct(radar.metrics.visiblePct)); line("Cobertura útil", pct(radar.metrics.usefulPct)); line("Área útil", ha(radar.metrics.usefulAreaM2)); line("Cobertura útil del área", pct(radar.metrics.aoi?.usefulPct)); line("Coordenadas", `E ${num(radar.position.x,1)}  N ${num(radar.position.y,1)}  Cota ${num(radar.position.z,1)} m`);
+    line("Modelo", radar.modelName ?? "Sin datos"); line("Visibilidad", pct(radar.metrics.visiblePct)); line("Cobertura útil", pct(radar.metrics.usefulPct)); line("Área útil", ha(radar.metrics.usefulAreaM2)); line("Cobertura útil del área", pct(radar.metrics.aoi?.usefulPct)); line("Tiempo de escaneo", radar.scan.timeMin !== null && radar.scan.factorySweepDeg !== null ? `${formatScanDuration(radar.scan.timeMin * 60)} por barrido de ${num(radar.scan.factorySweepDeg, 0)}°` : "Sin datos"); line("Escaneo de la pared", formatRadarScan(radar.scan) + (radar.scan.status === "ok" ? ` (arco de ${num(radar.scan.arcDeg, 1)}°)` : "")); line("Coordenadas", `E ${num(radar.position.x,1)}  N ${num(radar.position.y,1)}  Cota ${num(radar.position.z,1)} m`);
     if (!model.union && model.aoi) { text(`Área a monitorear: ${ha(model.aoi.areaM2)}`, 200, y, 8); y += 7; }
     text("Colores del mapa", 200, y, 9, "#1f2a44", "bold"); y += 5; for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 2.5, 3, 3, "F"); text(item.label, 205, y, 8); y += 5; }
   }
   if (model.union) {
     doc.addPage(); heading("Cobertura consolidada"); const r = map({ kind: "union" }, M, 30, 180, 153); let y = 36;
     text("Unión", 200, y, 10, "#1f2a44", "bold"); y += 6;
-    const unionItems = [["Visibilidad", pct(model.union.metrics.visiblePct)], ["Cobertura útil", pct(model.union.metrics.usefulPct)], ["Área útil", ha(model.union.metrics.usefulAreaM2)], ["Visible por 2 o más radares", ha(model.union.overlapAreaM2)], ["Cobertura útil del área", pct(model.union.metrics.aoi?.usefulPct)], ...(model.aoi ? [["Área a monitorear", ha(model.aoi.areaM2)]] : [])];
+    const unionItems = [["Visibilidad", pct(model.union.metrics.visiblePct)], ["Cobertura útil", pct(model.union.metrics.usefulPct)], ["Área útil", ha(model.union.metrics.usefulAreaM2)], ["Visible por 2 o más radares", ha(model.union.overlapAreaM2)], ["Cobertura útil del área", pct(model.union.metrics.aoi?.usefulPct)], ...(model.aoi ? [["Área a monitorear", ha(model.aoi.areaM2)]] : []), ["Escaneo de la red", formatScanSummary({ ...model.scan, radars: model.radars.map(r => r.scan) })]];
     const pair = (label: string, value: string, x: number, top: number) => { text(label, x, top, 8, "#6b7280"); text(value, x, top + 4, 11, "#1f2a44", "bold"); };
     unionItems.forEach(([label, value], i) => pair(label!, value!, 200 + (i % 2) * 44, y + Math.floor(i / 2) * 11));
     y += Math.ceil(unionItems.length / 2) * 11 + 4; text("Por radar", 200, y, 10, "#1f2a44", "bold"); y += 6;
@@ -149,8 +150,8 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     ["Cómo leer", ["Los colores muestran bandas de calidad geométrica en los mapas individuales y cantidad de radares que ven cada zona en el mapa consolidado.", ...(model.union ? [model.metric === "INCIDENCE"
       ? "Calidad consolidada: cada zona toma la mejor calidad entre los radares que la ven, con los mismos colores de los mapas individuales."
       : "Calidad consolidada: cada zona combina los radares que la ven con la media cuadrática de su proyección (raíz del promedio de los cuadrados), no con la mejor de ellas. Usa los mismos colores de los mapas individuales."] : []), "El azimut se mide en grados: 0° es el norte."]],
-    ["Definiciones", ["Visibilidad: proporción de posiciones candidatas visibles. Cobertura útil: proporción del terreno objetivo que alcanza el umbral de calidad elegido.", "Área visible exclusiva: zona visible solo por un radar. Visible por 2 o más radares: zona vista por varios radares."]],
-    ["Limitaciones", ["Es un cálculo geométrico. El área es planimétrica. Las coordenadas usan el sistema del archivo, sin un sistema geodésico declarado."]],
+    ["Definiciones", ["Visibilidad: proporción de posiciones candidatas visibles. Cobertura útil: proporción del terreno objetivo que alcanza el umbral de calidad elegido.", "Área visible exclusiva: zona visible solo por un radar. Visible por 2 o más radares: zona vista por varios radares.", "Escaneo de la pared: tiempo que tarda cada radar en barrer el arco de azimut que contiene lo que ve (dentro del área a monitorear, si hay una), a la velocidad de su tiempo de escaneo. Con varios radares, que escanean a la vez, el de la red es el del más lento."]],
+    ["Limitaciones", ["Es un cálculo geométrico. El área es planimétrica. Las coordenadas usan el sistema del archivo, sin un sistema geodésico declarado.", "Los tiempos de escaneo son valores por defecto de la aplicación o ingresados por el usuario, no datos de fabricante (salvo el CHCNAV PS-2000, cuya ficha publica 360° en 120 s). No consideran la elevación."]],
     ["Procedencia", [`Terreno: malla ${model.terrain.cols} × ${model.terrain.rows} celdas de ${num(model.terrain.resolution, 1)} m`, `Análisis: ${model.radars.length} ${model.radars.length === 1 ? "seleccionado" : "seleccionados"} en el historial`, `Política: nivel medio desde ${num(model.policy.mediumMin, 2)}; nivel alto desde ${num(model.policy.highMin, 2)}.`, `Métrica: ${model.metric === "INCIDENCE" ? "incidencia" : "proyección de movimiento"}. Modelo: ${model.qualityModel ?? "Sin datos"}. Fecha: ${date(model.createdAtIso)}.`]]
   ];
   for (const [i, [title, paragraphs]] of sections.entries()) {

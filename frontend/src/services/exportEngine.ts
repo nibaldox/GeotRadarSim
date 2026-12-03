@@ -15,6 +15,11 @@ import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 import { metricLabel } from "../utils/qualityMetrics";
 import { validateQualityExportContext } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
+import type { ScanTimeExport } from "../utils/scanTime";
+
+export class ScanExportContextError extends Error {
+  constructor() { super("El contexto de escaneo no corresponde al análisis."); this.name = "ScanExportContextError"; }
+}
 
 function csvText(value: string): string {
   const dangerous = /^[=+@\-\t\r]/.test(value);
@@ -240,8 +245,10 @@ export function generatePDFBlob(
 export function generateCSVBlob(
   snapshot: AnalysisSnapshot,
   losResult: LOSResponse,
-  context?: QualityExportContext
+  context?: QualityExportContext,
+  scan?: ScanTimeExport,
 ): Blob {
+  if (scan && (scan.generation !== snapshot.generation || scan.sourceAnalysisIds.length !== snapshot.sourceAnalysisIds.length || scan.sourceAnalysisIds.some((id, i) => id !== snapshot.sourceAnalysisIds[i]) || scan.summary.radars.length !== snapshot.radars.length)) throw new ScanExportContextError();
   const qualityContext = verifiedContext(context, snapshot, losResult);
   const rows: string[] = [];
   rows.push("# GeotRadarSim — Coverage Analysis");
@@ -259,7 +266,24 @@ export function generateCSVBlob(
     rows.push(`# ${prefix} Position Z,${formatFinite(radar.position.z, 3)}`);
     const overrides = formatRadarOverrides(radar.overrides);
     if (overrides) rows.push(`# ${prefix} Overrides,${csvText(overrides)}`);
+    if (scan) {
+      const s = scan.summary.radars[index]!;
+      const number = (n: number | null, digits?: number) => typeof n === "number" && Number.isFinite(n) ? (digits === undefined ? String(n) : n.toFixed(digits)) : "Sin datos";
+      const outcome = (n: number | null, digits: number) => s.status === "no-visible" ? "Sin celdas visibles" : s.status !== "ok" ? "Sin datos" : number(n, digits);
+      rows.push(`# ${prefix} Tiempo de escaneo min,${number(s.timeMin)}`);
+      rows.push(`# ${prefix} Tiempo de escaneo origen,${radar.scan ? (radar.scan.overridden ? "ajustado" : "perfil") : "Sin datos"}`);
+      rows.push(`# ${prefix} Barrido de fábrica grados,${number(s.factorySweepDeg)}`);
+      rows.push(`# ${prefix} Arco de la pared grados,${outcome(s.arcDeg, 2)}`);
+      rows.push(`# ${prefix} Escaneo de la pared s,${outcome(s.wallSeconds, 1)}`);
+    }
   });
+  if (scan) {
+    rows.push(`# Escaneo de la pared alcance,${scan.summary.scope === "aoi" ? "área a monitorear" : "todo lo visible"}`);
+    if (snapshot.radars.length >= 2) {
+      const s = scan.summary;
+      rows.push(`# Escaneo de la red s,${s.status === "no-visible" ? "Sin celdas visibles" : s.status === "ok" && s.networkSeconds !== null && Number.isFinite(s.networkSeconds) ? s.networkSeconds.toFixed(1) : "Sin datos"}`);
+    }
+  }
   rows.push(`# Visibilidad (candidatos) %,${formatPercentValue(losResult.coverage_pct)}`);
   rows.push(`# Completitud %,${formatPercentValue(losResult.completeness_pct)}`);
   rows.push(`# Visible Area m2,${formatFinite(losResult.visible_area_m2, 2)}`);

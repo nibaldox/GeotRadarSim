@@ -25,6 +25,8 @@ GeotRadarSim is a geometric terrain-analysis aid, not a validated radar or radio
 
 ### One radar position
 
+**Parámetros** accepts a scan time for the factory sweep. The figures bar and **Resultados** show the wall scan time, proportional to the visible azimuth arc; parallel radar networks use the slowest radar. Values are app defaults or user inputs, except that PS-2000's 360° in 120 s matches its datasheet.
+
 1. In **Terreno** (Terrain), load a DXF or STL file with **Cargar STL / DXF** (Load STL / DXF), or load the example
    pit with **Terreno sintético** (Synthetic terrain).
 2. In **Radar**, choose a **Modelo de radar** (radar model). **Parámetros** (Parameters) lets you override range,
@@ -151,6 +153,8 @@ propagation model or validated radar quality.
     can be stopped with **Detener**. A result is discarded if the terrain, the band policy or the area changes.
 
 ## Exports
+
+The meeting report includes scan time per radar and for the network; CSV metadata rows include the frozen time, origin, factory sweep, wall arc, wall seconds and scope, plus network seconds for multiple radars. An analysis with no frozen scan time adds no scan rows. The technical PDF is unchanged.
 
 The footer of the sidebar holds the exports. All of them use the active compatible analysis.
 

@@ -62,6 +62,24 @@ The system SHALL include CHCNAV PS-2000 with its 5000 m maximum range, ±30° ve
 - WHEN coverage analysis runs
 - THEN the system applies its 5000 m range and full 360° horizontal coverage to ray-casting
 
+### Requirement: Radar Scan Time
+
+The system SHALL freeze the effective scan time and factory sweep with each analysis and estimate wall scan time from visible nodes. The configured time is an application default or user input, not a manufacturer claim; PS-2000 alone matches its datasheet (360° in 120 s).
+
+#### Scenario: Default scan time per model
+
+- GIVEN a bundled profile without an override
+- WHEN an analysis starts
+- THEN GroundProbe SSR-FX, IBIS-ArcSAR360 and Reutech MSR use 4 minutes and CHCNAV PS-2000 uses 2 minutes for the factory sweep
+
+#### Scenario: Wall scan time
+
+- GIVEN visible nodes and a valid area to monitor, when present
+- WHEN the wall time is calculated
+- THEN the time is proportional to the smallest azimuth arc containing the visible nodes inside that area, without elevation, or all visible nodes if the area contains no valid nodes
+- AND parallel radars take the time of the slowest radar
+- AND a wall arc wider than the factory sweep can take longer than the configured time
+
 ### Requirement: Model Parameter Extensibility
 
 The system SHOULD allow adding new radar models via configuration without code changes.

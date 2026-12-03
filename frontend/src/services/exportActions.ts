@@ -6,6 +6,10 @@ import { exportPDF, exportCSV } from "./api";
 import { buildQualityExportContext, metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
+import { useAoiStore } from "../store/aoiStore";
+import { aoiMaskForGrid } from "../utils/aoi";
+import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
+import type { ScanTimeExport } from "../utils/scanTime";
 
 export type ExportFormat = "pdf" | "csv" | "png";
 export type ExportErrorCode = "INVALID_FORMAT" | "NOT_AVAILABLE" | "SUPERSEDED" | "CANVAS_NOT_FOUND" | "IMAGE_EMPTY" | "EXPORT_FAILED";
@@ -24,13 +28,14 @@ export const sameTerrainKey = (
   right: Readonly<{ terrain_id: string; epoch: number }> | null,
 ): boolean => !!left && !!right && left.terrain_id === right.terrain_id && left.epoch === right.epoch;
 
-function cloneAnalysisSnapshot(snapshot: AnalysisSnapshot): AnalysisSnapshot {
+export function cloneAnalysisSnapshot(snapshot: AnalysisSnapshot): AnalysisSnapshot {
   return {
     terrainKey: { ...snapshot.terrainKey }, analysisId: snapshot.analysisId,
     sourceAnalysisIds: [...snapshot.sourceAnalysisIds], generation: snapshot.generation,
     radars: snapshot.radars.map((radar) => ({
       radarId: radar.radarId, radarModelId: radar.radarModelId,
       position: { ...radar.position }, overrides: { ...radar.overrides },
+      ...(radar.scan ? { scan: { timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg } } : {}),
     })),
   };
 }
@@ -54,6 +59,25 @@ export function captureQualityContext(snapshot: AnalysisSnapshot, result: LOSRes
   });
 }
 
+/** Captura sincrónica; cualquier fuente irresoluble produce cifras no disponibles. */
+export function captureScanExport(snapshot: AnalysisSnapshot, result: LOSResponse): ScanTimeExport | undefined {
+  if (!snapshot.radars.some(radar => radar.scan !== undefined)) return undefined;
+  const fallback: ScanTimeExport = {
+    generation: snapshot.generation, sourceAnalysisIds: [...snapshot.sourceAnalysisIds],
+    summary: { status: "unavailable", networkSeconds: null, slowestIndex: null, scope: "visible", radars: snapshot.radars.map(() => ({ status: "unavailable", timeMin: null, factorySweepDeg: null, arcDeg: null, wallSeconds: null })) },
+  };
+  try {
+    const terrain = useTerrainStore.getState(), analysis = useAnalysisStore.getState(), area = useAoiStore.getState();
+    if (!terrain.metadata || !terrain.grid || !sameTerrainKey(terrain.terrainKey, snapshot.terrainKey) || terrain.metadata.terrain_id !== snapshot.terrainKey.terrain_id) return fallback;
+    let mask: Uint8Array | null = null;
+    if (area.polygon && sameTerrainKey(area.terrainKey, snapshot.terrainKey)) {
+      try { mask = aoiMaskForGrid({ grid: terrain.grid, bounds: terrain.metadata.bounds, resolution: terrain.metadata.resolution }, area.polygon); } catch { mask = null; }
+    }
+    const results = individualResultsFor(snapshot, { losResult: result, unifiedLos: analysis.unifiedLos, history: analysis.history, deployedRadars: analysis.deployedRadars });
+    return { generation: fallback.generation, sourceAnalysisIds: fallback.sourceAnalysisIds, summary: summarizeScanTimes(snapshot, results, scanGridFromMetadata(terrain.metadata), mask) };
+  } catch { return fallback; }
+}
+
 /** Prepare only; the caller must confirm and recheck provenance before downloading. */
 export async function prepareExport(format: ExportFormat): Promise<PreparedExport> {
   if (format !== "pdf" && format !== "csv" && format !== "png") throw new ExportError("INVALID_FORMAT");
@@ -72,9 +96,10 @@ export async function prepareExport(format: ExportFormat): Promise<PreparedExpor
     } else {
       const qualityContext = captureQualityContext(snapshot, result);
       const exportableSnapshot = cloneAnalysisSnapshot(snapshot);
+      const scanExport = format === "csv" ? captureScanExport(snapshot, result) : undefined;
       blob = format === "pdf"
         ? await exportPDF(exportableSnapshot, result, qualityContext ?? undefined)
-        : await exportCSV(exportableSnapshot, result, qualityContext ?? undefined);
+        : await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport);
       filename = format === "pdf" ? `coverage-report-${terrainId}.pdf` : `coverage-data-${terrainId}.csv`;
     }
     if (!isCurrentExport(snapshot, result)) throw new ExportError("SUPERSEDED");

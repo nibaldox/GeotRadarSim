@@ -1,4 +1,5 @@
 import type { QualityPolicy } from "../utils/qualityMetrics";
+import type { RadarScanTime, ScanTimeSummary } from "../utils/scanTime";
 
 export type ReportMetric = "INCIDENCE" | "PROJECTION";
 export type ReportErrorCode =
@@ -37,6 +38,7 @@ export interface ReportRadar {
   cellStates: Uint8Array;             // copia del estado LOS individual, fila mayor
   qualityValues: Float32Array | null; // índice de la métrica vigente por celda, NaN si falta
   metrics: ReportCoverageMetrics;
+  scan: RadarScanTime;
   exclusiveAreaM2: number | null;     // null cuando hay un solo radar
 }
 
@@ -67,6 +69,7 @@ export interface ReportModel {
   metric: ReportMetric;
   qualityModel: string | null;
   radars: readonly ReportRadar[];     // 1..8
+  scan: Omit<ScanTimeSummary, "radars">;
   union: ReportUnion | null;          // null si hay un solo radar
   aoi: { vertices: readonly { x: number; y: number }[]; areaM2: number } | null;
   provenance: { generation: number; sourceAnalysisIds: readonly string[] };

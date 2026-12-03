@@ -1,5 +1,6 @@
 import { LOSCellState } from "../types/api";
 import { RADAR_COLORS } from "../store/analysisStore";
+import { wallArcDeg } from "../utils/scanTime";
 import type { ReportCoverageMetrics, ReportModel, ReportRadar } from "./types";
 
 const ROWS = 30;
@@ -9,7 +10,7 @@ const SIZE = ROWS * COLS;
 const CELL_AREA = RES * RES;
 
 /** Grilla sintética con pendiente, loma y un hueco; no contiene datos reales. */
-function makeFixture(radarCount: 1 | 3): ReportModel {
+function makeFixture(radarCount: 1 | 2 | 3): ReportModel {
   const elevations = new Float32Array(SIZE);
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
@@ -70,6 +71,8 @@ function makeFixture(radarCount: 1 | 3): ReportModel {
       }
     }
     const groundZ = elevations[radarRow * COLS + radarCol]!;
+    const mask = Uint8Array.from({ length: SIZE }, (_, i) => inAoi(i) && Number.isFinite(elevations[i]) ? 1 : 0);
+    const arcDeg = wallArcDeg(cellStates, { rows: ROWS, cols: COLS, resolution: RES, minX: 0, minY: 0 }, radarCol * RES, radarRow * RES, mask)!;
     return {
       index, label: `Radar ${index + 1}`, radarId: `radar-${index + 1}`, modelId: "synthetic-model",
       modelName: "Modelo sintético", color: RADAR_COLORS[index]!,
@@ -77,11 +80,12 @@ function makeFixture(radarCount: 1 | 3): ReportModel {
       heightAboveGround: 5, rangeM: 150, azimuthDeg: null, apertureDeg: null,
       analysisId: `analysis-${index + 1}`, cellStates, qualityValues,
       metrics: metrics(cellStates, qualityValues), exclusiveAreaM2: radarCount === 1 ? null : 0,
+      scan: { status: "ok", timeMin: 4, factorySweepDeg: 360, arcDeg, wallSeconds: arcDeg * 240 / 360 },
     };
   });
 
   let union: ReportModel["union"] = null;
-  if (radarCount === 3) {
+  if (radarCount > 1) {
     const cellStates = new Uint8Array(SIZE);
     const visibleCount = new Uint8Array(SIZE);
     const qualityValues = new Float32Array(SIZE).fill(NaN);
@@ -108,9 +112,10 @@ function makeFixture(radarCount: 1 | 3): ReportModel {
       bounds: { min_x: 0, max_x: (COLS - 1) * RES, min_y: 0, max_y: (ROWS - 1) * RES,
         min_z: Math.min(...validElevations), max_z: Math.max(...validElevations) }, elevations },
     policy: { mediumMin: 0.3, highMin: 0.7 }, metric: "INCIDENCE", qualityModel: "geometric-v2",
-    radars, union, aoi, provenance: { generation: 1, sourceAnalysisIds: radars.map((radar) => radar.analysisId) },
+    radars, union, aoi, scan: { status: "ok", scope: "aoi", networkSeconds: Math.max(...radars.map(r => r.scan.wallSeconds!)), slowestIndex: radars.reduce((best, r, i) => r.scan.wallSeconds! > radars[best]!.scan.wallSeconds! ? i : best, 0) }, provenance: { generation: 1, sourceAnalysisIds: radars.map((radar) => radar.analysisId) },
   };
 }
 
+export function reportFixture2(): ReportModel { return makeFixture(2); }
 export function reportFixture3(): ReportModel { return makeFixture(3); }
 export function reportFixture1(): ReportModel { return makeFixture(1); }
