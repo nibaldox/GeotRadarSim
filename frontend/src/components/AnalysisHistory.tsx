@@ -7,7 +7,9 @@ import { computeQualitySummary, metricLabel } from "../utils/qualityMetrics";
 import type { QualityMetric, QualitySummary } from "../utils/qualityMetrics";
 import { QualitySummaryView } from "./QualitySummaryView";
 import { Section } from "./ui/Section";
-import { radarMarkerColor } from "../hooks/useGlobalQuality";
+import { radarMarkerColor, sameTerrain, useActiveAoiMask } from "../hooks/useGlobalQuality";
+import { useAoiStore } from "../store/aoiStore";
+import { formatRadarScan, radarScanTime, scanGridFromMetadata } from "../utils/scanTime";
 import "../styles/history.css";
 
 const formatPercent = (value: number | null | undefined) =>
@@ -28,6 +30,8 @@ export function AnalysisHistory() {
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const visualizationMode = useVectorStore((s) => s.visualizationMode);
   const policy = useQualityPolicyStore((s) => s.policy);
+  const mask = useActiveAoiMask();
+  const areaKey = useAoiStore((s) => s.terrainKey);
   const metric = metricForMode(visualizationMode);
 
   // Per-entry current quality summary with terrain/epoch guards; reclassified
@@ -52,6 +56,12 @@ export function AnalysisHistory() {
     }),
     [history, terrainGrid, terrainMetadata, terrainKey, metric, policy],
   );
+
+  const scans = useMemo(() => history.map((entry) => {
+    const radar = entry.snapshot?.radars[0];
+    if (!radar || !terrainMetadata || !sameTerrain(terrainKey, entry.snapshot?.terrainKey)) return "Sin datos";
+    return formatRadarScan(radarScanTime(radar, entry.result, scanGridFromMetadata(terrainMetadata), sameTerrain(areaKey, entry.snapshot?.terrainKey) ? mask : null));
+  }), [history, terrainMetadata, terrainKey, areaKey, mask]);
 
   if (history.length === 0) return null;
 
@@ -97,6 +107,7 @@ export function AnalysisHistory() {
               {open && <div className="history-detail">
                 <div>E {entry.position.x.toFixed(0)} · N {entry.position.y.toFixed(0)} · Cota {entry.position.z.toFixed(0)} m</div>
                 <div>{entry.timestamp}</div>
+                <div className="history-scan">Escaneo de la pared: {scans[idx]}</div>
                 <QualitySummaryView compact summary={summary} metricLabel={metricLabel(metric)}
                   coveragePct={entry.coveragePct} completenessPct={entry.result.completeness_pct ?? null} />
               </div>}

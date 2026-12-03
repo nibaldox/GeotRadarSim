@@ -13,3 +13,4 @@
 .history-remove:hover { color: var(--danger); }
 .history-clear { color: var(--danger); font-size: 10px; white-space: nowrap; }
 .history-detail { padding: 4px 0 8px 20px; display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-secondary); }
+.history-scan { font-size: 11px; }

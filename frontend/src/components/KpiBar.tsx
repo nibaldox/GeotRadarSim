@@ -10,6 +10,7 @@
  */
 
 import { useGlobalQuality } from "../hooks/useGlobalQuality";
+import { formatScanSummary } from "../utils/scanTime";
 
 /** Same percent format as «Resultados» (QualitySummaryView / AoiCoverageView). */
 export function formatKpiPercent(value: number | null): string {
@@ -22,7 +23,7 @@ export function formatKpiHectares(areaM2: number | null): string {
 }
 
 export function KpiBar() {
-  const { summary, guarded, visibility, aoi, radarColors } = useGlobalQuality();
+  const { summary, guarded, visibility, aoi, radarColors, scan } = useGlobalQuality();
   if (!summary || guarded) return null;
 
   const items: Array<{ key: string; label: string; value: string }> = [
@@ -31,6 +32,7 @@ export function KpiBar() {
     { key: "area", label: "Área útil", value: formatKpiHectares(summary.usefulAreaM2) },
   ];
   if (aoi) items.push({ key: "aoi", label: "Área a monitorear", value: formatKpiPercent(aoi.usefulPct) });
+  if (scan) items.push({ key: "scan", label: "Escaneo de la pared", value: formatScanSummary(scan) });
 
   return (
     <div className="kpi-bar" role="group" aria-label="Cifras del análisis" data-testid="kpi-bar">

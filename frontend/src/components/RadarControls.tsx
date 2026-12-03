@@ -10,6 +10,7 @@ import { useAnalysisStore } from "../store/analysisStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { Section } from "./ui/Section";
 import { factoryAzimuthSector } from "../utils/radarSector";
+import { profileScanTimeMin } from "../utils/scanTime";
 import { CUSTOM_RADARS_STORAGE_KEY, isCustomRadarId } from "../services/customRadars";
 import type { CustomRadarPattern } from "../services/customRadars";
 import "../styles/panels.css";
@@ -23,6 +24,7 @@ interface CustomRadarDraft {
   elMaxDeg: string;
   pattern: CustomRadarPattern;
   apertureDeg: string;
+  scanTimeMin: string;
 }
 
 const EMPTY_DRAFT: CustomRadarDraft = {
@@ -34,6 +36,7 @@ const EMPTY_DRAFT: CustomRadarDraft = {
   elMaxDeg: "30",
   pattern: "SAR360",
   apertureDeg: "120",
+  scanTimeMin: "4",
 };
 
 /** Empty or non-numeric text becomes NaN so validation rejects it instead of reading 0. */
@@ -55,6 +58,8 @@ export function RadarControls() {
   const azCenterOverride = useAnalysisStore((s) => s.azCenterOverride);
   const azWidthOverride = useAnalysisStore((s) => s.azWidthOverride);
   const setAzimuthOverrides = useAnalysisStore((s) => s.setAzimuthOverrides);
+  const scanTimeOverride = useAnalysisStore((s) => s.scanTimeOverride);
+  const setScanTimeOverride = useAnalysisStore((s) => s.setScanTimeOverride);
   const addCustomRadar = useAnalysisStore((s) => s.addCustomRadar);
   const removeCustomRadar = useAnalysisStore((s) => s.removeCustomRadar);
   const refreshCustomRadars = useAnalysisStore((s) => s.refreshCustomRadars);
@@ -146,6 +151,7 @@ export function RadarControls() {
       elMaxDeg: draftNumber(draft.elMaxDeg),
       pattern: draft.pattern,
       apertureDeg: draftNumber(draft.apertureDeg),
+      scanTimeMin: draftNumber(draft.scanTimeMin),
     });
     if (!result.ok) {
       setCustomError(result.error);
@@ -182,6 +188,7 @@ export function RadarControls() {
     [elMaxOverride, selectedRadar.elevation_max_deg],
     [azCenterOverride, factoryCenter],
     [azWidthOverride, factoryWidth],
+    [scanTimeOverride, profileScanTimeMin(selectedRadar)],
   ].filter(([value, factory]) => value != null && value !== factory).length : 0;
   const summary = selectedRadar
     ? `${selectedRadar.display_name ?? "—"} · ${displayNumber(rangeMinOverride ?? selectedRadar.min_range_m ?? null)}–${displayNumber(rangeMaxOverride ?? selectedRadar.max_range_m ?? null)} m · ${displayNumber(azWidthOverride ?? factorySector?.widthDeg)}°`
@@ -216,6 +223,7 @@ export function RadarControls() {
               <option value="RAR">Sector</option>
             </select></label>
             <label htmlFor="custom-radar-aperture">Apertura (°)<input id="custom-radar-aperture" type="number" className="select-box" value={draft.apertureDeg} onChange={(e) => updateDraft("apertureDeg", e.target.value)} disabled={draft.pattern !== "RAR" || terrainTransitioning} /></label>
+            <label htmlFor="custom-radar-scan-time">Tiempo de escaneo (min)<input id="custom-radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" value={draft.scanTimeMin} onChange={(e) => updateDraft("scanTimeMin", e.target.value)} disabled={terrainTransitioning} /></label>
           </div>
           <div className="panel-custom-actions">
             <button type="button" className="btn-compact" onClick={handleSaveCustom} disabled={terrainTransitioning}>Guardar</button>
@@ -224,7 +232,7 @@ export function RadarControls() {
           {customError && <span className="panel-custom-error" role="alert" title={customError}>{customError}</span>}
         </div>}
         {selectedRadar && <Section id="radar-params" title="Parámetros" summary={adjustedCount === 0 ? "de fábrica" : `${adjustedCount} ${adjustedCount === 1 ? "ajustado" : "ajustados"}`} defaultOpen={false} storageKey="geotradar-collapse-radar-params">
-          <div className="panel-muted">Fábrica: rango {selectedRadar.min_range_m}–{selectedRadar.max_range_m} m, apertura {factoryWidth}°{factorySector?.centerDeg != null ? ` (azimut ${factorySector.centerDeg}°)` : ""}{selectedRadar.h_beam_width_deg !== factoryWidth ? ` · haz ${selectedRadar.h_beam_width_deg}°` : ""} · Escáner: {selectedRadar.scan_pattern}</div>
+          <div className="panel-muted">Fábrica: rango {selectedRadar.min_range_m}–{selectedRadar.max_range_m} m, apertura {factoryWidth}°{factorySector?.centerDeg != null ? ` (azimut ${factorySector.centerDeg}°)` : ""}{selectedRadar.h_beam_width_deg !== factoryWidth ? ` · haz ${selectedRadar.h_beam_width_deg}°` : ""} · Escáner: {selectedRadar.scan_pattern} · barrido completo en {profileScanTimeMin(selectedRadar)} min</div>
           <div className="panel-overrides field-row">
             <label htmlFor="radar-range-min">Rango mín (m)<input id="radar-range-min" type="number" className="select-box" placeholder={String(selectedRadar.min_range_m)} value={rangeMinOverride ?? ""} onChange={(e) => setRangeOverrides(e.target.value ? Number(e.target.value) : null, rangeMaxOverride)} disabled={terrainTransitioning} /></label>
             <label htmlFor="radar-range-max">Rango máx (m)<input id="radar-range-max" type="number" className="select-box" placeholder={String(selectedRadar.max_range_m)} value={rangeMaxOverride ?? ""} onChange={(e) => setRangeOverrides(rangeMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
@@ -232,6 +240,7 @@ export function RadarControls() {
             <label htmlFor="radar-el-max">Elev. máx (°)<input id="radar-el-max" type="number" className="select-box" placeholder={String(selectedRadar.elevation_max_deg)} value={elMaxOverride ?? ""} onChange={(e) => setElevationOverrides(elMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
             <label htmlFor="radar-az-center">Azimut (°)<input id="radar-az-center" type="number" className="select-box" placeholder={String(factoryCenter)} value={azCenterOverride ?? ""} onChange={(e) => setAzimuthOverrides(e.target.value ? Number(e.target.value) : null, azWidthOverride)} disabled={terrainTransitioning} /></label>
             <label htmlFor="radar-az-width">Apertura (°)<input id="radar-az-width" type="number" className="select-box" placeholder={String(factoryWidth)} value={azWidthOverride ?? ""} onChange={(e) => setAzimuthOverrides(azCenterOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
+            <label htmlFor="radar-scan-time">Tiempo de escaneo (min)<input id="radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" placeholder={String(profileScanTimeMin(selectedRadar))} value={scanTimeOverride ?? ""} onChange={(e) => setScanTimeOverride(e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
           </div>
         </Section>}
         <span className="cs-label">Posición</span>

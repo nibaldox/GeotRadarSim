@@ -16,14 +16,25 @@
  */
 
 import { metricLabel } from "../utils/qualityMetrics";
-import { useGlobalSummary } from "../hooks/useGlobalQuality";
+import { useGlobalQuality } from "../hooks/useGlobalQuality";
+import { formatRadarScan, formatScanDuration, formatScanSummary } from "../utils/scanTime";
+import type { RadarScanTime } from "../utils/scanTime";
 import { QualitySummaryView } from "./QualitySummaryView";
 import { AoiCoverageView } from "./AoiCoverageView";
 import { useAnalysisStore } from "../store/analysisStore";
 import "../styles/results.css";
 
+function radarDetail(radar: RadarScanTime): string {
+  const arc = radar.arcDeg === null ? "—" : radar.arcDeg.toFixed(1);
+  const sweep = radar.factorySweepDeg === null ? "—" : radar.factorySweepDeg.toFixed(1);
+  return `arco de ${arc}° de ${sweep}° en ${formatScanDuration(radar.timeMin === null ? null : radar.timeMin * 60)}`;
+}
+
 export function QualityDashboard() {
-  const { summary, guarded, metric, visibility, completeness, hasResult } = useGlobalSummary();
+  const { summary, guarded, metric, visibility, completeness, scan, radarColors } = useGlobalQuality();
+  const hasResult = useAnalysisStore((s) => !!s.losResult);
+  const scope = scan ? `${scan.scope === "aoi" ? "Arco de lo visible dentro del área a monitorear" : "Arco de todo lo visible"}${scan.radars.length >= 2 ? ` · ${scan.radars.length} radares en paralelo: cuenta el más lento` : ""}` : "";
+  const slowest = scan?.slowestIndex == null ? null : scan.radars[scan.slowestIndex];
   // A result (or a restored history entry) can outlive its custom profile; the snapshot keeps
   // only the model id, so say so instead of leaving the model-dependent figures unexplained.
   const missingProfile = useAnalysisStore((s) =>
@@ -55,6 +66,11 @@ export function QualityDashboard() {
           del historial para ver el resumen de calidad.
         </div>
       )}
+      {!guarded && hasResult && scan && <div className="results-scan">
+        <div title={slowest ? `Radar ${scan.slowestIndex! + 1}: ${radarDetail(slowest)}` : undefined}><strong>Escaneo de la pared:</strong> {formatScanSummary(scan)}</div>
+        <div className="results-scan-scope" title={scope}>{scope}</div>
+        {scan.radars.length >= 2 && <div className="results-scan-radars"><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} title={`Radar ${i + 1}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
+      </div>}
       {missingProfile && (
         <div role="note" data-testid="quality-missing-profile">
           El perfil de este análisis ya no existe; los parámetros del modelo no están disponibles.

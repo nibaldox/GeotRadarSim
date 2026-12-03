@@ -25,6 +25,10 @@ import { useAoiStore } from "../store/aoiStore";
 import { computeQualitySummary } from "../utils/qualityMetrics";
 import type { QualityMetric, QualitySummary } from "../utils/qualityMetrics";
 import { aoiMaskForGrid, computeAoiCoverage } from "../utils/aoi";
+import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
+import type { ScanTimeSummary } from "../utils/scanTime";
+import type { AnalysisSnapshot } from "../types/api";
+type TerrainKey = AnalysisSnapshot["terrainKey"];
 
 export const metricForMode = (mode: "QUALITY" | "SENSITIVITY"): QualityMetric =>
   mode === "SENSITIVITY" ? "PROJECTION" : "INCIDENCE";
@@ -53,12 +57,15 @@ type MaskOutcome = { ok: true; mask: ReturnType<typeof aoiMaskForGrid> } | { ok:
 const maskSlot: { current: CacheSlot<MaskOutcome> | null } = { current: null };
 type AoiCoverage = ReturnType<typeof computeAoiCoverage> | null;
 const coverageSlot: { current: CacheSlot<AoiCoverage> | null } = { current: null };
+const scanSlot: { current: CacheSlot<ScanTimeSummary> | null } = { current: null };
+export const sameTerrain = (a: TerrainKey | null | undefined, b: TerrainKey | null | undefined): boolean => !!a && !!b && a.terrain_id === b.terrain_id && a.epoch === b.epoch;
 
 /** Test-only: drop the shared caches so a test starts from a cold state. */
 export function resetGlobalQualityCacheForTests(): void {
   summarySlot.current = null;
   maskSlot.current = null;
   coverageSlot.current = null;
+  scanSlot.current = null;
 }
 
 // ─── Global summary (moved from QualityDashboard) ───────────────────────────
@@ -125,6 +132,22 @@ export interface AoiCoverageState {
   coverage: AoiCoverage;
 }
 
+export function useActiveAoiMask(): Uint8Array | null {
+  const polygon = useAoiStore((s) => s.polygon);
+  const areaKey = useAoiStore((s) => s.terrainKey);
+  const grid = useTerrainStore((s) => s.grid);
+  const metadata = useTerrainStore((s) => s.metadata);
+  const terrainKey = useTerrainStore((s) => s.terrainKey);
+  const loading = useTerrainStore((s) => s.loading);
+  const transitioning = useAnalysisStore((s) => s.terrainTransitioning);
+  if (!polygon || !grid || !metadata || loading || transitioning || !sameTerrain(terrainKey, areaKey) || metadata.terrain_id !== terrainKey?.terrain_id) return null;
+  const outcome = cached(maskSlot, [grid, metadata.bounds, metadata.resolution, polygon], (): MaskOutcome => {
+    try { return { ok: true, mask: aoiMaskForGrid({ grid, bounds: metadata.bounds, resolution: metadata.resolution }, polygon) }; }
+    catch { return { ok: false }; }
+  });
+  return outcome.ok ? outcome.mask : null;
+}
+
 /** `current` keeps its old meaning: the caller asserts the global summary is current. */
 export function useAoiCoverage(current: boolean): AoiCoverageState {
   const polygon = useAoiStore((s) => s.polygon);
@@ -133,6 +156,7 @@ export function useAoiCoverage(current: boolean): AoiCoverageState {
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const terrainLoading = useTerrainStore((s) => s.loading);
+  const mask = useActiveAoiMask();
   const losResult = useAnalysisStore((s) => s.losResult);
   const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
   const analysisKey = useAnalysisStore((s) => s.terrainKey);
@@ -145,17 +169,10 @@ export function useAoiCoverage(current: boolean): AoiCoverageState {
   let coverage: AoiCoverage = null;
   if (current && polygon && grid && metadata && losResult && !loading && !multiLoading && !terrainLoading && !terrainTransitioning && same(terrainKey, areaKey) && same(terrainKey, analysisKey) && same(terrainKey, activeSnapshot?.terrainKey ?? null) && metadata.terrain_id === terrainKey?.terrain_id) {
     try {
-      const outcome = cached(maskSlot, [grid, metadata.bounds, metadata.resolution, polygon], (): MaskOutcome => {
-        try {
-          return { ok: true, mask: aoiMaskForGrid({grid,bounds:metadata.bounds,resolution:metadata.resolution},polygon) };
-        } catch {
-          return { ok: false };
-        }
-      });
-      if (!outcome.ok) throw new Error("AOI mask unavailable");
+      if (!mask) throw new Error("AOI mask unavailable");
       const metric = mode === 'SENSITIVITY' ? 'PROJECTION' : 'INCIDENCE';
-      coverage = cached(coverageSlot, [losResult, outcome.mask, policy, metric, grid, metadata.resolution, terrainKey, activeSnapshot], () =>
-        computeAoiCoverage(losResult, outcome.mask, policy, {
+      coverage = cached(coverageSlot, [losResult, mask, policy, metric, grid, metadata.resolution, terrainKey, activeSnapshot], () =>
+        computeAoiCoverage(losResult, mask, policy, {
           metric,
           terrainGrid: grid,
           terrainResolution: metadata.resolution,
@@ -177,6 +194,7 @@ export interface GlobalQuality {
   visibility: number | null;
   completeness: number | null;
   aoi: { usefulPct: number | null; visiblePct: number | null; cellCount: number } | null;
+  scan: ScanTimeSummary | null;
   /** Viewer marker colors of the radars in the active union (snapshot order). */
   radarColors: string[];
 }
@@ -186,6 +204,20 @@ export function useGlobalQuality(): GlobalQuality {
   // Same `current` the dashboard has always passed to the area view.
   const { coverage } = useAoiCoverage(!!summary && !guarded);
   const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
+  const losResult = useAnalysisStore((s) => s.losResult);
+  const unifiedLos = useAnalysisStore((s) => s.unifiedLos);
+  const history = useAnalysisStore((s) => s.history);
+  const deployedRadars = useAnalysisStore((s) => s.deployedRadars);
+  const metadata = useTerrainStore((s) => s.metadata);
+  const terrainKey = useTerrainStore((s) => s.terrainKey);
+  const areaKey = useAoiStore((s) => s.terrainKey);
+  const activeMask = useActiveAoiMask();
+  let scan: ScanTimeSummary | null = null;
+  if (summary && !guarded && activeSnapshot && metadata && sameTerrain(terrainKey, activeSnapshot.terrainKey)) {
+    const mask = sameTerrain(areaKey, activeSnapshot.terrainKey) ? activeMask : null;
+    const results = individualResultsFor(activeSnapshot, { losResult, unifiedLos, history, deployedRadars });
+    scan = cached(scanSlot, [activeSnapshot, metadata, mask, ...results], () => summarizeScanTimes(activeSnapshot, results, scanGridFromMetadata(metadata), mask));
+  }
   const radarColors = useMemo(
     () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarMarkerColor(index)) : []),
     [summary, activeSnapshot],
@@ -194,5 +226,5 @@ export function useGlobalQuality(): GlobalQuality {
     () => (coverage ? { usefulPct: coverage.usefulPct, visiblePct: coverage.visiblePct, cellCount: coverage.aoiCellCount } : null),
     [coverage],
   );
-  return { summary, guarded, metric, visibility, completeness, aoi, radarColors };
+  return { summary, guarded, metric, visibility, completeness, aoi, scan, radarColors };
 }
