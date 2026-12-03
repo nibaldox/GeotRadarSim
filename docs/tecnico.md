@@ -153,7 +153,7 @@ modelo de propagación ni una calidad de radar validada.
 
 ## Exportes
 
-El informe para reunión incluye el tiempo por radar y de la red; las filas de metadatos del CSV incluyen tiempo congelado, origen, barrido de fábrica, arco de pared, segundos y alcance, además del tiempo de red con varios radares. Un análisis sin tiempo congelado no agrega filas de escaneo. El PDF técnico no cambia.
+El informe para reunión incluye el tiempo por radar y de la red; indica si el arco corresponde al área a monitorear o a todo lo visible, según el alcance efectivo del cálculo. Las filas de metadatos del CSV incluyen tiempo congelado, origen, barrido de fábrica, arco de pared, segundos y alcance, además del tiempo de red con varios radares. Un análisis sin tiempo congelado no agrega filas de escaneo. El PDF técnico no cambia.
 
 Los exportes están al pie de la barra lateral y usan el análisis activo compatible.
 

@@ -1,3 +1,4 @@
+import { useTerrainStore } from "../store/terrainStore";
 import { describe, it, expect } from "vitest";
 import { generateCSVBlob, ScanExportContextError } from "./exportEngine";
 import { captureScanExport, cloneAnalysisSnapshot } from "./exportActions";
@@ -15,6 +16,33 @@ describe("CSV de escaneo", () => {
     expect(csv).toContain("# Escaneo de la pared alcance,todo lo visible");
     expect(await generateCSVBlob(snapshot, result).text()).not.toContain("# Radar Tiempo de escaneo min");
   });
+  it("redondea minutos a dos decimales sin alterar el valor congelado", async () => {
+    const value = 0.1 + 0.2;
+    const context = { ...scan, summary: { ...scan.summary, radars: [{ ...scan.summary.radars[0]!, timeMin: value }] } };
+    const csv = await generateCSVBlob(snapshot, result, undefined, context).text();
+    expect(csv).toContain("# Radar Tiempo de escaneo min,0.3\n");
+    expect(context.summary.radars[0]!.timeMin).toBe(value);
+  });
+  it("el respaldo no atribuye origen cuando el tiempo es sin datos", async () => {
+    const context = captureScanExport(snapshot, result)!;
+    expect(context.summary.radars[0]!.timeMin).toBeNull();
+    const csv = await generateCSVBlob(snapshot, result, undefined, context).text();
+    expect(csv).toContain("# Radar Tiempo de escaneo origen,Sin datos");
+  });
+  it("preserva dos decimales del arco y omite la red para un radar", async () => {
+    const csv = await generateCSVBlob(snapshot, result, undefined, scan).text();
+    expect(csv).toContain("# Radar Arco de la pared grados,90.00");
+    expect(csv).not.toContain("# Escaneo de la red s,");
+  });
+  it("expresa la ausencia de celdas visibles por radar y red", async () => {
+    const two = { ...snapshot, sourceAnalysisIds: ["a", "b"], radars: [snapshot.radars[0]!, snapshot.radars[0]!] };
+    const missing = { status: "no-visible" as const, timeMin: 4, factorySweepDeg: 360, arcDeg: null, wallSeconds: null };
+    const context: ScanTimeExport = { ...scan, sourceAnalysisIds: ["a", "b"], summary: { ...scan.summary, status: "no-visible", networkSeconds: null, radars: [missing, missing] } };
+    const csv = await generateCSVBlob(two, result, undefined, context).text();
+    expect(csv).toContain("# Radar 1 Arco de la pared grados,Sin celdas visibles");
+    expect(csv).toContain("# Radar 2 Escaneo de la pared s,Sin celdas visibles");
+    expect(csv).toContain("# Escaneo de la red s,Sin celdas visibles");
+  });
   it("rechaza generación, ids, orden y cantidad distintos", () => {
     const two = { ...snapshot, sourceAnalysisIds: ["a", "b"], radars: [snapshot.radars[0]!, snapshot.radars[0]!] };
     const context = { ...scan, sourceAnalysisIds: ["a", "b"], summary: { ...scan.summary, radars: [scan.summary.radars[0]!, scan.summary.radars[0]!] } };
@@ -28,7 +56,7 @@ describe("CSV de escaneo", () => {
     const bad = { ...scan.summary.radars[0]!, timeMin: Infinity, factorySweepDeg: NaN, arcDeg: NaN, wallSeconds: Infinity };
     const context: ScanTimeExport = { ...scan, sourceAnalysisIds: ["a", "b"], summary: { ...scan.summary, scope: "aoi", networkSeconds: Infinity, radars: [scan.summary.radars[0]!, bad] } };
     const csv = await generateCSVBlob(two, result, undefined, context).text();
-    for (const row of ["# Radar 1 Tiempo de escaneo origen,perfil", "# Radar 2 Tiempo de escaneo origen,ajustado", "# Radar 2 Tiempo de escaneo min,Sin datos", "# Radar 2 Barrido de fábrica grados,Sin datos", "# Radar 2 Arco de la pared grados,Sin datos", "# Radar 2 Escaneo de la pared s,Sin datos", "# Escaneo de la pared alcance,área a monitorear", "# Escaneo de la red s,Sin datos"]) expect(csv).toContain(row);
+    for (const row of ["# Radar 1 Tiempo de escaneo origen,perfil", "# Radar 2 Tiempo de escaneo origen,Sin datos", "# Radar 2 Tiempo de escaneo min,Sin datos", "# Radar 2 Barrido de fábrica grados,Sin datos", "# Radar 2 Arco de la pared grados,Sin datos", "# Radar 2 Escaneo de la pared s,Sin datos", "# Escaneo de la pared alcance,área a monitorear", "# Escaneo de la red s,Sin datos"]) expect(csv).toContain(row);
     expect(csv).not.toMatch(/NaN|Infinity/);
     expect(csv.indexOf("# Escaneo de la red s")).toBeLessThan(csv.indexOf("row,col,"));
   });
@@ -49,6 +77,7 @@ describe("CSV de escaneo", () => {
     expect(csv).toContain("# Radar 2 Escaneo de la pared s,Sin datos");
   });
   it("mantiene contexto unavailable para scan con terreno vencido", async () => {
+    useTerrainStore.setState({ terrainKey: { terrain_id: "t", epoch: 2 }, grid: [[0]], metadata: { terrain_id: "t", bounds: { min_x: 0, min_y: 0, min_z: 0, max_x: 0, max_y: 0, max_z: 0 }, resolution: 1, grid_rows: 1, grid_cols: 1 } } as never);
     const captured = captureScanExport(snapshot, result);
     expect(captured?.summary.status).toBe("unavailable");
     const csv = await generateCSVBlob(snapshot, result, undefined, captured).text();

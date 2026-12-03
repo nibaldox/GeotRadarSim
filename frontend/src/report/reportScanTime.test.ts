@@ -4,7 +4,7 @@ import { generateManagementReportPdf } from "./reportPdf";
 import { buildReportModel } from "./reportModel";
 import type { ReportInputs } from "./reportModel";
 import { mergeResults } from "../store/analysisStore";
-import { radarScanTime, scanGridFromMetadata } from "../utils/scanTime";
+import { radarScanTime, scanGridFromMetadata, formatRadarScan, formatScanDuration } from "../utils/scanTime";
 import { aoiMaskForGrid } from "../utils/aoi";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
@@ -43,6 +43,34 @@ describe("escaneo en el informe", () => {
     const spoof = { ...input, source: { kind: "history", entries: [entry] } } as unknown as ReportInputs;
     expect(() => buildReportModel(spoof)).toThrowError(expect.objectContaining({ code: "MISMATCHED_RADAR_RESULT" }));
   });
+  it("rechaza tiempos distintos de la red desplegada", () => {
+    const input = inputs(1);
+    if (input.source.kind !== "multi") throw new Error("source");
+    input.source.deployed[0]!.scanTimeMin = 3;
+    expect(() => buildReportModel(input)).toThrowError(expect.objectContaining({ code: "MISMATCHED_RADAR_RESULT" }));
+  });
+  it.each(["overridden", "factorySweepDeg", "missing"] as const)("rechaza historial con scan alterado: %s", field => {
+    const input = inputs(1), radar = input.snapshot.radars[0]!;
+    const changed = field === "missing" ? undefined : { ...radar.scan!, [field]: field === "overridden" ? true : 150 };
+    const historical = { ...input.snapshot, radars: [{ ...radar, scan: changed }] };
+    const entry = { snapshot: historical, result: input.result, terrain_id: input.terrainKey.terrain_id, terrain_epoch: input.terrainKey.epoch };
+    const spoof = { ...input, source: { kind: "history", entries: [entry] } } as unknown as ReportInputs;
+    expect(() => buildReportModel(spoof)).toThrowError(expect.objectContaining({ code: "MISMATCHED_RADAR_RESULT" }));
+  });
+  it("el PDF muestra los valores individuales, de red y las unidades correctas", async () => {
+    const model = reportFixture2();
+    const bytes = new Uint8Array(await generateManagementReportPdf(model).arrayBuffer());
+    let text = ""; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    const count = (s: string) => text.split(s).length - 1;
+    const slow = model.scan.slowestIndex!;
+    model.radars.forEach((r, i) => {
+      const value = formatRadarScan(r.scan);
+      expect(text).toContain(`(${value} \\(arco de`);
+      expect(count(`(${value}) Tj`)).toBe(i === slow ? 2 : 1);
+    });
+    expect(formatScanDuration(model.scan.networkSeconds)).toBe(formatRadarScan(model.radars[slow]!.scan));
+    expect(text).toContain(`${formatScanDuration(240)} por barrido de 360`);
+  });
   it("representa legado sin scan como no disponible", () => {
     const input = inputs(1), radar = input.snapshot.radars[0]!;
     const legacy = { ...input, snapshot: { ...input.snapshot, radars: [{ ...radar, scan: undefined }] } };
@@ -52,6 +80,16 @@ describe("escaneo en el informe", () => {
     const fixture = reportFixture2();
     expect(fixture.radars).toHaveLength(2);
     fixture.union!.visibleCount.forEach((count, i) => expect(count).toBe(fixture.radars.filter(r => r.cellStates[i] === 5).length));
+  });
+  it.each(["aoi", "visible"] as const)("declara el alcance %s en la definición y por radar", async scope => {
+    const model = reportFixture2();
+    model.scan.scope = scope;
+    const bytes = new Uint8Array(await generateManagementReportPdf(model).arrayBuffer());
+    let text = ""; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    const normalized = [...text.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map(m => m[1]!.replace(/\\([()\\])/g, "$1")).join(" ").replace(/\s+/g, " ");
+    const label = scope === "aoi" ? "dentro del área a monitorear" : "todo lo visible";
+    expect(normalized.split(`Escaneo de la pared (${label})`).length - 1).toBe(2);
+    expect(normalized).toContain(`arco de azimut ${scope === "aoi" ? label : "de todo lo visible"}`);
   });
   it("muestra la columna, el detalle individual y la red", async () => {
     const bytes = new Uint8Array(await generateManagementReportPdf(reportFixture3()).arrayBuffer());

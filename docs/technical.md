@@ -154,7 +154,7 @@ propagation model or validated radar quality.
 
 ## Exports
 
-The meeting report includes scan time per radar and for the network; CSV metadata rows include the frozen time, origin, factory sweep, wall arc, wall seconds and scope, plus network seconds for multiple radars. An analysis with no frozen scan time adds no scan rows. The technical PDF is unchanged.
+The meeting report includes scan time per radar and for the network and states whether the arc covers the monitoring area or everything visible, according to the effective calculation scope; CSV metadata rows include the frozen time, origin, factory sweep, wall arc, wall seconds and scope, plus network seconds for multiple radars. An analysis with no frozen scan time adds no scan rows. The technical PDF is unchanged.
 
 The footer of the sidebar holds the exports. All of them use the active compatible analysis.
 

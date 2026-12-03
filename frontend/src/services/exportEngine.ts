@@ -270,8 +270,8 @@ export function generateCSVBlob(
       const s = scan.summary.radars[index]!;
       const number = (n: number | null, digits?: number) => typeof n === "number" && Number.isFinite(n) ? (digits === undefined ? String(n) : n.toFixed(digits)) : "Sin datos";
       const outcome = (n: number | null, digits: number) => s.status === "no-visible" ? "Sin celdas visibles" : s.status !== "ok" ? "Sin datos" : number(n, digits);
-      rows.push(`# ${prefix} Tiempo de escaneo min,${number(s.timeMin)}`);
-      rows.push(`# ${prefix} Tiempo de escaneo origen,${radar.scan ? (radar.scan.overridden ? "ajustado" : "perfil") : "Sin datos"}`);
+      rows.push(`# ${prefix} Tiempo de escaneo min,${typeof s.timeMin === "number" && Number.isFinite(s.timeMin) ? String(Number(s.timeMin.toFixed(2))) : "Sin datos"}`);
+      rows.push(`# ${prefix} Tiempo de escaneo origen,${radar.scan && s.timeMin !== null && Number.isFinite(s.timeMin) ? (radar.scan.overridden ? "ajustado" : "perfil") : "Sin datos"}`);
       rows.push(`# ${prefix} Barrido de fábrica grados,${number(s.factorySweepDeg)}`);
       rows.push(`# ${prefix} Arco de la pared grados,${outcome(s.arcDeg, 2)}`);
       rows.push(`# ${prefix} Escaneo de la pared s,${outcome(s.wallSeconds, 1)}`);
