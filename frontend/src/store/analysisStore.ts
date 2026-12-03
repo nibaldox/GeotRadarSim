@@ -608,7 +608,6 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                   .filter((historyEntry) => entryMatchesKey(historyEntry, snapshot.terrainKey))
                   .map((historyEntry) => ({ ...historyEntry, selected: false }));
                 const identity = nextAnalysisIdentity(currentHistory, lastHistoryNumber);
-                lastHistoryNumber = identity.number;
                 const analysisSnapshot = createAnalysisSnapshot(
                   snapshot.terrainKey,
                   [{
@@ -634,6 +633,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                   terrain_epoch: snapshot.terrainKey.epoch,
                   snapshot: analysisSnapshot,
                 };
+                lastHistoryNumber = identity.number;
                 published = true;
                 return {
                   losResult: statusResp.result,

@@ -48,6 +48,8 @@ describe("identidad del historial", () => {
   it("reinicia al vaciar el historial y al cambiar de terreno", async () => {
     await publish(); await publish(); useAnalysisStore.getState().clearHistory(); await publish();
     expect(identities()[0]?.number).toBe(1);
+    await publish();
+    expect(identities().map(x => x?.number)).toEqual([2, 1]);
     useAnalysisStore.getState().beginTerrainTransition();
     useAnalysisStore.getState().activateTerrain({ terrain_id: "B", epoch: 2 });
     useAnalysisStore.getState().setRadarPosition({ x: 2, y: 2, z: 2 }); await publish("B");
@@ -67,6 +69,33 @@ describe("identidad del historial", () => {
     useAnalysisStore.getState().setRadarPosition({ x: 2, y: 2, z: 2 });
     resolve({ job_id: "job-2", status: "COMPLETED", created_at: "now", result });
     await Promise.resolve(); await publish();
+    expect(identities().map(x => x?.number)).toEqual([2, 1]);
+  });
+  it("el guard interno descarta una invalidación posterior al chequeo externo sin consumir número", async () => {
+    await publish();
+    let fired = false;
+    vi.mocked(getLOSJob).mockImplementationOnce(async job_id => {
+      const response = { job_id, status: "COMPLETED", created_at: "now" };
+      Object.defineProperty(response, "result", { get() {
+        if (!fired) { fired = true; useAnalysisStore.getState().setRadarPosition({ x: 2, y: 2, z: 2 }); }
+        return result;
+      } });
+      return response as Awaited<ReturnType<typeof getLOSJob>>;
+    });
+    await publish();
+    expect(fired).toBe(true);
+    expect(identities().map(x => x?.number)).toEqual([1]);
+    await publish();
+    expect(identities().map(x => x?.number)).toEqual([2, 1]);
+  });
+  it("no consume número si construir la entrada falla", async () => {
+    await publish();
+    const hostile = { ...result };
+    Object.defineProperty(hostile, "coverage_pct", { get() { throw new Error("resultado hostil"); } });
+    vi.mocked(getLOSJob).mockImplementationOnce(async job_id => ({ job_id, status: "COMPLETED", created_at: "now", result: hostile }));
+    await publish();
+    expect(identities().map(x => x?.number)).toEqual([1]);
+    await publish();
     expect(identities().map(x => x?.number)).toEqual([2, 1]);
   });
   it("congela identidades y las preserva en la unión en orden del historial", async () => {

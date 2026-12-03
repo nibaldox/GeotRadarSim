@@ -41,6 +41,46 @@ describe("identidad pura", () => {
     const mixed = snap(identity(3), undefined);
     expect(radarLabel(mixed, 0)).toBe("Radar 1"); expect(radarColor(mixed, 0, "legacy")).toBe("legacy");
   });
+  it("retorna una copia congelada tras una sola lectura de cada propiedad", () => {
+    let numbers = 0, colors = 0;
+    const source = { get number() { if (++numbers > 1) throw Error("number"); return 1; }, get color() { if (++colors > 1) throw Error("color"); return ANALYSIS_COLORS[0]!; } };
+    const found = validIdentity(source);
+    expect(found).toEqual(identity(1)); expect(Object.is(found, source)).toBe(false); expect(Object.isFrozen(found)).toBe(true);
+    expect(numbers).toBe(1); expect(colors).toBe(1);
+    expect(snapshotIdentities(snap(source))).toBeNull();
+  });
+  it("rechaza funciones con propiedades de identidad válidas", () => {
+    expect(validIdentity(Object.assign(() => {}, identity(1)))).toBeNull();
+  });
+  it("contiene getters hostiles, arrays dispersos y objetos array-like", () => {
+    const boom = () => { throw Error("hostil"); };
+    const radar = Object.defineProperty({}, "identity", { get: boom });
+    const badSnapshot = Object.defineProperty({}, "radars", { get: boom }) as AnalysisSnapshot;
+    const badEntry = Object.defineProperty({}, "snapshot", { get: boom });
+    const proxied = new Proxy([radar], { get() { return boom(); } });
+    expect(entryIdentity(badEntry)).toBeNull();
+    expect(entryIdentity({ snapshot: snap(radar) })).toBeNull();
+    expect(entryIdentity({ snapshot: { radars: { length: 1, 0: { identity: identity(1) } } } as unknown as AnalysisSnapshot })).toBeNull();
+    expect(snapshotIdentities(badSnapshot)).toBeNull();
+    expect(snapshotIdentities({ radars: proxied } as unknown as AnalysisSnapshot)).toBeNull();
+    expect(snapshotIdentities({ radars: 7 } as unknown as AnalysisSnapshot)).toBeNull();
+    expect(snapshotIdentities({ radars: new Array(1) } as unknown as AnalysisSnapshot)).toBeNull();
+    expect(radarLabel(badSnapshot, 0)).toBe("Radar 1");
+    expect(radarColor(badSnapshot, 0, "legacy")).toBe("legacy");
+    expect(nextAnalysisIdentity([badEntry], 5)).toEqual({ number: 6, color: ANALYSIS_COLORS[0] });
+  });
+  it("tolera entradas legadas, último número negativo y el límite seguro", () => {
+    const legacy = { snapshot: snap(undefined) };
+    expect(nextAnalysisIdentity([legacy], 5)).toEqual({ number: 6, color: ANALYSIS_COLORS[0] });
+    expect(nextAnalysisIdentity([legacy], -5)).toEqual({ number: 1, color: ANALYSIS_COLORS[0] });
+    const alive = [entry(1), entry(2), { snapshot: snap(identity(Number.MAX_SAFE_INTEGER, ANALYSIS_COLORS[2])) }];
+    expect(nextAnalysisIdentity(alive, 0)).toEqual({ number: 3, color: ANALYSIS_COLORS[3] });
+    expect(nextAnalysisIdentity([legacy], Number.MAX_SAFE_INTEGER).number).toBe(1);
+  });
+  it("calcula el máximo de un historial grande sin agotar los argumentos", () => {
+    const alive = Array.from({ length: 300_000 }, () => entry(3));
+    expect(nextAnalysisIdentity(alive, 0).number).toBe(4);
+  });
   it("reinicia vacío y usa máximo, primer color libre y nueve sobrevivientes", () => {
     expect(nextAnalysisIdentity([], 99)).toEqual(identity(1));
     expect(nextAnalysisIdentity([entry(1), entry(3)], 7)).toEqual({ number: 8, color: ANALYSIS_COLORS[1] });
