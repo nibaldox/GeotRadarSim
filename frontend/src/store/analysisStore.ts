@@ -17,6 +17,7 @@ import {
 import { CUSTOM_RADAR_NOT_FOUND_ERROR, deleteCustomRadar, isCustomRadarId, saveCustomRadar } from "../services/customRadars";
 import type { CustomRadarInput } from "../services/customRadars";
 import type {
+  AnalysisRadarIdentity,
   AnalysisRadarOverrides,
   AnalysisRadarScan,
   AnalysisRadarSnapshot,
@@ -26,6 +27,7 @@ import type {
   LOSResponse,
 } from "../types/api";
 import { LOSCellState } from "../types/api";
+import { HISTORY_LIMIT, nextAnalysisIdentity } from "../utils/analysisIdentity";
 import { freezeRadarScan, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export interface TerrainKey {
@@ -312,7 +314,7 @@ const clearDeployedResults = (radars: DeployedRadar[]): DeployedRadar[] =>
     return clean;
   });
 
-type SnapshotRadarInput = Omit<AnalysisRadarSnapshot, "scan"> & { readonly scan: AnalysisRadarScan | undefined };
+type SnapshotRadarInput = Omit<AnalysisRadarSnapshot, "scan" | "identity"> & { readonly scan: AnalysisRadarScan | undefined; readonly identity: AnalysisRadarIdentity | undefined };
 
 const createAnalysisSnapshot = (
   terrainKey: TerrainKey,
@@ -327,6 +329,7 @@ const createAnalysisSnapshot = (
     position: Object.freeze({ ...radar.position }),
     overrides: Object.freeze({ ...radar.overrides }),
     ...(radar.scan ? { scan: Object.freeze({ timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg }) } : {}),
+    ...(radar.identity ? { identity: Object.freeze({ number: radar.identity.number, color: radar.identity.color }) } : {}),
   })));
   return Object.freeze({
     terrainKey: Object.freeze({ ...terrainKey }),
@@ -341,6 +344,7 @@ const createAnalysisSnapshot = (
 
 export const useAnalysisStore = create<AnalysisState>((set, get) => {
   let requestGeneration = 0;
+  let lastHistoryNumber = 0;
   const waiters = new Map<number, (outcome: InternalOutcome) => void>();
   const finish = (id: number, outcome: InternalOutcome) => { const resolve = waiters.get(id); waiters.delete(id); resolve?.(outcome); };
   let radarListGeneration = 0;
@@ -503,7 +507,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     if (selected.length === 1) return selected[0]!.snapshot!;
     const snapshots = selected.map((entry) => entry.snapshot!);
     const sourceIds = snapshots.flatMap((snapshot) => snapshot.sourceAnalysisIds);
-    const radars = snapshots.flatMap((snapshot) => snapshot.radars.map((radar) => ({ ...radar, scan: radar.scan })));
+    const radars = snapshots.flatMap((snapshot) => snapshot.radars.map((radar) => ({ ...radar, scan: radar.scan, identity: radar.identity })));
     return createAnalysisSnapshot(snapshots[0]!.terrainKey, radars, sourceIds, generation);
   };
 
@@ -597,36 +601,39 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
               return;
             }
             if (statusResp.status === "COMPLETED" && statusResp.result) {
-              const analysisSnapshot = createAnalysisSnapshot(
-                snapshot.terrainKey,
-                [{
-                  radarId: snapshot.radarId,
-                  radarModelId: snapshot.radarId,
-                  position: snapshot.position,
-                  overrides: snapshot.overrides,
-                  scan: snapshot.scan,
-                }],
-                [jobResp.job_id],
-                requestId,
-              );
-              const entry: HistoryEntry = {
-                ...(resolve ? { origin: "agent" as const } : {}),
-                position: { ...snapshot.position },
-                coveragePct: statusResp.result.coverage_pct,
-                timestamp: new Date().toLocaleTimeString(),
-                result: statusResp.result,
-                radarId: snapshot.radarId,
-                selected: true,
-                terrain_id: snapshot.terrainKey.terrain_id,
-                terrain_epoch: snapshot.terrainKey.epoch,
-                snapshot: analysisSnapshot,
-              };
               let published = false;
               try { set((state) => {
                 if (requestId !== requestGeneration || !snapshotIsCurrent(state, snapshot)) return {};
                 const currentHistory = state.history
                   .filter((historyEntry) => entryMatchesKey(historyEntry, snapshot.terrainKey))
                   .map((historyEntry) => ({ ...historyEntry, selected: false }));
+                const identity = nextAnalysisIdentity(currentHistory, lastHistoryNumber);
+                lastHistoryNumber = identity.number;
+                const analysisSnapshot = createAnalysisSnapshot(
+                  snapshot.terrainKey,
+                  [{
+                    radarId: snapshot.radarId,
+                    radarModelId: snapshot.radarId,
+                    position: snapshot.position,
+                    overrides: snapshot.overrides,
+                    scan: snapshot.scan,
+                    identity,
+                  }],
+                  [jobResp.job_id],
+                  requestId,
+                );
+                const entry: HistoryEntry = {
+                  ...(resolve ? { origin: "agent" as const } : {}),
+                  position: { ...snapshot.position },
+                  coveragePct: statusResp.result.coverage_pct,
+                  timestamp: new Date().toLocaleTimeString(),
+                  result: statusResp.result,
+                  radarId: snapshot.radarId,
+                  selected: true,
+                  terrain_id: snapshot.terrainKey.terrain_id,
+                  terrain_epoch: snapshot.terrainKey.epoch,
+                  snapshot: analysisSnapshot,
+                };
                 published = true;
                 return {
                   losResult: statusResp.result,
@@ -634,7 +641,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                   loading: false,
                   inFlightOrigin: null,
                   error: null,
-                  history: [entry, ...currentHistory].slice(0, 10),
+                  history: [entry, ...currentHistory].slice(0, HISTORY_LIMIT),
                 };
               }); } finally {
                 finish(requestId, published ? { status: "published", analysisId: jobResp.job_id, error: null } : { status: "superseded", analysisId: null, error: null });
@@ -1135,6 +1142,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           terrainKey,
           deployedSnapshot.map((radar, index) => ({
             scan: scans[index],
+            identity: undefined,
             radarId: radar.id,
             radarModelId: radar.modelId,
             position: radar.position,

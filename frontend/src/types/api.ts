@@ -121,6 +121,12 @@ export interface AnalysisRadarScan {
   readonly factorySweepDeg: number;
 }
 
+/** Identidad visible asignada al entrar al historial y congelada con el análisis. */
+export interface AnalysisRadarIdentity {
+  readonly number: number;
+  readonly color: string;
+}
+
 export interface AnalysisRadarSnapshot {
   readonly radarId: string;
   readonly radarModelId: string;
@@ -128,6 +134,8 @@ export interface AnalysisRadarSnapshot {
   readonly overrides: AnalysisRadarOverrides;
   /** Absent only on snapshots built before this field (tests, legacy). */
   readonly scan?: AnalysisRadarScan;
+  /** Ausente en snapshots legados y de la red desplegada. */
+  readonly identity?: AnalysisRadarIdentity;
 }
 
 /** Immutable provenance for an LOS result (or an explicitly merged set). */
