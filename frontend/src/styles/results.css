@@ -2,7 +2,7 @@
 /* Cuerpo a 11 px como mínimo; la altura se compensa con interlineado y gaps ajustados. */
 .results-section { gap: 2px; font-size: 11px; line-height: 1.15; }
 .results-scan { font-size: 11px; min-width: 0; }
-.results-scan-scope, .results-scan-radars { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.results-scan-scope, .results-scan-radars { white-space: normal; overflow-wrap: anywhere; }
 .results-scan-scope { color: var(--text-secondary); }
 .results-scan-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; }
 .results-section .quality-summary-dense {

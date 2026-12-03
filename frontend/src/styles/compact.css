@@ -364,6 +364,8 @@
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: stretch;
   /* Libre a cada lado: 344 px para `aoi-help` (right 12 px + 320 px + aire). */
   max-width: calc(100% - 700px);
@@ -376,7 +378,7 @@
 
 .kpi-bar-item {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   padding: 7px 14px;
   border-right: 1px solid var(--border-color);
 }

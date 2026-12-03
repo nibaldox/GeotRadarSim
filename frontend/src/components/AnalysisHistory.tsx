@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { useVectorStore } from "../store/vectorStore";
@@ -30,7 +30,7 @@ export function AnalysisHistory() {
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const visualizationMode = useVectorStore((s) => s.visualizationMode);
   const policy = useQualityPolicyStore((s) => s.policy);
-  const mask = useActiveAoiMask();
+  const mask = useActiveAoiMask(history.some((entry) => openEntries.has(`${entry.radarId}-${entry.timestamp}`)));
   const areaKey = useAoiStore((s) => s.terrainKey);
   const metric = metricForMode(visualizationMode);
 
@@ -57,11 +57,20 @@ export function AnalysisHistory() {
     [history, terrainGrid, terrainMetadata, terrainKey, metric, policy],
   );
 
-  const scans = useMemo(() => history.map((entry) => {
+  const scanCache = useRef(new WeakMap<object, { deps: readonly unknown[]; text: string }>());
+  const scans = history.map((entry) => {
+    const key = `${entry.radarId}-${entry.timestamp}`;
+    if (!openEntries.has(key)) return "Sin datos";
     const radar = entry.snapshot?.radars[0];
     if (!radar || !terrainMetadata || !sameTerrain(terrainKey, entry.snapshot?.terrainKey)) return "Sin datos";
-    return formatRadarScan(radarScanTime(radar, entry.result, scanGridFromMetadata(terrainMetadata), sameTerrain(areaKey, entry.snapshot?.terrainKey) ? mask : null));
-  }), [history, terrainMetadata, terrainKey, areaKey, mask]);
+    const activeMask = sameTerrain(areaKey, entry.snapshot?.terrainKey) ? mask : null;
+    const deps = [radar, terrainMetadata, activeMask];
+    const prior = scanCache.current.get(entry.result);
+    if (prior && deps.every((value, i) => value === prior.deps[i])) return prior.text;
+    const text = formatRadarScan(radarScanTime(radar, entry.result, scanGridFromMetadata(terrainMetadata), activeMask));
+    scanCache.current.set(entry.result, { deps, text });
+    return text;
+  });
 
   if (history.length === 0) return null;
 

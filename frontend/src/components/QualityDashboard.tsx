@@ -69,7 +69,7 @@ export function QualityDashboard() {
       {!guarded && hasResult && scan && <div className="results-scan">
         <div title={slowest ? `Radar ${scan.slowestIndex! + 1}: ${radarDetail(slowest)}` : undefined}><strong>Escaneo de la pared:</strong> {formatScanSummary(scan)}</div>
         <div className="results-scan-scope" title={scope}>{scope}</div>
-        {scan.radars.length >= 2 && <div className="results-scan-radars"><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} title={`Radar ${i + 1}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
+        {scan.radars.length >= 2 && <div className="results-scan-radars" title={scan.radars.map((radar, i) => `Radar ${i + 1}: ${formatRadarScan(radar)}`).join(" · ")}><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} aria-label={`Radar ${i + 1}: ${formatRadarScan(radar)}`} title={`Radar ${i + 1}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
       </div>}
       {missingProfile && (
         <div role="note" data-testid="quality-missing-profile">

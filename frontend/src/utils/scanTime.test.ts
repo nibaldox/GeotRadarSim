@@ -1,4 +1,3 @@
-import "./scanTimeCoverage.test";
 import { describe, expect, it } from "vitest";
 import { formatScanDuration, isValidScanTimeMin, wallArcDeg, freezeRadarScan, radarScanTime, summarizeScanTimes, individualResultsFor } from "./scanTime";
 import { angularSpreadDeg, bearingDeg } from "./aoi/aoiAzimuth";

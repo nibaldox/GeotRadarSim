@@ -1,4 +1,9 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import * as scanTime from "../utils/scanTime";
+vi.mock("../utils/scanTime", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../utils/scanTime")>();
+  return { ...original, summarizeScanTimes: vi.fn(original.summarizeScanTimes) };
+});
 import { act, render, screen, within } from "@testing-library/react";
 import { KpiBar } from "./KpiBar";
 import { QualityDashboard } from "./QualityDashboard";
@@ -24,6 +29,8 @@ beforeEach(() => { resetGlobalQualityCacheForTests(); useAoiStore.getState().cle
 
 it("muestra una cifra compartida y el alcance de todo lo visible", () => {
   setup(); render(<><KpiBar /><QualityDashboard /></>);
+  expect(document.querySelector('[data-kpi="scan"]')).toHaveAccessibleName("Escaneo de la pared");
+  expect(document.querySelector('[data-kpi="scan"] .kpi-bar-label')).toHaveTextContent(/^Escaneo$/);
   expect(barValue()).toBeTruthy();
   expect(dashboard().getByText("Escaneo de la pared:").parentElement).toHaveTextContent(barValue()!);
   expect(dashboard().getByText("Arco de todo lo visible")).toBeInTheDocument();
@@ -33,7 +40,12 @@ it("usa el radar más lento al seleccionar dos entradas del historial", () => {
   setup([radar("r1", 2), radar("r2", 4)]); render(<><KpiBar /><QualityDashboard /></>);
   expect(dashboard().getByText("Escaneo de la pared:").parentElement).toHaveTextContent(barValue()!);
   expect(dashboard().getByText("Por radar:")).toBeInTheDocument();
+  expect(document.querySelector('.results-scan-radars')).toHaveAttribute('title', expect.stringMatching(/^Radar 1: .* · Radar 2: /));
+  expect(document.querySelector('.results-scan-radars [aria-label^="Radar 1:"]')).toBeInTheDocument();
   expect(dashboard().getByText(/2 radares en paralelo: cuenta el más lento/)).toBeInTheDocument();
+  expect(dashboard().getByText("Escaneo de la pared:").parentElement).toHaveAttribute("title", expect.stringMatching(/^Radar 2: arco de /));
+  const dots = document.querySelectorAll<HTMLElement>('.results-scan-dot');
+  expect(dots[0]!.style.backgroundColor).not.toBe(dots[1]!.style.backgroundColor);
   const vals = document.querySelectorAll('[title^="Radar "]');
   expect(Array.from(vals).some(el => el.getAttribute("title")?.includes(`Radar 2: ${barValue()}`))).toBe(true);
 });
@@ -48,6 +60,21 @@ it("indica área y omite cifras guardadas o vencidas", () => {
   act(() => useAnalysisStore.setState({ activeSnapshot: null })); expect(barValue()).toBeUndefined();
   act(() => useAnalysisStore.setState({ losResult: null })); expect(barValue()).toBeUndefined();
 });
+it("libera la caché al reiniciarla y al perder la selección", () => {
+  setup();
+  const view = render(<KpiBar />);
+  const spy = vi.mocked(scanTime.summarizeScanTimes);
+  spy.mockClear();
+  resetGlobalQualityCacheForTests();
+  view.rerender(<KpiBar />);
+  expect(spy).toHaveBeenCalledTimes(1);
+  spy.mockClear();
+  const saved = useAnalysisStore.getState().activeSnapshot;
+  act(() => useAnalysisStore.setState({ activeSnapshot: null }));
+  act(() => useAnalysisStore.setState({ activeSnapshot: saved }));
+  expect(spy).toHaveBeenCalledTimes(1);
+});
+
 it("presenta Sin datos para un snapshot legado", () => {
   const r = radar("r1", 4); delete (r as {scan?: unknown}).scan; setup([r]);
   render(<><KpiBar /><QualityDashboard /></>); expect(barValue()).toBe("Sin datos");

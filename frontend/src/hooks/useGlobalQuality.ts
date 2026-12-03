@@ -132,7 +132,7 @@ export interface AoiCoverageState {
   coverage: AoiCoverage;
 }
 
-export function useActiveAoiMask(): Uint8Array | null {
+export function useActiveAoiMask(enabled = true): Uint8Array | null {
   const polygon = useAoiStore((s) => s.polygon);
   const areaKey = useAoiStore((s) => s.terrainKey);
   const grid = useTerrainStore((s) => s.grid);
@@ -140,7 +140,7 @@ export function useActiveAoiMask(): Uint8Array | null {
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const loading = useTerrainStore((s) => s.loading);
   const transitioning = useAnalysisStore((s) => s.terrainTransitioning);
-  if (!polygon || !grid || !metadata || loading || transitioning || !sameTerrain(terrainKey, areaKey) || metadata.terrain_id !== terrainKey?.terrain_id) return null;
+  if (!enabled || !polygon || !grid || !metadata || loading || transitioning || !sameTerrain(terrainKey, areaKey) || metadata.terrain_id !== terrainKey?.terrain_id) return null;
   const outcome = cached(maskSlot, [grid, metadata.bounds, metadata.resolution, polygon], (): MaskOutcome => {
     try { return { ok: true, mask: aoiMaskForGrid({ grid, bounds: metadata.bounds, resolution: metadata.resolution }, polygon) }; }
     catch { return { ok: false }; }
@@ -156,7 +156,7 @@ export function useAoiCoverage(current: boolean): AoiCoverageState {
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const terrainLoading = useTerrainStore((s) => s.loading);
-  const mask = useActiveAoiMask();
+  const mask = useActiveAoiMask(current);
   const losResult = useAnalysisStore((s) => s.losResult);
   const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
   const analysisKey = useAnalysisStore((s) => s.terrainKey);
@@ -211,12 +211,15 @@ export function useGlobalQuality(): GlobalQuality {
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const areaKey = useAoiStore((s) => s.terrainKey);
-  const activeMask = useActiveAoiMask();
+  const activeMask = useActiveAoiMask(!!summary && !guarded);
   let scan: ScanTimeSummary | null = null;
   if (summary && !guarded && activeSnapshot && metadata && sameTerrain(terrainKey, activeSnapshot.terrainKey)) {
     const mask = sameTerrain(areaKey, activeSnapshot.terrainKey) ? activeMask : null;
     const results = individualResultsFor(activeSnapshot, { losResult, unifiedLos, history, deployedRadars });
     scan = cached(scanSlot, [activeSnapshot, metadata, mask, ...results], () => summarizeScanTimes(activeSnapshot, results, scanGridFromMetadata(metadata), mask));
+  } else {
+    // Drop individual LOS references as soon as the selection is no longer current.
+    scanSlot.current = null;
   }
   const radarColors = useMemo(
     () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarMarkerColor(index)) : []),

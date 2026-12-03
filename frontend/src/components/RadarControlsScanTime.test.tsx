@@ -12,6 +12,9 @@ it("permite ajustar el tiempo del perfil, invalida y lo limpia al cambiar de rad
   render(<RadarControls />);
   const field = screen.getByLabelText("Tiempo de escaneo (min)");
   expect(field).toHaveAttribute("placeholder", "4");
+  expect(screen.getByText(/barrido completo en 4 min/)).toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "4" } });
+  expect(screen.getByRole("button", { name: /Parámetros.*de fábrica/ })).toBeInTheDocument();
   fireEvent.change(field, { target: { value: "5" } });
   expect(useAnalysisStore.getState().losResult).toBeNull();
   expect(screen.getByRole("button", { name: /Parámetros.*1 ajustado/ })).toBeInTheDocument();
@@ -30,6 +33,9 @@ it("valida y guarda el tiempo del perfil personalizado", async () => {
   const form = within(screen.getByRole("group", { name: "Nuevo radar personalizado" }));
   const input = form.getByLabelText("Tiempo de escaneo (min)");
   expect(input).toHaveValue(4);
+  act(() => useAnalysisStore.setState({ terrainTransitioning: true }));
+  expect(input).toBeDisabled();
+  act(() => useAnalysisStore.setState({ terrainTransitioning: false }));
   fireEvent.change(form.getByLabelText("Nombre"), { target: { value: "Modelo nuevo" } });
   fireEvent.change(input, { target: { value: "61" } });
   fireEvent.click(form.getByRole("button", { name: "Guardar" }));

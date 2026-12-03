@@ -32,12 +32,12 @@ export function KpiBar() {
     { key: "area", label: "Área útil", value: formatKpiHectares(summary.usefulAreaM2) },
   ];
   if (aoi) items.push({ key: "aoi", label: "Área a monitorear", value: formatKpiPercent(aoi.usefulPct) });
-  if (scan) items.push({ key: "scan", label: "Escaneo de la pared", value: formatScanSummary(scan) });
+  if (scan) items.push({ key: "scan", label: "Escaneo", value: formatScanSummary(scan) });
 
   return (
     <div className="kpi-bar" role="group" aria-label="Cifras del análisis" data-testid="kpi-bar">
       {items.map((item) => (
-        <div className="kpi-bar-item" key={item.key} data-kpi={item.key}>
+        <div className="kpi-bar-item" key={item.key} data-kpi={item.key} role={item.key === "scan" ? "group" : undefined} aria-label={item.key === "scan" ? "Escaneo de la pared" : undefined}>
           <div className="kpi-bar-label">{item.label}</div>
           <div className="kpi-bar-value">{item.value}</div>
         </div>
