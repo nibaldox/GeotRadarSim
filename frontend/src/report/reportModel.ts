@@ -34,7 +34,7 @@ import type {
   LOSResponse,
   RadarConfig,
 } from "../types/api";
-import { radarColor, radarLabel } from "../utils/analysisIdentity";
+import { entryIdentity, radarColor, radarLabel, validIdentity } from "../utils/analysisIdentity";
 import { isValidQualityPolicy } from "../utils/qualityMetrics";
 import { factoryAzimuthSector } from "../utils/radarSector";
 import { radarScanTime, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
@@ -114,7 +114,7 @@ export function reportStateSignature(inputs?: ReportInputs): string {
     polygonIdentity: reportIdentity(area.polygon),
     polygon: area.polygon,
     history: history.map(entry => ({ ids: entry.snapshot?.sourceAnalysisIds, analysisId: entry.snapshot?.analysisId,
-      radarId: entry.radarId, identity: entry.snapshot?.radars?.[0]?.identity?.number ?? null, result: reportIdentity(entry.result) })),
+      radarId: entry.radarId, identity: entryIdentity(entry)?.number ?? null, result: reportIdentity(entry.result) })),
     source: source.kind,
     deployed: source.kind === "multi" ? source.deployed.map(({ result, ...radar }) => ({ ...radar, result: reportIdentity(result) })) : null,
   });
@@ -321,12 +321,17 @@ const sameOverrides = (left: AnalysisRadarOverrides, right: AnalysisRadarOverrid
   left.elMin === right.elMin && left.elMax === right.elMax &&
   left.azCenter === right.azCenter && left.azWidth === right.azWidth;
 
-const sameRadar = (left: AnalysisRadarSnapshot, right: AnalysisRadarSnapshot): boolean =>
-  left.radarId === right.radarId && left.radarModelId === right.radarModelId &&
+const radarIdentity = (radar: AnalysisRadarSnapshot) => {
+  try { return validIdentity(radar.identity); } catch { return null; }
+};
+const sameRadar = (left: AnalysisRadarSnapshot, right: AnalysisRadarSnapshot): boolean => {
+  const li = radarIdentity(left), ri = radarIdentity(right);
+  return left.radarId === right.radarId && left.radarModelId === right.radarModelId &&
   left.position.x === right.position.x && left.position.y === right.position.y &&
   left.position.z === right.position.z && sameOverrides(left.overrides, right.overrides) &&
-  ((!left.identity && !right.identity) || (!!left.identity && !!right.identity && left.identity.number === right.identity.number && left.identity.color === right.identity.color)) &&
+  ((!li && !ri) || (!!li && !!ri && li.number === ri.number && li.color === ri.color)) &&
   ((!left.scan && !right.scan) || (!!left.scan && !!right.scan && left.scan.timeMin === right.scan.timeMin && left.scan.overridden === right.scan.overridden && left.scan.factorySweepDeg === right.scan.factorySweepDeg));
+};
 
 interface ResolvedRadar {
   radar: AnalysisRadarSnapshot;
@@ -373,7 +378,7 @@ function resolveFromHistory(snapshot: AnalysisSnapshot, entries: readonly Histor
     return { radar, analysisId: expectedId, result: entry.result, snapshot: entry.snapshot, color: radarColor(snapshot, index, paletteColor(index)) };
   });
   // More selected entries than radars in the snapshot: the set is not the one analysed.
-  if (entries.length !== count) throw mismatched(radarLabel(snapshot, count - 1), "cantidad de radares");
+  if (entries.length !== count) throw new ReportError("MISMATCHED_RADAR_RESULT", `La cantidad de radares del historial no coincide con el análisis activo. ${RECALCULATE}`);
   return resolved;
 }
 
@@ -389,7 +394,7 @@ function resolveFromDeployed(snapshot: AnalysisSnapshot, deployed: readonly Depl
       elMin: current.elMin ?? null, elMax: current.elMax ?? null,
       azCenter: current.azCenter ?? null, azWidth: current.azWidth ?? null,
     };
-    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides, scan: radar.scan, identity: radar.identity }, radar) ||
+    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides, scan: radar.scan, identity: radarIdentity(radar) ?? undefined }, radar) ||
         (current.scanTimeMin ?? null) !== (radar.scan?.overridden ? radar.scan.timeMin : null)) {
       throw mismatched(radarLabel(snapshot, index), "radar o posición");
     }

@@ -57,6 +57,34 @@ describe("identidad del informe", () => {
     useAnalysisStore.setState({ history: [{ ...first, snapshot: { ...first.snapshot!, radars: [{ ...first.snapshot!.radars[0]!, identity: { number: 7, color: "#44ff88" } }] } }, entries[1]!] });
     expect(reportStateSignature()).not.toBe(before);
   });
+  it("trata NaN como legado al comparar un análisis consigo mismo", () => {
+    const i = setup(), e = history(i)[0]!;
+    const radar = { ...e.snapshot!.radars[0]!, identity: { number: NaN, color: "#ff4444" } };
+    const snapshot = { ...e.snapshot!, radars: [radar] };
+    expect(buildReportModel({ ...i, snapshot, result: e.result, source: { kind: "history", entries: [{ ...e, snapshot }] } }).radars[0]!.label).toBe("Radar 1");
+  });
+  it("absorbe getter de identidad que lanza en informe y firma", () => {
+    const i = setup(), e = history(i)[0]!;
+    const radar = { ...e.snapshot!.radars[0]!, get identity(): never { throw new Error("getter"); } };
+    const snapshot = { ...e.snapshot!, radars: [radar] };
+    const entry = { ...e, snapshot };
+    expect(buildReportModel({ ...i, snapshot, result: e.result, source: { kind: "history", entries: [entry] } }).radars[0]!.label).toBe("Radar 1");
+    expect(JSON.parse(reportStateSignature({ ...i, source: { kind: "history", entries: [entry] } })).history[0].identity).toBeNull();
+  });
+  it("los errores identifican al radar correcto y la cantidad no inventa uno", () => {
+    const i = setup(), e = history(i);
+    const run = (entries: readonly HistoryEntry[]) => () => buildReportModel({ ...i, source: { kind: "history", entries } });
+    expect(run([e[1]!, e[0]!])).toThrow(/del Radar 3 no coincide .*\(orden\)/);
+    expect(run([undefined as never, e[0]!, e[1]!])).toThrow(/del Radar 3 no coincide .*\(orden\)/);
+    expect(run([{ ...e[0]!, snapshot: { ...e[0]!.snapshot!, sourceAnalysisIds: ["distinto"] } }, e[1]!])).toThrow(/Falta el resultado individual del Radar 3/);
+    expect(run([{ ...e[0]!, result: undefined as never }, e[1]!])).toThrow(/Falta el resultado individual del Radar 3/);
+    expect(run([{ ...e[0]!, terrain_epoch: 9 }, e[1]!])).toThrow(/resultado del Radar 3 pertenece/);
+    expect(run([{ ...e[0]!, result: { ...e[0]!.result, resolution: 99 } }, e[1]!])).toThrow(/resultado del Radar 3 tiene otra grilla/);
+    expect(run([...e, e[0]!])).toThrow("La cantidad de radares del historial no coincide con el análisis activo. Vuelve a calcular la cobertura y genera el informe otra vez.");
+    expect(() => buildReportModel({ ...i, snapshot: { ...i.snapshot, sourceAnalysisIds: [] } })).toThrow(/del Radar 3 no coincide .*identificadores/);
+    const snapshot = e[0]!.snapshot!;
+    expect(() => buildReportModel({ ...i, snapshot, result: { ...e[0]!.result }, source: { kind: "history", entries: [e[0]!] } })).toThrow(/del Radar 3 no coincide .*resultado activo/);
+  });
   it("la firma no lanza con una entrada cuyo snapshot no trae radares", () => {
     useAnalysisStore.setState({ history: [{ selected: true, snapshot: { analysisId: "x", sourceAnalysisIds: ["x"] } } as never] });
     expect(() => reportStateSignature()).not.toThrow();

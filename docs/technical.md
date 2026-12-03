@@ -46,8 +46,8 @@ GeotRadarSim is a geometric terrain-analysis aid, not a validated radar or radio
    signals.
 
 Each analysis keeps the number and colour it received when it entered **Historial**: **R 3** is **Radar 3** in
-**Resultados**, the figures bar, the viewer, the meeting report and the CSV, even when other entries are added,
-removed, selected or deselected. Numbering restarts at 1 when the history is empty, and the up to 10 entries have 10
+**Resultados**, the figures bar, the meeting report and the CSV, even when other entries are added,
+removed, selected or deselected. Analyses at the same position share a viewer marker. Numbering restarts at 1 when the history is empty, and the up to 10 entries have 10
 different colours. In a union, radars follow history order (newest first).
 
 ### 3D sensitivity layer

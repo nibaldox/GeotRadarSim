@@ -12,19 +12,38 @@ const scan: ScanTimeExport = { generation: 1, sourceAnalysisIds: ["a3", "a1"], s
 const pdfText = async (blob: Blob) => new TextDecoder("latin1").decode(await blob.arrayBuffer());
 
 describe("identidad en exportación", () => {
+  it("el clon tolera un getter de identidad que lanza", () => {
+    const broken = { ...radar, get identity(): never { throw new Error("getter"); } };
+    expect(cloneAnalysisSnapshot({ ...snap, radars: [broken] }).radars[0]!.identity).toBeUndefined();
+  });
+  it.each([NaN, 3])("CSV con número inválido o repetido %s usa legado", async number => {
+    const invalid = { ...snap, radars: [snap.radars[0]!, { ...snap.radars[1]!, identity: { number, color: "#ff4444" } }] };
+    const csv = await generateCSVBlob(cloneAnalysisSnapshot(invalid), result).text();
+    expect(csv).toContain("# Radar 1 ID,groundprobe");
+    expect(csv).toContain("# Radar 2 ID,groundprobe");
+    expect(csv).not.toContain("# Radar 3 ID");
+  });
   it("conserva identidad en clon independiente", () => {
     const clone = cloneAnalysisSnapshot(snap);
     expect(clone.radars[0]!.identity).toEqual(snap.radars[0]!.identity);
     expect(clone.radars[0]!.identity).not.toBe(snap.radars[0]!.identity);
   });
   it("usa los números congelados en CSV y PDF técnico", async () => {
-    const clone = cloneAnalysisSnapshot(snap);
-    const csv = await generateCSVBlob(clone, result, undefined, scan).text();
-    expect(csv).toContain("# Radar 3 ID,groundprobe");
+    const asymmetric = { ...snap, radars: [
+      { ...snap.radars[0]!, radarId: "r3", position: { x: 3, y: 6, z: 9 }, scan: { ...radar.scan, timeMin: 7 } },
+      { ...snap.radars[1]!, radarId: "r1", position: { x: 1, y: 2, z: 4 }, scan: { ...radar.scan, timeMin: 4 } },
+    ] };
+    const clone = cloneAnalysisSnapshot(asymmetric);
+    const csv = await generateCSVBlob(clone, result, undefined, { ...scan, summary: { ...scan.summary, radars: [{ ...oneScan, timeMin: 7 }, oneScan] } }).text();
+    expect(csv).toContain("# Radar 3 ID,r3");
+    expect(csv).toContain("# Radar 1 ID,r1");
+    expect(csv.indexOf("# Radar 3 ID,r3")).toBeLessThan(csv.indexOf("# Radar 1 ID,r1"));
+    expect(csv).toContain("# Radar 3 Tiempo de escaneo min,7");
     expect(csv).toContain("# Radar 1 Tiempo de escaneo min,4");
     const pdf = await pdfText(generatePDFBlob(clone, result));
-    expect(pdf).toContain("Radar 3 ID: groundprobe");
-    expect(pdf).toContain("Radar 1 ID: groundprobe");
+    expect(pdf).toContain("Radar 3 ID: r3");
+    expect(pdf).toContain("Radar 1 ID: r1");
+    expect(pdf.indexOf("Radar 3 ID: r3")).toBeLessThan(pdf.indexOf("Radar 1 ID: r1"));
   });
   it("incluye número para un solo radar", async () => {
     const single = { ...snap, sourceAnalysisIds: ["a4"], radars: [{ ...radar, identity: { number: 4, color: "#ffaa00" } }] };

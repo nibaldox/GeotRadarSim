@@ -10,6 +10,12 @@ import { useAoiStore } from "../store/aoiStore";
 import { aoiMaskForGrid } from "../utils/aoi";
 import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
 import type { ScanTimeExport } from "../utils/scanTime";
+import { validIdentity } from "../utils/analysisIdentity";
+import type { AnalysisRadarSnapshot } from "../types/api";
+
+const safeIdentity = (radar: AnalysisRadarSnapshot) => {
+  try { return validIdentity(radar.identity) ?? undefined; } catch { return undefined; }
+};
 
 export type ExportFormat = "pdf" | "csv" | "png";
 export type ExportErrorCode = "INVALID_FORMAT" | "NOT_AVAILABLE" | "SUPERSEDED" | "CANVAS_NOT_FOUND" | "IMAGE_EMPTY" | "EXPORT_FAILED";
@@ -32,12 +38,15 @@ export function cloneAnalysisSnapshot(snapshot: AnalysisSnapshot): AnalysisSnaps
   return {
     terrainKey: { ...snapshot.terrainKey }, analysisId: snapshot.analysisId,
     sourceAnalysisIds: [...snapshot.sourceAnalysisIds], generation: snapshot.generation,
-    radars: snapshot.radars.map((radar) => ({
-      radarId: radar.radarId, radarModelId: radar.radarModelId,
-      position: { ...radar.position }, overrides: { ...radar.overrides },
-      ...(radar.scan ? { scan: { timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg } } : {}),
-      ...(radar.identity ? { identity: { number: radar.identity.number, color: radar.identity.color } } : {}),
-    })),
+    radars: snapshot.radars.map((radar) => {
+      const identity = safeIdentity(radar);
+      return {
+        radarId: radar.radarId, radarModelId: radar.radarModelId,
+        position: { ...radar.position }, overrides: { ...radar.overrides },
+        ...(radar.scan ? { scan: { timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg } } : {}),
+        ...(identity ? { identity } : {}),
+      };
+    }),
   };
 }
 
