@@ -1,3 +1,4 @@
+import { radarColor } from "../utils/analysisIdentity";
 /**
  * «Sugerir ubicación» (WP15b): the deterministic position optimizer without an LLM.
  *
@@ -408,7 +409,7 @@ export function SuggestPositionsPanel() {
   const activeIds = activeSnapshot?.sourceAnalysisIds ?? [];
   const dotColor = (entry: HistoryEntry | null): string | undefined => {
     const index = entry?.snapshot?.analysisId ? activeIds.indexOf(entry.snapshot.analysisId) : -1;
-    return index >= 0 ? radarMarkerColor(index) : undefined;
+    return index >= 0 ? radarColor(activeSnapshot, index, radarMarkerColor(index)) : undefined;
   };
 
   const unionView = () => {

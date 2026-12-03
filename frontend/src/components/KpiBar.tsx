@@ -23,7 +23,7 @@ export function formatKpiHectares(areaM2: number | null): string {
 }
 
 export function KpiBar() {
-  const { summary, guarded, visibility, aoi, radarColors, scan } = useGlobalQuality();
+  const { summary, guarded, visibility, aoi, radarColors, radarLabels, scan } = useGlobalQuality();
   if (!summary || guarded) return null;
 
   const items: Array<{ key: string; label: string; value: string }> = [
@@ -50,7 +50,7 @@ export function KpiBar() {
               className="kpi-bar-dot"
               data-testid="kpi-radar-dot"
               data-color={color}
-              title={`Radar ${index + 1}`}
+              title={radarLabels[index] ?? `Radar ${index + 1}`}
               style={{ background: color }}
             />
           ))}

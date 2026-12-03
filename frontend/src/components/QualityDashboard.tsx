@@ -31,7 +31,7 @@ function radarDetail(radar: RadarScanTime): string {
 }
 
 export function QualityDashboard() {
-  const { summary, guarded, metric, visibility, completeness, scan, radarColors } = useGlobalQuality();
+  const { summary, guarded, metric, visibility, completeness, scan, radarColors, radarLabels } = useGlobalQuality();
   const hasResult = useAnalysisStore((s) => !!s.losResult);
   const scope = scan ? `${scan.scope === "aoi" ? "Arco de lo visible dentro del área a monitorear" : "Arco de todo lo visible"}${scan.radars.length >= 2 ? ` · ${scan.radars.length} radares en paralelo: cuenta el más lento` : ""}` : "";
   const slowest = scan?.slowestIndex == null ? null : scan.radars[scan.slowestIndex];
@@ -67,9 +67,9 @@ export function QualityDashboard() {
         </div>
       )}
       {!guarded && hasResult && scan && <div className="results-scan">
-        <div title={slowest ? `Radar ${scan.slowestIndex! + 1}: ${radarDetail(slowest)}` : undefined}><strong>Escaneo de la pared:</strong> {formatScanSummary(scan)}</div>
+        <div title={slowest ? `${radarLabels[scan.slowestIndex!] ?? `Radar ${scan.slowestIndex! + 1}`}: ${radarDetail(slowest)}` : undefined}><strong>Escaneo de la pared:</strong> {formatScanSummary(scan)}</div>
         <div className="results-scan-scope" title={scope}>{scope}</div>
-        {scan.radars.length >= 2 && <div className="results-scan-radars" title={scan.radars.map((radar, i) => `Radar ${i + 1}: ${formatRadarScan(radar)}`).join(" · ")}><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} aria-label={`Radar ${i + 1}: ${formatRadarScan(radar)}`} title={`Radar ${i + 1}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
+        {scan.radars.length >= 2 && <div className="results-scan-radars" title={scan.radars.map((radar, i) => `${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)}`).join(" · ")}><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} aria-label={`${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)}`} title={`${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
       </div>}
       {missingProfile && (
         <div role="note" data-testid="quality-missing-profile">

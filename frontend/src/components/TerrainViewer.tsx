@@ -23,6 +23,7 @@ import { AoiOverlay } from "./AoiOverlay";
 import { useAoiStore } from "../store/aoiStore";
 import type { Point3D } from "../types/api";
 import type { TerrainKey } from "../store/analysisStore";
+import { entryIdentity, radarColor } from "../utils/analysisIdentity";
 import { LOCAL_NORTH, VIEWER_AXIS_LABELS } from "../utils/localFrame";
 import { CameraPresetCoordinator, type PresetControls } from "./cameraPreset";
 
@@ -313,7 +314,7 @@ function RadarMarkers() {
           key: `${radar.radarId}-${index}`,
           name: `radar-snapshot-${radar.radarId}`,
           position: radar.position,
-          color: RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444",
+          color: radarColor(activeSnapshot, index, RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444"),
           kind: "analysis",
         });
       });
@@ -340,7 +341,7 @@ function RadarMarkers() {
         key: `history-${entry.timestamp}-${index}`,
         name: `radar-history-${entry.timestamp}-${index}`,
         position: entry.position,
-        color: RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444",
+        color: entryIdentity(entry)?.color ?? (RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444"),
         kind: "analysis",
       });
     });

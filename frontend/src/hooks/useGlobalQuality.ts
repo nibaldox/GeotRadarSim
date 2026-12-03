@@ -27,6 +27,7 @@ import type { QualityMetric, QualitySummary } from "../utils/qualityMetrics";
 import { aoiMaskForGrid, computeAoiCoverage } from "../utils/aoi";
 import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
 import type { ScanTimeSummary } from "../utils/scanTime";
+import { radarColor, radarLabel } from "../utils/analysisIdentity";
 import type { AnalysisSnapshot } from "../types/api";
 type TerrainKey = AnalysisSnapshot["terrainKey"];
 
@@ -197,6 +198,7 @@ export interface GlobalQuality {
   scan: ScanTimeSummary | null;
   /** Viewer marker colors of the radars in the active union (snapshot order). */
   radarColors: string[];
+  radarLabels: string[];
 }
 
 export function useGlobalQuality(): GlobalQuality {
@@ -222,12 +224,16 @@ export function useGlobalQuality(): GlobalQuality {
     scanSlot.current = null;
   }
   const radarColors = useMemo(
-    () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarMarkerColor(index)) : []),
+    () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarColor(activeSnapshot, index, radarMarkerColor(index))) : []),
+    [summary, activeSnapshot],
+  );
+  const radarLabels = useMemo(
+    () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarLabel(activeSnapshot, index)) : []),
     [summary, activeSnapshot],
   );
   const aoi = useMemo(
     () => (coverage ? { usefulPct: coverage.usefulPct, visiblePct: coverage.visiblePct, cellCount: coverage.aoiCellCount } : null),
     [coverage],
   );
-  return { summary, guarded, metric, visibility, completeness, aoi, scan, radarColors };
+  return { summary, guarded, metric, visibility, completeness, aoi, scan, radarColors, radarLabels };
 }

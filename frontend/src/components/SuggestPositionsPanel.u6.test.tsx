@@ -43,7 +43,6 @@ import { setOptimizerRunnerForTests, type OptimizerRunner } from "../placement/s
 import { ctxFor, drive, fake, installFakeApi, loadProfiles, loadTerrain, resetStores, createSuggestionToolkit } from "../placement/placement.testSupport";
 import { SuggestPositionsPanel, errorText } from "./SuggestPositionsPanel";
 import { formatKpiHectares, formatKpiPercent } from "./KpiBar";
-import { radarMarkerColor } from "../hooks/useGlobalQuality";
 
 let wasm: OptimizerWasm;
 const realRunner: OptimizerRunner = async (request, { signal }) => {
@@ -131,7 +130,7 @@ describe("U6 · one line per suggestion, detail on click", () => {
       const dot = item.querySelector(".suggest-dot") as HTMLElement;
       const index = active.sourceAnalysisIds.indexOf(entry.snapshot!.analysisId!);
       expect(index).toBeGreaterThanOrEqual(0);
-      expect(dot.style.background).toBe(hexToRgb(radarMarkerColor(index)));
+      expect(dot.style.background).toBe(hexToRgb(active.radars[index]!.identity!.color));
       const detail = within(item).getByTestId("suggest-detail");
       expect(detail.hidden).toBe(true);
       expect(line.getAttribute("aria-expanded")).toBe("false");

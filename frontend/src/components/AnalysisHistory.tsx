@@ -10,6 +10,7 @@ import { Section } from "./ui/Section";
 import { radarMarkerColor, sameTerrain, useActiveAoiMask } from "../hooks/useGlobalQuality";
 import { useAoiStore } from "../store/aoiStore";
 import { formatRadarScan, radarScanTime, scanGridFromMetadata } from "../utils/scanTime";
+import { entryIdentity } from "../utils/analysisIdentity";
 import "../styles/history.css";
 
 const formatPercent = (value: number | null | undefined) =>
@@ -84,7 +85,9 @@ export function AnalysisHistory() {
           const open = openEntries.has(key);
           const summary = summaries[idx] ?? null;
           const snapshotIndex = activeSnapshot?.radars.findIndex((radar) => radar.radarId === entry.radarId) ?? -1;
-          const color = radarMarkerColor(snapshotIndex >= 0 ? snapshotIndex : idx);
+          const identity = entryIdentity(entry);
+          const color = identity?.color ?? radarMarkerColor(snapshotIndex >= 0 ? snapshotIndex : idx);
+          const number = identity?.number ?? idx + 1;
           const toggleDetail = () => setOpenEntries((previous) => {
             const next = new Set(previous);
             if (next.has(key)) next.delete(key); else next.add(key);
@@ -95,7 +98,7 @@ export function AnalysisHistory() {
               <div className="history-row">
                 <label className="history-select">
                   <input type="checkbox" checked={!!entry.selected}
-                    aria-label={`Seleccionar radar ${idx + 1}`}
+                    aria-label={`Seleccionar radar ${number}`}
                     onChange={() => toggleHistoryEntrySelection(idx)} />
                 </label>
                 <div className="history-row-toggle" role="button" tabIndex={0} aria-expanded={open}
@@ -107,7 +110,7 @@ export function AnalysisHistory() {
                     }
                   }}>
                   <span className="history-color" aria-hidden="true" style={{ backgroundColor: color }} />
-                  <span className="history-name">R {idx + 1}</span>
+                  <span className="history-name">R {number}</span>
                   <span className="history-metrics">útil {formatPercent(summary?.usefulCoveragePct)} · vis {formatPercent(entry.coveragePct)}</span>
                 </div>
                 <button type="button" className="history-remove" title="Quitar del historial"
