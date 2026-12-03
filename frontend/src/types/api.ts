@@ -122,11 +122,12 @@ export interface AnalysisRadarScan {
 }
 
 export interface AnalysisRadarSnapshot {
-  readonly scan?: AnalysisRadarScan;
   readonly radarId: string;
   readonly radarModelId: string;
   readonly position: Readonly<Point3D>;
   readonly overrides: AnalysisRadarOverrides;
+  /** Absent only on snapshots built before this field (tests, legacy). */
+  readonly scan?: AnalysisRadarScan;
 }
 
 /** Immutable provenance for an LOS result (or an explicitly merged set). */

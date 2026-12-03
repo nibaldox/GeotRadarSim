@@ -64,17 +64,19 @@ export function wallArcDeg(cellStates: Uint8Array, grid: ScanGrid, radarX: numbe
 export type RadarScanStatus = "ok" | "no-visible" | "unavailable";
 export interface RadarScanTime { status: RadarScanStatus; timeMin: number | null; factorySweepDeg: number | null; arcDeg: number | null; wallSeconds: number | null }
 export function radarScanTime(radar: AnalysisRadarSnapshot, result: LOSResponse | null | undefined, grid: ScanGrid, mask: Uint8Array | null): RadarScanTime {
+  try {
   const scan = radar.scan;
   const timeMin = scan && isValidScanTimeMin(scan.timeMin) ? scan.timeMin : null;
   const factorySweepDeg = scan && Number.isFinite(scan.factorySweepDeg) && scan.factorySweepDeg > 0 && scan.factorySweepDeg <= 360 ? scan.factorySweepDeg : null;
   const unavailable: RadarScanTime = { status: "unavailable", timeMin, factorySweepDeg, arcDeg: null, wallSeconds: null };
-  if (timeMin === null || factorySweepDeg === null || !result || ![radar.position.x, radar.position.y, radar.position.z].every(Number.isFinite) || result.grid_rows !== grid.rows || result.grid_cols !== grid.cols || result.resolution !== grid.resolution) return unavailable;
+  if (timeMin === null || factorySweepDeg === null || !result || !radar.position || ![radar.position.x, radar.position.y, radar.position.z].every(Number.isFinite) || result.grid_rows !== grid.rows || result.grid_cols !== grid.cols || result.resolution !== grid.resolution) return unavailable;
   try {
     const arcDeg = wallArcDeg(result.cell_states, grid, radar.position.x, radar.position.y, mask);
     if (arcDeg === null) return { ...unavailable, status: "no-visible" };
     const wallSeconds = arcDeg * timeMin * 60 / factorySweepDeg;
     return Number.isFinite(wallSeconds) ? { status: "ok", timeMin, factorySweepDeg, arcDeg, wallSeconds } : unavailable;
   } catch { return unavailable; }
+  } catch { return { status: "unavailable", timeMin: null, factorySweepDeg: null, arcDeg: null, wallSeconds: null }; }
 }
 export interface ScanTimeSummary { radars: readonly RadarScanTime[]; status: RadarScanStatus; networkSeconds: number | null; slowestIndex: number | null; scope: ScanScope }
 export function summarizeScanTimes(snapshot: AnalysisSnapshot, results: readonly (LOSResponse | null)[], grid: ScanGrid, mask: Uint8Array | null): ScanTimeSummary {
@@ -86,11 +88,15 @@ export function summarizeScanTimes(snapshot: AnalysisSnapshot, results: readonly
   return slowestIndex === null ? { radars, status: "no-visible", networkSeconds: null, slowestIndex, scope } : { radars, status: "ok", networkSeconds: radars[slowestIndex]!.wallSeconds, slowestIndex, scope };
 }
 export function individualResultsFor(snapshot: AnalysisSnapshot, sources: { losResult: LOSResponse | null; unifiedLos: LOSResponse | null; history: readonly { selected?: boolean; result: LOSResponse; snapshot?: AnalysisSnapshot }[]; deployedRadars: readonly { id: string; result?: LOSResponse }[] }): (LOSResponse | null)[] {
+  if (!Array.isArray(snapshot?.radars)) return [];
   const radars = snapshot.radars;
+  if (!Array.isArray(snapshot.sourceAnalysisIds)) return radars.map(() => null);
+  try {
   if (radars.length === 1) return [sources.losResult];
   if (sources.unifiedLos !== null && sources.losResult === sources.unifiedLos) return radars.map((r, i) => sources.deployedRadars.length === radars.length && sources.deployedRadars[i]?.id === r.radarId ? sources.deployedRadars[i]?.result ?? null : null);
   const selected = sources.history.filter(e => e.selected);
-  return radars.map((_, i) => selected.length === radars.length && selected[i]?.snapshot?.sourceAnalysisIds.length === 1 && selected[i]?.snapshot?.sourceAnalysisIds[0] === snapshot.sourceAnalysisIds[i] ? selected[i]!.result : null);
+  return radars.map((_, i) => selected.length === radars.length && Array.isArray(selected[i]?.snapshot?.sourceAnalysisIds) && selected[i]?.snapshot?.sourceAnalysisIds.length === 1 && selected[i]?.snapshot?.sourceAnalysisIds[0] === snapshot.sourceAnalysisIds[i] ? selected[i]!.result : null);
+  } catch { return radars.map(() => null); }
 }
 export interface ScanTimeExport { sourceAnalysisIds: readonly string[]; generation: number; summary: ScanTimeSummary }
 export function formatScanDuration(seconds: number | null): string {

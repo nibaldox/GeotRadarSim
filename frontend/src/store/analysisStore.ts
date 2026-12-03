@@ -892,7 +892,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           elMaxOverride: radarSnapshot.overrides.elMax,
           azCenterOverride: radarSnapshot.overrides.azCenter,
           azWidthOverride: radarSnapshot.overrides.azWidth,
-          scanTimeOverride: radarSnapshot.scan?.overridden ? radarSnapshot.scan.timeMin : null,
+          scanTimeOverride: radarSnapshot.scan?.overridden && isValidScanTimeMin(radarSnapshot.scan.timeMin) ? radarSnapshot.scan.timeMin : null,
         } : {}),
         loading: false,
         inFlightOrigin: null,

@@ -1,3 +1,4 @@
+import "./scanTimeCoverage.test";
 import { describe, expect, it } from "vitest";
 import { formatScanDuration, isValidScanTimeMin, wallArcDeg, freezeRadarScan, radarScanTime, summarizeScanTimes, individualResultsFor } from "./scanTime";
 import { angularSpreadDeg, bearingDeg } from "./aoi/aoiAzimuth";
@@ -27,6 +28,13 @@ const result: LOSResponse = { shadow_grid: [], cell_states: new Uint8Array([0, 5
 const snapshot: AnalysisSnapshot = { terrainKey: { terrain_id: "t", epoch: 0 }, analysisId: null, generation: 1, sourceAnalysisIds: ["a", "b"], radars: [radar, { ...radar, radarId: "s" }] };
 
 describe("geometría y procedencia del escaneo", () => {
+  it("no lanza ante posiciones o procedencia malformadas", () => {
+    expect(radarScanTime({ ...radar, position: undefined } as unknown as AnalysisRadarSnapshot, result, grid, null).status).toBe("unavailable");
+    const malformed = { ...snapshot, sourceAnalysisIds: undefined } as unknown as AnalysisSnapshot;
+    expect(individualResultsFor(malformed, { losResult: result, unifiedLos: null, history: [], deployedRadars: [] })).toEqual([null, null]);
+    const entry = { selected: true, result, snapshot: { ...snapshot, sourceAnalysisIds: undefined } as unknown as AnalysisSnapshot };
+    expect(individualResultsFor(snapshot, { losResult: result, unifiedLos: null, history: [entry, entry], deployedRadars: [] })).toEqual([null, null]);
+  });
   it("ejemplos de la fórmula y red paralela", () => {
     expect(radarScanTime(radar, result, grid, null).wallSeconds).toBeCloseTo(144);
     const sar = { ...radar, scan: { timeMin: 4, overridden: false, factorySweepDeg: 360 } };

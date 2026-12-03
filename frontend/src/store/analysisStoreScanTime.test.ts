@@ -18,6 +18,47 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 async function runSingle() { await useAnalysisStore.getState().runAnalysis("t"); await vi.runAllTimersAsync(); }
 
+it("perfil ausente no inventa scan y restaurar perfil limpia override", async () => {
+  useAnalysisStore.setState({ radars: [] }); await runSingle();
+  expect(useAnalysisStore.getState().activeSnapshot!.radars[0]).not.toHaveProperty("scan");
+  useAnalysisStore.setState({ radars: [profile] }); await runSingle();
+  useAnalysisStore.getState().setScanTimeOverride(9);
+  useAnalysisStore.getState().restoreHistoryEntry(0);
+  expect(useAnalysisStore.getState().scanTimeOverride).toBeNull();
+});
+it("despliegue valida y conserva el override hasta la red", async () => {
+  const st = () => useAnalysisStore.getState();
+  st().setScanTimeOverride(0); st().deployCurrentRadar();
+  expect(st().deployedRadars).toHaveLength(0); expect(st().error).toBe(SCAN_TIME_RANGE_ERROR);
+  st().setScanTimeOverride(3); st().deployCurrentRadar();
+  expect(st().deployedRadars[0]?.scanTimeMin).toBe(3);
+  const pending = st().runMultiAnalysis("t"); await vi.runAllTimersAsync(); await pending;
+  expect(st().activeSnapshot?.radars[0]?.scan).toEqual({ timeMin: 3, overridden: true, factorySweepDeg: 150 });
+});
+it("multi rechaza tiempo inválido y cerca cambios de desplegados en vuelo", async () => {
+  const st = () => useAnalysisStore.getState();
+  useAnalysisStore.setState({ deployedRadars: [{ id: "a", modelId: "r", position: { x: 1, y: 1, z: 0 }, color: "red", scanTimeMin: 0 }] });
+  const invalid = st().runMultiAnalysis("t"); await Promise.resolve();
+  expect(st().error).toBe(SCAN_TIME_RANGE_ERROR); expect(runLOSAnalysis).not.toHaveBeenCalled();
+  await invalid;
+  useAnalysisStore.setState({ deployedRadars: [{ id: "a", modelId: "r", position: { x: 1, y: 1, z: 0 }, color: "red", scanTimeMin: 3 }] });
+  const pending = st().runMultiAnalysis("t"); await Promise.resolve();
+  useAnalysisStore.setState({ deployedRadars: st().deployedRadars.map(r => ({...r,scanTimeMin: 5})) });
+  await vi.runAllTimersAsync(); await pending; expect(st().activeSnapshot).toBeNull();
+});
+it("setter ignora valores no finitos e igualdad sin invalidar", async () => {
+  await runSingle(); const before = useAnalysisStore.getState();
+  for (const value of [NaN, Infinity, -Infinity, "4" as unknown as number, undefined as unknown as number, null]) before.setScanTimeOverride(value);
+  expect(useAnalysisStore.getState()).toBe(before);
+});
+it("restaurar rechaza tiempo congelado inválido", async () => {
+  await runSingle();
+  const entry = useAnalysisStore.getState().history[0]!;
+  const s = entry.snapshot!;
+  useAnalysisStore.setState({ history: [{ ...entry, snapshot: { ...s, radars: [{ ...s.radars[0]!, scan: { timeMin: NaN, overridden: true, factorySweepDeg: 150 } }] } }] });
+  useAnalysisStore.getState().restoreHistoryEntry(0);
+  expect(useAnalysisStore.getState().scanTimeOverride).toBeNull();
+});
 it("rechaza tiempos fuera de rango para usuario y agente y limpia al seleccionar", async () => {
   useAnalysisStore.getState().setScanTimeOverride(0);
   const before = useAnalysisStore.getState();
