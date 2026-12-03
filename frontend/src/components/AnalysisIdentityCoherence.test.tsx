@@ -33,7 +33,7 @@ function entry(id: string, model: string, x: number, timeMin: number, result: LO
   return { position, coveragePct: 50, timestamp: id, result, radarId: model, selected: false, terrain_id: "t", terrain_epoch: 1, snapshot };
 }
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
-beforeEach(() => { resetGlobalQualityCacheForTests(); useAoiStore.getState().clear(); localStorage.clear(); });
+beforeEach(() => { useAnalysisStore.getState().clearHistory(); resetGlobalQualityCacheForTests(); useAoiStore.getState().clear(); localStorage.clear(); });
 
 it("mantiene número y color en historial, Resultados, barra y visor al cambiar la selección", () => {
   const bounds = { min_x: 0, min_y: 0, min_z: 0, max_x: N - 1, max_y: N - 1, max_z: 0 };
@@ -58,7 +58,17 @@ it("mantiene número y color en historial, Resultados, barra y visor al cambiar 
   expect(kpi[0]!.getAttribute("title")).toBe("Radar 3");
   expect(kpi[0]!.style.backgroundColor).toBe(dot(0));
   expect(dot(0)).not.toBe(dot(2));
-  expect(screen.getByLabelText("Seleccionar radar 1")).toBeTruthy();
+  expect(rows.map(row => row.closest(".history-row")!.querySelector("input")!.getAttribute("aria-label"))).toEqual([
+    "Seleccionar radar 3", "Seleccionar radar 2", "Seleccionar radar 1",
+  ]);
+  const labels = spans.map(span => span.getAttribute("aria-label")!);
+  expect(labels[0]).toMatch(/^Radar 3: /);
+  expect(labels[1]).toMatch(/^Radar 1: /);
+  expect(document.querySelector(".results-scan-radars")!.getAttribute("title")).toBe(labels.join(" · "));
+  expect(spans.map(span => span.getAttribute("title"))).toEqual([
+    expect.stringMatching(/^Radar 3: .* · /), expect.stringMatching(/^Radar 1: .* · /),
+  ]);
+  expect(document.querySelector(".results-scan > div")!.getAttribute("title")).toMatch(/^Radar 3: /);
   fireEvent.click(rows[2]!);
   expect(document.querySelector(".history-scan")!.textContent).toBe(`Escaneo de la pared: ${spans[1]!.textContent!.replace(/^ · /, "")}`);
   const markers = screen.getByTestId("scene").querySelectorAll('group[name^="radar-snapshot-"]');
@@ -67,4 +77,24 @@ it("mantiene número y color en historial, Resultados, barra y visor al cambiar 
   expect(rows[2]!.textContent).toContain("R 1");
   expect(dot(2)).toBe(rgb(ANALYSIS_COLORS[0]!));
   expect(dot(1)).toBe(rgb(ANALYSIS_COLORS[1]!));
+});
+
+it("con selección viva y sin snapshot el visor conserva el color de identidad de cada fila", () => {
+  const bounds = { min_x: 0, min_y: 0, min_z: 0, max_x: N - 1, max_y: N - 1, max_z: 0 };
+  useTerrainStore.setState({ terrainKey: key, grid: Array.from({ length: N }, () => Array(N).fill(0)), metadata: { terrain_id: "t", bounds, resolution: 1, grid_rows: N, grid_cols: N } as never, loading: false });
+  const a = entry("a1", "groundprobe-ssr-fx", 2, 4, los(() => true), 3);
+  const b = entry("a2", "ibis-arcsar360", 10, 2, los(() => true), 2);
+  const c = entry("a3", "groundprobe-ssr-fx", 18, 1, los(() => true), 1);
+  useAnalysisStore.setState({ terrainKey: key, activeSnapshot: null, losResult: null, unifiedLos: null, history: [a, b, c], deployedRadars: [], loading: false, multiLoading: false, terrainTransitioning: false, radarPosition: null });
+  expect(useAnalysisStore.getState().setHistorySelection(["a1", "a3"])).toBe(true);
+  useAnalysisStore.getState().clearResult();
+  expect(useAnalysisStore.getState().activeSnapshot).toBeNull();
+  expect(useAnalysisStore.getState().history.map(e => e.selected)).toEqual([true, false, true]);
+  render(<><AnalysisHistory /><TerrainViewer /></>);
+  const rows = Array.from(document.querySelectorAll(".history-row"));
+  const rowColors = [0, 2].map(i => (rows[i]!.querySelector(".history-color") as HTMLElement).style.backgroundColor);
+  const markers = Array.from(screen.getByTestId("scene").querySelectorAll('group[name^="radar-history-"]'));
+  expect(markers).toHaveLength(2);
+  expect(rowColors).toEqual([rgb(ANALYSIS_COLORS[2]!), rgb(ANALYSIS_COLORS[0]!)]);
+  expect(markers.map(marker => rgb(marker.querySelector("meshstandardmaterial")!.getAttribute("color")!))).toEqual(rowColors);
 });
