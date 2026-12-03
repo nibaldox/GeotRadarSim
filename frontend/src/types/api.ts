@@ -35,6 +35,8 @@ export interface RadarConfig {
   elevation_max_deg: number;
   scan_pattern: "RAR" | "SAR360";
   azimuth_range_deg: [number, number] | null;
+  /** Minutes for the factory sector; app default, never sent to the LOS Worker. */
+  scan_time_min?: number;
 }
 
 export interface ShadowZone {
@@ -113,7 +115,14 @@ export interface AnalysisRadarOverrides {
   readonly azWidth: number | null;
 }
 
+export interface AnalysisRadarScan {
+  readonly timeMin: number;
+  readonly overridden: boolean;
+  readonly factorySweepDeg: number;
+}
+
 export interface AnalysisRadarSnapshot {
+  readonly scan?: AnalysisRadarScan;
   readonly radarId: string;
   readonly radarModelId: string;
   readonly position: Readonly<Point3D>;

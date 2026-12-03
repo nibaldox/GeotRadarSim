@@ -18,6 +18,7 @@ import { CUSTOM_RADAR_NOT_FOUND_ERROR, deleteCustomRadar, isCustomRadarId, saveC
 import type { CustomRadarInput } from "../services/customRadars";
 import type {
   AnalysisRadarOverrides,
+  AnalysisRadarScan,
   AnalysisRadarSnapshot,
   AnalysisSnapshot,
   Point3D,
@@ -25,6 +26,7 @@ import type {
   LOSResponse,
 } from "../types/api";
 import { LOSCellState } from "../types/api";
+import { freezeRadarScan, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export interface TerrainKey {
   terrain_id: string;
@@ -65,6 +67,7 @@ export interface DeployedRadar {
   elMax?: number;
   azCenter?: number;
   azWidth?: number;
+  scanTimeMin?: number;
   // Result from its own analysis
   result?: LOSResponse;
 }
@@ -84,6 +87,8 @@ interface SingleAnalysisSnapshot {
   radarId: string;
   position: Point3D;
   overrides: RadarOverrides;
+  scanTimeOverride: number | null;
+  scan: AnalysisRadarScan | undefined;
 }
 
 // ─── Store interface ─────────────────────────────────────────────────────────
@@ -104,6 +109,7 @@ export interface AnalysisState {
   elMaxOverride: number | null;
   azCenterOverride: number | null;
   azWidthOverride: number | null;
+  scanTimeOverride: number | null;
   history: HistoryEntry[];
   terrainKey: TerrainKey | null;
   terrainTransitioning: boolean;
@@ -125,6 +131,7 @@ export interface AnalysisState {
   setRangeOverrides: (min: number | null, max: number | null) => void;
   setElevationOverrides: (min: number | null, max: number | null) => void;
   setAzimuthOverrides: (center: number | null, width: number | null) => void;
+  setScanTimeOverride: (minutes: number | null) => void;
   runAnalysis: (terrainId: string) => Promise<void>;
   runAnalysisAndWait: (terrainId: string, options?: { signal?: AbortSignal }) => Promise<AnalysisOutcome>;
   setOverrides: (overrides: Partial<RadarOverrides>) => void;
@@ -305,9 +312,11 @@ const clearDeployedResults = (radars: DeployedRadar[]): DeployedRadar[] =>
     return clean;
   });
 
+type SnapshotRadarInput = Omit<AnalysisRadarSnapshot, "scan"> & { readonly scan: AnalysisRadarScan | undefined };
+
 const createAnalysisSnapshot = (
   terrainKey: TerrainKey,
-  radars: readonly AnalysisRadarSnapshot[],
+  radars: readonly SnapshotRadarInput[],
   sourceAnalysisIds: readonly string[],
   generation: number,
 ): AnalysisSnapshot => {
@@ -317,6 +326,7 @@ const createAnalysisSnapshot = (
     radarModelId: radar.radarModelId,
     position: Object.freeze({ ...radar.position }),
     overrides: Object.freeze({ ...radar.overrides }),
+    ...(radar.scan ? { scan: Object.freeze({ timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg }) } : {}),
   })));
   return Object.freeze({
     terrainKey: Object.freeze({ ...terrainKey }),
@@ -352,6 +362,15 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     if (!Object.prototype.hasOwnProperty.call(exports, operation)) return;
     const control = exports[operation];
     if (typeof control === "function") control(jobId);
+  };
+
+  const resolveScanProfile = (state: AnalysisState, id: string): RadarConfig | undefined => {
+    const local = state.radars.find(r => r.model_id === id);
+    if (local) return local;
+    const exports = apiModule as unknown as Record<string, unknown>;
+    if (!Object.prototype.hasOwnProperty.call(exports, "resolveRadar")) return undefined;
+    const resolve = exports.resolveRadar;
+    return typeof resolve === "function" ? resolve(id) ?? undefined : undefined;
   };
 
   const settleLOSJob = (requestId: number, jobId: string, cancel: boolean): void => {
@@ -428,7 +447,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     currentTerrainMatches(state, snapshot.terrainKey) &&
     state.selectedRadarId === snapshot.radarId &&
     samePoint(state.radarPosition, snapshot.position) &&
-    sameOverrides(overridesFor(state), snapshot.overrides);
+    sameOverrides(overridesFor(state), snapshot.overrides) && state.scanTimeOverride === snapshot.scanTimeOverride;
 
   const isCurrentSingleRequest = (requestId: number, snapshot: SingleAnalysisSnapshot): boolean =>
     requestId === requestGeneration && snapshotIsCurrent(get(), snapshot);
@@ -441,7 +460,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         samePoint(current.position, radar.position) && current.rangeMin === radar.rangeMin &&
         current.rangeMax === radar.rangeMax && current.elMin === radar.elMin &&
         current.elMax === radar.elMax && current.azCenter === radar.azCenter &&
-        current.azWidth === radar.azWidth;
+        current.azWidth === radar.azWidth && current.scanTimeMin === radar.scanTimeMin;
     });
   };
 
@@ -484,7 +503,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     if (selected.length === 1) return selected[0]!.snapshot!;
     const snapshots = selected.map((entry) => entry.snapshot!);
     const sourceIds = snapshots.flatMap((snapshot) => snapshot.sourceAnalysisIds);
-    const radars = snapshots.flatMap((snapshot) => snapshot.radars);
+    const radars = snapshots.flatMap((snapshot) => snapshot.radars.map((radar) => ({ ...radar, scan: radar.scan })));
     return createAnalysisSnapshot(snapshots[0]!.terrainKey, radars, sourceIds, generation);
   };
 
@@ -501,6 +520,11 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       if (resolve && radarPosition && (![radarPosition.x, radarPosition.y, radarPosition.z].every(Number.isFinite) || Object.values(overridesFor(initialState)).some(v => v !== null && !Number.isFinite(v)))) {
         resolve({ status: "failed", analysisId: null, error: "INVALID_ARGUMENT" }); return;
       }
+      if (initialState.scanTimeOverride !== null && !isValidScanTimeMin(initialState.scanTimeOverride)) {
+        if (resolve) resolve({ status: "failed", analysisId: null, error: "INVALID_ARGUMENT" });
+        else { advanceRequestGeneration(); set({ loading: false, multiLoading: false, inFlightOrigin: null, error: SCAN_TIME_RANGE_ERROR }); }
+        return;
+      }
       if (!selectedRadarId || !radarPosition) {
         set({ error: "Elige un modelo de radar y ubícalo antes de calcular.", loading: false });
         resolve?.({ status: "failed", analysisId: null, error: "Elige un modelo de radar y ubícalo antes de calcular." });
@@ -509,11 +533,14 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
       const terrainKey = initialState.terrainKey ?? { terrain_id: terrainId, epoch: 0 };
       if (terrainKey.terrain_id !== terrainId) { resolve?.({ status: "superseded", analysisId: null, error: null }); return; }
+      const model = resolveScanProfile(initialState, selectedRadarId);
       const snapshot: SingleAnalysisSnapshot = {
         terrainKey: { ...terrainKey },
         radarId: selectedRadarId,
         position: { ...radarPosition },
         overrides: overridesFor(initialState),
+        scanTimeOverride: initialState.scanTimeOverride,
+        scan: model ? freezeRadarScan(model, initialState.scanTimeOverride) ?? undefined : undefined,
       };
       const requestId = advanceRequestGeneration();
       if (resolve) {
@@ -577,6 +604,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                   radarModelId: snapshot.radarId,
                   position: snapshot.position,
                   overrides: snapshot.overrides,
+                  scan: snapshot.scan,
                 }],
                 [jobResp.job_id],
                 requestId,
@@ -669,6 +697,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     elMaxOverride: null,
     azCenterOverride: null,
     azWidthOverride: null,
+    scanTimeOverride: null,
     history: [],
     terrainKey: null,
     terrainTransitioning: false,
@@ -695,7 +724,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       const state = get();
       const changed = state.selectedRadarId !== modelId || state.rangeMinOverride !== null ||
         state.rangeMaxOverride !== null || state.elMinOverride !== null || state.elMaxOverride !== null ||
-        state.azCenterOverride !== null || state.azWidthOverride !== null;
+        state.azCenterOverride !== null || state.azWidthOverride !== null || state.scanTimeOverride !== null;
       if (!changed) return;
       set({
         ...invalidateForConfigurationChange(),
@@ -706,6 +735,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         elMaxOverride: null,
         azCenterOverride: null,
         azWidthOverride: null,
+        scanTimeOverride: null,
       });
     },
 
@@ -763,6 +793,12 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       const state = get();
       if (state.azCenterOverride === center && state.azWidthOverride === width) return;
       set({ ...invalidateForConfigurationChange(), azCenterOverride: center, azWidthOverride: width });
+    },
+
+    setScanTimeOverride: (minutes) => {
+      if (minutes !== null && (typeof minutes !== "number" || !Number.isFinite(minutes))) return;
+      if (get().scanTimeOverride === minutes) return;
+      set({ ...invalidateForConfigurationChange(), scanTimeOverride: minutes });
     },
 
     runAnalysis: (terrainId) => startAnalysis(terrainId),
@@ -856,6 +892,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           elMaxOverride: radarSnapshot.overrides.elMax,
           azCenterOverride: radarSnapshot.overrides.azCenter,
           azWidthOverride: radarSnapshot.overrides.azWidth,
+          scanTimeOverride: radarSnapshot.scan?.overridden ? radarSnapshot.scan.timeMin : null,
         } : {}),
         loading: false,
         inFlightOrigin: null,
@@ -949,6 +986,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         set({ error: "Elige un modelo de radar y ubícalo en el terreno antes de calcular." });
         return;
       }
+      if (state.scanTimeOverride !== null && !isValidScanTimeMin(state.scanTimeOverride)) { set({ error: SCAN_TIME_RANGE_ERROR }); return; }
       // A profile that is no longer in the catalog (deleted here or in another tab) must not
       // enter the network. An empty catalog only proves it has not loaded yet, except for a
       // custom id, which can only come from the catalog.
@@ -971,6 +1009,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         elMax: elMaxOverride ?? undefined,
         azCenter: azCenterOverride ?? undefined,
         azWidth: azWidthOverride ?? undefined,
+        scanTimeMin: state.scanTimeOverride ?? undefined,
       };
       set({
         ...invalidateForConfigurationChange(),
@@ -1009,7 +1048,9 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         return;
       }
 
+      if (state.deployedRadars.some(r => r.scanTimeMin !== undefined && !isValidScanTimeMin(r.scanTimeMin))) { set({ error: SCAN_TIME_RANGE_ERROR, multiLoading: false }); return; }
       const deployedSnapshot = clearDeployedResults(state.deployedRadars);
+      const scans = deployedSnapshot.map(r => { const model = resolveScanProfile(state, r.modelId); return model ? freezeRadarScan(model, r.scanTimeMin ?? null) ?? undefined : undefined; });
       const requestId = advanceRequestGeneration();
       set({
         multiLoading: true,
@@ -1092,7 +1133,8 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         }));
         const analysisSnapshot = createAnalysisSnapshot(
           terrainKey,
-          deployedSnapshot.map((radar) => ({
+          deployedSnapshot.map((radar, index) => ({
+            scan: scans[index],
             radarId: radar.id,
             radarModelId: radar.modelId,
             position: radar.position,

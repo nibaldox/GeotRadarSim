@@ -101,7 +101,7 @@ function clearLosJobWatchdog(jobId: string): void {
 // Radar Definitions (Hardcoded for local app)
 // ────────────────────────────────────────────
 
-const LOCAL_RADARS: RadarConfig[] = [
+const LOCAL_RADARS: Array<RadarConfig & { scan_time_min: number }> = [
   {
     model_id: "groundprobe-ssr-fx",
     display_name: "GroundProbe SSR-FX",
@@ -113,7 +113,8 @@ const LOCAL_RADARS: RadarConfig[] = [
     elevation_min_deg: -60.0,
     elevation_max_deg: 60.0,
     scan_pattern: "RAR",
-    azimuth_range_deg: [-75.0, 75.0]
+    azimuth_range_deg: [-75.0, 75.0],
+    scan_time_min: 4
   },
   {
     model_id: "ibis-arcsar360",
@@ -126,7 +127,8 @@ const LOCAL_RADARS: RadarConfig[] = [
     elevation_min_deg: -60.0,
     elevation_max_deg: 60.0,
     scan_pattern: "SAR360",
-    azimuth_range_deg: null
+    azimuth_range_deg: null,
+    scan_time_min: 4
   },
   {
     model_id: "reutech-msr",
@@ -139,7 +141,8 @@ const LOCAL_RADARS: RadarConfig[] = [
     elevation_min_deg: -60.0,
     elevation_max_deg: 60.0,
     scan_pattern: "RAR",
-    azimuth_range_deg: [-75.0, 75.0]
+    azimuth_range_deg: [-75.0, 75.0],
+    scan_time_min: 4
   },
   {
     model_id: "chcnav-ps-2000",
@@ -152,7 +155,8 @@ const LOCAL_RADARS: RadarConfig[] = [
     elevation_min_deg: -30.0,
     elevation_max_deg: 30.0,
     scan_pattern: "SAR360",
-    azimuth_range_deg: null
+    azimuth_range_deg: null,
+    scan_time_min: 2
   }
 ];
 
@@ -458,6 +462,7 @@ export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
   if (!radar) throw new Error("No se encontró el modelo de radar.");
 
   const effectiveRadar: RadarConfig = { ...radar };
+  delete effectiveRadar.scan_time_min;
   if (req.range_min_m !== undefined) effectiveRadar.min_range_m = req.range_min_m;
   if (req.range_max_m !== undefined) effectiveRadar.max_range_m = req.range_max_m;
   if (req.el_min_deg !== undefined) effectiveRadar.elevation_min_deg = req.el_min_deg;

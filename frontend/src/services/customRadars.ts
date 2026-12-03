@@ -13,6 +13,7 @@
  */
 
 import type { RadarConfig } from "../types/api";
+import { DEFAULT_SCAN_TIME_MIN, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export const CUSTOM_RADARS_STORAGE_KEY = "geotradar-custom-radars-v1";
 export const MAX_CUSTOM_RADARS = 20;
@@ -42,15 +43,18 @@ export interface CustomRadarInput {
   pattern: CustomRadarPattern;
   /** 1–359 solo cuando `pattern === "RAR"`; ignorado en `SAR360`. */
   apertureDeg: number;
+  /** Minutos para barrer el sector de fábrica; ausente = 4 (perfiles anteriores). */
+  scanTimeMin?: number;
 }
 
+export type ValidatedCustomRadarInput = CustomRadarInput & { scanTimeMin: number };
 /** Registro persistido: la entrada normalizada más su id generado. */
-interface StoredCustomRadar extends CustomRadarInput {
+interface StoredCustomRadar extends ValidatedCustomRadarInput {
   model_id: string;
 }
 
 export type CustomRadarValidation =
-  | { ok: true; value: CustomRadarInput }
+  | { ok: true; value: ValidatedCustomRadarInput }
   | { ok: false; error: string };
 
 export type CustomRadarSaveResult =
@@ -128,9 +132,11 @@ export function validateCustomRadarInput(raw: unknown, takenNames: readonly stri
     aperture = apertureDeg;
   }
 
+  const scanTimeMin = input.scanTimeMin === undefined ? DEFAULT_SCAN_TIME_MIN : input.scanTimeMin;
+  if (!isValidScanTimeMin(scanTimeMin)) return { ok: false, error: SCAN_TIME_RANGE_ERROR };
   return {
     ok: true,
-    value: { name, manufacturer, minRangeM, maxRangeM, elMinDeg, elMaxDeg, pattern, apertureDeg: aperture },
+    value: { name, manufacturer, minRangeM, maxRangeM, elMinDeg, elMaxDeg, pattern, apertureDeg: aperture, scanTimeMin },
   };
 }
 
@@ -150,6 +156,7 @@ export function deriveCustomRadarConfig(modelId: string, input: CustomRadarInput
     elevation_max_deg: input.elMaxDeg,
     scan_pattern: sector ? "RAR" : "SAR360",
     azimuth_range_deg: sector ? [-aperture / 2, aperture / 2] : null,
+    scan_time_min: isValidScanTimeMin(input.scanTimeMin) ? input.scanTimeMin : DEFAULT_SCAN_TIME_MIN,
   };
 }
 
@@ -281,6 +288,7 @@ const serializeRecord = (record: StoredCustomRadar) => ({
   elMaxDeg: record.elMaxDeg,
   pattern: record.pattern,
   apertureDeg: record.apertureDeg,
+  scanTimeMin: record.scanTimeMin,
 });
 
 /**

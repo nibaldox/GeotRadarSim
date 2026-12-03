@@ -64,7 +64,7 @@ afterEach(() => {
 describe("validateCustomRadarInput", () => {
   it("acepta una entrada válida y normaliza nombre y fabricante", () => {
     const result = validateCustomRadarInput({ ...valid, name: "  Radar Norte  ", manufacturer: " Acme " });
-    expect(result).toEqual({ ok: true, value: { ...valid } });
+    expect(result).toEqual({ ok: true, value: { ...valid, scanTimeMin: 4 } });
   });
 
   it.each<[string, Partial<Record<keyof CustomRadarInput, unknown>>, RegExp]>([
@@ -101,7 +101,7 @@ describe("validateCustomRadarInput", () => {
 
   it("ignora la apertura en 360°", () => {
     const result = validateCustomRadarInput({ ...valid, pattern: "SAR360", apertureDeg: Number.NaN });
-    expect(result).toEqual({ ok: true, value: { ...valid, pattern: "SAR360", apertureDeg: 360 } });
+    expect(result).toEqual({ ok: true, value: { ...valid, pattern: "SAR360", apertureDeg: 360, scanTimeMin: 4 } });
   });
 
   it("rechaza un nombre duplicado sin distinguir mayúsculas", () => {
@@ -124,6 +124,7 @@ describe("deriveCustomRadarConfig", () => {
       elevation_max_deg: 25,
       scan_pattern: "RAR",
       azimuth_range_deg: [-45, 45],
+      scan_time_min: 4,
     });
   });
 
@@ -175,7 +176,7 @@ describe("persistencia", () => {
     const raw = stored() as Array<Record<string, unknown>>;
     expect(raw).toHaveLength(1);
     expect(Object.keys(raw[0]!).sort()).toEqual(
-      ["apertureDeg", "elMaxDeg", "elMinDeg", "manufacturer", "maxRangeM", "minRangeM", "model_id", "name", "pattern"],
+      ["apertureDeg", "elMaxDeg", "elMinDeg", "manufacturer", "maxRangeM", "minRangeM", "model_id", "name", "pattern", "scanTimeMin"],
     );
     expect(raw[0]).not.toHaveProperty("scan_pattern");
     expect(raw[0]).not.toHaveProperty("azimuth_range_deg");
