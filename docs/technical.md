@@ -45,6 +45,11 @@ GeotRadarSim is a geometric terrain-analysis aid, not a validated radar or radio
 3. The merged metrics are recomputed from the merged states. This is a geometric union, not a combination of radar
    signals.
 
+Each analysis keeps the number and colour it received when it entered **Historial**: **R 3** is **Radar 3** in
+**Resultados**, the figures bar, the viewer, the meeting report and the CSV, even when other entries are added,
+removed, selected or deselected. Numbering restarts at 1 when the history is empty, and the up to 10 entries have 10
+different colours. In a union, radars follow history order (newest first).
+
 ### 3D sensitivity layer
 
 1. Select one or more compatible individual analyses in **Historial**.

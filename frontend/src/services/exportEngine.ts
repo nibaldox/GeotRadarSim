@@ -12,6 +12,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { LOSCellState } from "../types/api";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
+import { snapshotIdentities } from "../utils/analysisIdentity";
 import { metricLabel } from "../utils/qualityMetrics";
 import { validateQualityExportContext } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
@@ -159,8 +160,9 @@ export function generatePDFBlob(
     metadataY += 6;
   }
 
+  const ids = snapshotIdentities(snapshot);
   for (const [index, radar] of snapshot.radars.entries()) {
-    const prefix = snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar";
+    const prefix = ids ? `Radar ${ids[index]!.number}` : (snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar");
     doc.text(`${prefix} ID: ${pdfText(radar.radarId)}`, 14, metadataY);
     metadataY += 6;
     doc.text(`${prefix} Model: ${pdfText(radar.radarModelId)}`, 14, metadataY);
@@ -257,8 +259,9 @@ export function generateCSVBlob(
   rows.push(`# Terrain Epoch,${snapshot.terrainKey.epoch}`);
   rows.push(`# Analysis ID${snapshot.sourceAnalysisIds.length === 1 ? "" : "s"},${csvText(analysisIdsLabel(snapshot))}`);
   rows.push(`# Analysis Generation,${snapshot.generation}`);
+  const ids = snapshotIdentities(snapshot);
   snapshot.radars.forEach((radar, index) => {
-    const prefix = snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar";
+    const prefix = ids ? `Radar ${ids[index]!.number}` : (snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar");
     rows.push(`# ${prefix} ID,${csvText(radar.radarId)}`);
     rows.push(`# ${prefix} Model,${csvText(radar.radarModelId)}`);
     rows.push(`# ${prefix} Position X,${formatFinite(radar.position.x, 3)}`);

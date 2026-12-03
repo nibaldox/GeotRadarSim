@@ -34,6 +34,7 @@ import type {
   LOSResponse,
   RadarConfig,
 } from "../types/api";
+import { radarColor, radarLabel } from "../utils/analysisIdentity";
 import { isValidQualityPolicy } from "../utils/qualityMetrics";
 import { factoryAzimuthSector } from "../utils/radarSector";
 import { radarScanTime, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
@@ -113,7 +114,7 @@ export function reportStateSignature(inputs?: ReportInputs): string {
     polygonIdentity: reportIdentity(area.polygon),
     polygon: area.polygon,
     history: history.map(entry => ({ ids: entry.snapshot?.sourceAnalysisIds, analysisId: entry.snapshot?.analysisId,
-      radarId: entry.radarId, result: reportIdentity(entry.result) })),
+      radarId: entry.radarId, identity: entry.snapshot?.radars?.[0]?.identity?.number ?? null, result: reportIdentity(entry.result) })),
     source: source.kind,
     deployed: source.kind === "multi" ? source.deployed.map(({ result, ...radar }) => ({ ...radar, result: reportIdentity(result) })) : null,
   });
@@ -324,6 +325,7 @@ const sameRadar = (left: AnalysisRadarSnapshot, right: AnalysisRadarSnapshot): b
   left.radarId === right.radarId && left.radarModelId === right.radarModelId &&
   left.position.x === right.position.x && left.position.y === right.position.y &&
   left.position.z === right.position.z && sameOverrides(left.overrides, right.overrides) &&
+  ((!left.identity && !right.identity) || (!!left.identity && !!right.identity && left.identity.number === right.identity.number && left.identity.color === right.identity.color)) &&
   ((!left.scan && !right.scan) || (!!left.scan && !!right.scan && left.scan.timeMin === right.scan.timeMin && left.scan.overridden === right.scan.overridden && left.scan.factorySweepDeg === right.scan.factorySweepDeg));
 
 interface ResolvedRadar {
@@ -338,10 +340,10 @@ interface ResolvedRadar {
 
 const paletteColor = (index: number): string => RADAR_COLORS[index % RADAR_COLORS.length]!;
 
-const missing = (index: number): ReportError => new ReportError("MISSING_RADAR_RESULT",
-  `Falta el resultado individual del Radar ${index + 1}. ${RECALCULATE}`);
-const mismatched = (index: number, what: string): ReportError => new ReportError("MISMATCHED_RADAR_RESULT",
-  `El resultado individual del Radar ${index + 1} no coincide con el análisis activo (${what}). ${RECALCULATE}`);
+const missing = (label: string): ReportError => new ReportError("MISSING_RADAR_RESULT",
+  `Falta el resultado individual del ${label}. ${RECALCULATE}`);
+const mismatched = (label: string, what: string): ReportError => new ReportError("MISMATCHED_RADAR_RESULT",
+  `El resultado individual del ${label} no coincide con el análisis activo (${what}). ${RECALCULATE}`);
 const stale = (what: string): ReportError => new ReportError("STALE", `${what} ${RECALCULATE}`);
 
 function resolveFromHistory(snapshot: AnalysisSnapshot, entries: readonly HistoryEntry[]): ResolvedRadar[] {
@@ -352,26 +354,26 @@ function resolveFromHistory(snapshot: AnalysisSnapshot, entries: readonly Histor
     const expectedId = snapshot.sourceAnalysisIds[index]!;
     const entry = entries[index];
     if (!entry || !entry.snapshot) {
-      if (entries.some((candidate) => entryId(candidate) === expectedId)) throw mismatched(index, "orden");
-      throw missing(index);
+      if (entries.some((candidate) => entryId(candidate) === expectedId)) throw mismatched(radarLabel(snapshot, index), "orden");
+      throw missing(radarLabel(snapshot, index));
     }
     const id = entryId(entry);
     if (id !== expectedId) {
-      if (entries.some((candidate) => entryId(candidate) === expectedId)) throw mismatched(index, "orden");
-      throw missing(index);
+      if (entries.some((candidate) => entryId(candidate) === expectedId)) throw mismatched(radarLabel(snapshot, index), "orden");
+      throw missing(radarLabel(snapshot, index));
     }
     if (entry.snapshot.radars.length !== 1 || !sameRadar(entry.snapshot.radars[0]!, radar)) {
-      throw mismatched(index, "radar o posición");
+      throw mismatched(radarLabel(snapshot, index), "radar o posición");
     }
     if (!sameKey(entry.snapshot.terrainKey, snapshot.terrainKey) ||
         entry.terrain_id !== snapshot.terrainKey.terrain_id || entry.terrain_epoch !== snapshot.terrainKey.epoch) {
-      throw stale(`El resultado del Radar ${index + 1} pertenece a otro terreno o a otra carga del terreno.`);
+      throw stale(`El resultado del ${radarLabel(snapshot, index)} pertenece a otro terreno o a otra carga del terreno.`);
     }
-    if (!entry.result) throw missing(index);
-    return { radar, analysisId: expectedId, result: entry.result, snapshot: entry.snapshot, color: paletteColor(index) };
+    if (!entry.result) throw missing(radarLabel(snapshot, index));
+    return { radar, analysisId: expectedId, result: entry.result, snapshot: entry.snapshot, color: radarColor(snapshot, index, paletteColor(index)) };
   });
   // More selected entries than radars in the snapshot: the set is not the one analysed.
-  if (entries.length !== count) throw mismatched(count - 1, "cantidad de radares");
+  if (entries.length !== count) throw mismatched(radarLabel(snapshot, count - 1), "cantidad de radares");
   return resolved;
 }
 
@@ -379,19 +381,19 @@ function resolveFromDeployed(snapshot: AnalysisSnapshot, deployed: readonly Depl
   const resolved = snapshot.radars.map((radar, index) => {
     const current = deployed[index];
     if (!current || current.id !== radar.radarId) {
-      if (deployed.some((candidate) => candidate.id === radar.radarId)) throw mismatched(index, "orden");
-      throw missing(index);
+      if (deployed.some((candidate) => candidate.id === radar.radarId)) throw mismatched(radarLabel(snapshot, index), "orden");
+      throw missing(radarLabel(snapshot, index));
     }
     const overrides: AnalysisRadarOverrides = {
       rangeMin: current.rangeMin ?? null, rangeMax: current.rangeMax ?? null,
       elMin: current.elMin ?? null, elMax: current.elMax ?? null,
       azCenter: current.azCenter ?? null, azWidth: current.azWidth ?? null,
     };
-    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides, scan: radar.scan }, radar) ||
+    if (!sameRadar({ radarId: current.id, radarModelId: current.modelId, position: current.position, overrides, scan: radar.scan, identity: radar.identity }, radar) ||
         (current.scanTimeMin ?? null) !== (radar.scan?.overridden ? radar.scan.timeMin : null)) {
-      throw mismatched(index, "radar o posición");
+      throw mismatched(radarLabel(snapshot, index), "radar o posición");
     }
-    if (!current.result) throw missing(index);
+    if (!current.result) throw missing(radarLabel(snapshot, index));
     const analysisId = snapshot.sourceAnalysisIds[index]!;
     const own: AnalysisSnapshot = {
       terrainKey: snapshot.terrainKey, analysisId, sourceAnalysisIds: [analysisId],
@@ -400,7 +402,7 @@ function resolveFromDeployed(snapshot: AnalysisSnapshot, deployed: readonly Depl
     // Contract amendment 1: the color assigned at deploy time, as the viewer shows it; it survives removals.
     return { radar, analysisId, result: current.result, snapshot: own, color: current.color };
   });
-  if (deployed.length !== snapshot.radars.length) throw mismatched(snapshot.radars.length, "cantidad de radares");
+  if (deployed.length !== snapshot.radars.length) throw mismatched(`Radar ${snapshot.radars.length + 1}`, "cantidad de radares");
   return resolved;
 }
 
@@ -501,7 +503,7 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
   if (grid.length !== rows || grid.some((row) => row.length !== cols)) {
     throw stale("La grilla del terreno no coincide con sus metadatos.");
   }
-  if (snapshot.sourceAnalysisIds.length !== count) throw mismatched(0, "identificadores de análisis");
+  if (snapshot.sourceAnalysisIds.length !== count) throw mismatched(radarLabel(snapshot, 0), "identificadores de análisis");
   if (!isValidQualityPolicy(inputs.policy) || (inputs.metric !== "INCIDENCE" && inputs.metric !== "PROJECTION")) {
     throw new ReportError("INVALID_QUALITY_CONTEXT",
       "La política de calidad o la métrica vigente no es válida. Revísala y genera el informe otra vez.");
@@ -513,11 +515,11 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
   resolved.forEach(({ result: own }, index) => {
     if (own.grid_rows !== rows || own.grid_cols !== cols || own.resolution !== metadata.resolution ||
         !(own.cell_states instanceof Uint8Array) || own.cell_states.length !== size) {
-      throw stale(`El resultado del Radar ${index + 1} tiene otra grilla o resolución que el terreno cargado.`);
+      throw stale(`El resultado del ${radarLabel(snapshot, index)} tiene otra grilla o resolución que el terreno cargado.`);
     }
   });
   if (count === 1 && inputs.source.kind === "history" && resolved[0]!.result !== result) {
-    throw mismatched(0, "resultado activo");
+    throw mismatched(radarLabel(snapshot, 0), "resultado activo");
   }
   if (result.grid_rows !== rows || result.grid_cols !== cols || result.resolution !== metadata.resolution ||
       !(result.cell_states instanceof Uint8Array) || result.cell_states.length !== size) {
@@ -546,7 +548,7 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
   const multi = count > 1;
 
   const radars: ReportRadar[] = resolved.map(({ radar, analysisId, result: own, snapshot: ownSnapshot, color }, index) => {
-    const label = `Radar ${index + 1}`;
+    const label = radarLabel(snapshot, index);
     const { metrics, qualityValues } = coverageMetrics(ctx, own, ownSnapshot, `el ${label}`);
     let exclusiveCells = 0;
     if (multi) {

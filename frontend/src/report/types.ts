@@ -27,7 +27,7 @@ export interface ReportRadar {
   radarId: string;
   modelId: string;
   modelName: string | null;
-  color: string;                      // "#rrggbb", RADAR_COLORS[index % RADAR_COLORS.length]
+  color: string;                      // "#rrggbb": identidad, color desplegado o paleta de legado
   position: { x: number; y: number; z: number };
   groundZ: number | null;
   heightAboveGround: number | null;

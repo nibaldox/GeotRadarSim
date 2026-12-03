@@ -139,6 +139,7 @@ For geometric-v2 results the export click captures a quality-report context (met
 
 - Toggle a history entry to include or exclude it from the merged geometric overlay and sensitivity selection.
 - Use the **X** on an entry to remove it, or **Clear All** to clear the history.
+- Each analysis keeps the number and colour it received when it entered the history: **R 3** in the history is **Radar 3** in **Resultados**, the figures bar, the viewer marker, the meeting report and the CSV, even when you add, remove, select or deselect other entries. Numbering restarts at 1 when the history is empty, and the up to 10 entries always have 10 different colours. In a union, radars are listed in history order (newest first).
 - Radar markers are simple core-and-post icons (a white sphere for the placed viewpoint, colored spheres with a post for analyses) rendered without halo rings or billboards.
 - Rotate the terrain with left-click and drag, zoom with the scroll wheel, and pan with right-click and drag.
 - Use the compass gizmo to reset the view.

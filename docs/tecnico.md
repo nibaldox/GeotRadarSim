@@ -46,6 +46,11 @@ validado. **No** calcula ni mide SNR, potencia recibida, probabilidad de detecci
 3. Las métricas combinadas se recalculan a partir de los estados fusionados. Es una unión geométrica, no una
    combinación de señales de radar.
 
+Cada análisis conserva el número y el color que recibió al entrar al **Historial** («R 3» es «Radar 3» en
+**Resultados**, la barra de cifras, el visor, el informe para reunión y el CSV), aunque agregues, quites o
+(de)selecciones otros. La numeración vuelve a 1 cuando el historial queda vacío, y las hasta 10 entradas llevan 10
+colores distintos. En la unión, los radares siguen el orden del historial (el más nuevo primero).
+
 ### Capa de sensibilidad 3D
 
 1. Selecciona uno o más análisis individuales compatibles en **Historial**.

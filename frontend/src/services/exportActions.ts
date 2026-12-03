@@ -36,6 +36,7 @@ export function cloneAnalysisSnapshot(snapshot: AnalysisSnapshot): AnalysisSnaps
       radarId: radar.radarId, radarModelId: radar.radarModelId,
       position: { ...radar.position }, overrides: { ...radar.overrides },
       ...(radar.scan ? { scan: { timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg } } : {}),
+      ...(radar.identity ? { identity: { number: radar.identity.number, color: radar.identity.color } } : {}),
     })),
   };
 }
