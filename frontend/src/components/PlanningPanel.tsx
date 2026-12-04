@@ -16,6 +16,7 @@ import {
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { useVectorStore } from "../store/vectorStore";
+import { formatPlanHa, formatPlanPct } from "../report/planReport";
 import { PLAN_MAX_RADARS } from "../types/plan";
 import type { Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanRadar, PlanRadarId, PlanRadarStatus, PlanRadarView } from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
@@ -69,6 +70,7 @@ function fmtLoss(points: number): string {
   if (rounded === 0) return "0,0 pts";
   return `${rounded > 0 ? "+" : "−"}${fmtFixed(Math.abs(rounded), 1)} pts`;
 }
+const NETWORK_TITLE = "Cobertura útil de la red (unión de los equipos operativos)";
 function fmtShortDate(date: string | null): string {
   const match = date ? /^(\d{4})-(\d{2})-(\d{2})$/u.exec(date) : null;
   return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
@@ -291,6 +293,11 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
   const area = period.areas[0];
   const union = planPeriodUnion(period.id, { plan, terrains, results });
   const state = usePlanStore.getState();
+  // Mismos formateadores y mismo criterio que el PDF (planReport.ts): el área solo si el período la tiene.
+  const networkLine = union
+    ? `Red (unión): cobertura útil ${formatPlanPct(union.usefulPct)} · área útil ${formatPlanHa(union.usefulAreaM2)}`
+      + (area ? ` · cobertura del área ${formatPlanPct(union.areaUsefulPct)}` : "")
+    : "Red (unión): Sin calcular";
 
   return (
     <div className="plan-detail">
@@ -325,6 +332,7 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
       </div>
       {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
       <PlanAnalyzeInViewer periodId={period.id} />
+      <div className="plan-detail-line plan-network-line">{networkLine}</div>
       {area && <div className="plan-detail-line">{`Área a monitorear: ${fmtFixed(polygonAreaHa(area.vertices), 2)} ha`}</div>}
       {area && union && union.areaUsefulPct === null && <div className="plan-note">El área no tiene datos en este período.</div>}
       <div className="plan-detail-actions field-row">
@@ -529,6 +537,8 @@ export function PlanningPanel() {
                 const counts = periodCounts(plan, terrains, period);
                 const waiting = pendingTerrains.includes(period.id);
                 const open = openPeriod === period.id;
+                const union = planPeriodUnion(period.id, { plan, terrains, results });
+                const network = union && union.usefulPct !== null && Number.isFinite(union.usefulPct) ? `red ${formatPlanPct(union.usefulPct)}` : "red —";
                 const tone = !counts ? "none" : counts.relocate > 0 ? "warn" : "ok";
                 const summary = waiting
                   ? "Falta el terreno: elegir archivo"
@@ -539,7 +549,9 @@ export function PlanningPanel() {
                       <span className="plan-dot" data-tone={tone} aria-hidden="true" />
                       <span className="plan-name" title={period.name}>{period.name}</span>{" "}
                       {period.date && <><span className="plan-date">{fmtShortDate(period.date)}</span>{" "}</>}
-                      <span className="plan-counts" title={summary}>{summary}</span>
+                      <span className="plan-counts" title={`${summary} · ${network}`}>
+                        {summary} · <span title={NETWORK_TITLE}>{network}</span>
+                      </span>
                     </button>
                     {open && <PeriodDetail plan={plan} period={period} terrains={terrains} onClose={() => setOpenPeriod(null)} onMessage={setMessage} />}
                   </div>

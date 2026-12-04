@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PlanningPanel } from "./PlanningPanel";
 import { PlanExportError } from "../report/planReportAction";
-import { planPeriodUnion, planPeriodViews, usePlanStore } from "../store/planStore";
+import { planEvaluationKey, planPeriodUnion, planPeriodViews, usePlanStore } from "../store/planStore";
 import type { PlanState } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import type { HistoryEntry } from "../store/analysisStore";
@@ -183,6 +183,38 @@ describe("PlanningPanel: períodos", () => {
     expect(periodRow("Período 2")).toHaveTextContent("Falta el terreno: elegir archivo");
     act(() => usePlanStore.setState({ pendingTerrains: [] }));
     expect(periodRow("Período 2")).toHaveTextContent("Sin terreno");
+  });
+
+  it("sin cálculo vigente la fila termina en «· red —» y el detalle dice «Red (unión): Sin calcular»", () => {
+    seed({ heights: [100, 100], withTerrain: [true, false] });
+    renderPanel();
+    expect(periodRow("Período 1").textContent!.endsWith(" · red —")).toBe(true);
+    expect(periodRow("Período 2").textContent!.endsWith(" · red —")).toBe(true);
+    fireEvent.click(periodRow("Período 1"));
+    expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): Sin calcular");
+  });
+
+  it("con unión vigente y área, el detalle suma «cobertura del área»; sin datos en el área dice «Sin datos» (criterio del PDF)", () => {
+    seed({ heights: [100, 100] });
+    const area = { name: "Área a monitorear" as const, vertices: [{ x: 50, y: 50 }, { x: 150, y: 50 }, { x: 150, y: 150 }, { x: 50, y: 150 }] };
+    const withArea = { ...store().plan!, periods: store().plan!.periods.map((p, i) => (i === 0 ? { ...p, areas: [area] } : p)) };
+    usePlanStore.setState({ plan: withArea });
+    const key = planEvaluationKey("P1")!;
+    const setUnion = (areaUsefulPct: number | null): void => usePlanStore.setState({ results: new Map([["P1", {
+      periodId: "P1" as PlanPeriodId, evaluationKey: key, radars: [], operationalCount: 1,
+      union: { visiblePct: 40, usefulPct: 21.54, usefulAreaM2: 123456, areaUsefulPct },
+    }]]) });
+    setUnion(55.25);
+    renderPanel();
+    expect(periodRow("Período 1").textContent!.endsWith(" · red 21,5 %")).toBe(true);
+    fireEvent.click(periodRow("Período 1"));
+    expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): cobertura útil 21,5 % · área útil 12,35 ha · cobertura del área 55,3 %");
+    act(() => setUnion(null));
+    expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): cobertura útil 21,5 % · área útil 12,35 ha · cobertura del área Sin datos");
+    fireEvent.click(periodRow("Período 1"));
+    fireEvent.click(periodRow("Período 2"));
+    expect(periodRow("Período 2").textContent!.endsWith(" · red —")).toBe(true);
+    expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): Sin calcular");
   });
 
   it("el clic selecciona el período, abre su detalle y lo cierra con un segundo clic", () => {
@@ -749,6 +781,42 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     }
   });
 
+  // B1b: la cobertura útil de la red (unión) por período, en la fila y en el detalle.
+  const unionRow = (name: string): string => {
+    const union = planPeriodUnion(planOf().periods.find((p) => p.name === name)!.id)!;
+    return `red ${pct(union.usefulPct!)}`;
+  };
+  const unionHa = (union: NonNullable<ReturnType<typeof planPeriodUnion>>): string =>
+    `${(union.usefulAreaM2! / 10000).toFixed(2).replace(".", ",")} ha`;
+
+  it("la fila de cada período termina en «· red x %» con la unión vigente; el fragmento lleva su title", () => {
+    renderPanel();
+    for (const name of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) {
+      const text = periodRow(name).textContent ?? "";
+      expect(text.endsWith(` · ${unionRow(name)}`), text).toBe(true);
+      const fragment = Array.from(periodRow(name).querySelectorAll("[title]"))
+        .find((el) => el.getAttribute("title") === "Cobertura útil de la red (unión de los equipos operativos)");
+      expect(fragment, name).toBeTruthy();
+      expect(fragment!.textContent).toBe(unionRow(name));
+      // el title de la fila conserva el texto completo aunque la elipsis lo recorte
+      expect(periodRow(name).querySelector(".plan-counts")!.getAttribute("title")).toBe(periodRow(name).querySelector(".plan-counts")!.textContent);
+    }
+    expect(unionRow("Actual")).toMatch(/^red \d+,\d %$/u);
+  });
+
+  it("el detalle del período trae «Red (unión): cobertura útil x % · área útil y ha», iguales a planPeriodUnion", () => {
+    renderPanel();
+    for (const name of ["Actual", "+12 meses"]) {
+      fireEvent.click(periodRow(name));
+      const union = planPeriodUnion(planOf().periods.find((p) => p.name === name)!.id)!;
+      const line = panel().getByText(/^Red \(unión\):/u);
+      const hasArea = planOf().periods.find((p) => p.name === name)!.areas.length > 0;
+      const area = hasArea ? ` · cobertura del área ${pct(union.areaUsefulPct!)}` : "";
+      expect(line.textContent).toBe(`Red (unión): cobertura útil ${pct(union.usefulPct!)} · área útil ${unionHa(union)}${area}`);
+      fireEvent.click(periodRow(name));
+    }
+  });
+
   it("«Cambio desde la instalación» es 0 en el período de instalación y trae signo en el siguiente", () => {
     renderPanel();
     fireEvent.click(periodRow("Actual"));
@@ -797,6 +865,20 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     expect(figure("Cobertura útil")).toBe("Sin calcular");
     act(() => store().setMinedThreshold(2));
   });
+
+  it("con la política cambiada después de calcular, la fila dice «red —» y el detalle «Red (unión): Sin calcular»", async () => {
+    await act(async () => { await store().evaluateAll(); });
+    renderPanel();
+    fireEvent.click(periodRow("Actual"));
+    const before = unionRow("Actual");
+    expect(periodRow("Actual").textContent!.endsWith(` · ${before}`)).toBe(true);
+    expect(panel().getByText(/^Red \(unión\):/u)).not.toHaveTextContent("Sin calcular");
+    act(() => store().setMinedThreshold(3));
+    expect(periodRow("Actual").textContent!.endsWith(" · red —")).toBe(true);
+    expect(periodRow("Actual")).not.toHaveTextContent(/red \d/u);
+    expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): Sin calcular");
+    act(() => store().setMinedThreshold(2));
+  }, 120_000);
 
   it("«Plan de ejemplo» se carga con un clic: 4 períodos, 2 equipos y resumen", async () => {
     store().clearPlan();

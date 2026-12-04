@@ -163,7 +163,7 @@ Figures are shown for operational radars only (other radars show "—"):
 - **Cobertura del área**: coverage of the area to monitor. It appears only when the period has an area.
 - **Cambio desde la instalación**: change in percentage points since the installation period, for the same position. Each period's percentages are measured against that period's own terrain, which changes as the pit is excavated, so a change is not only radar coverage loss.
 
-If a figure does not match the current configuration (thresholds, metric, area, radars, positions or terrain), the app shows **Sin calcular** instead of an old value. The network-level useful coverage ("Red (unión)") appears in the PDF and CSV exports.
+If a figure does not match the current configuration (thresholds, metric, area, radars, positions or terrain), the app shows **Sin calcular** instead of an old value. The network-level useful coverage ("Red (unión)") appears on each period's row (as "red x %") and in its detail, and in the PDF and CSV exports.
 
 ### Calculate: "Calcular todos"
 
