@@ -171,6 +171,16 @@ and its figures MUST NOT be cleared.
 - WHEN the user tries to view it
 - THEN the view control MUST be disabled
 
+#### Scenario: Example plan opens on the current period
+
+- GIVEN the user loads the example plan
+- WHEN the load ends and the analysis history is empty at that moment
+- THEN the viewer MUST show the "Actual" period, as if the user had chosen to view it, without asking for confirmation
+- AND the figures of "Actual" MUST be calculated afterwards
+- AND, when the history has entries at that moment, the viewer, the active terrain and the history MUST stay as they were
+- AND the history MUST NOT be cleared by the load
+- AND a plan replaced during the load MUST NOT be shown
+
 ### Requirement: Suggestion Exclusion
 
 When a period is in view and later periods have a terrain, "Sugerir ubicación" MUST offer the checkbox "No usar posiciones

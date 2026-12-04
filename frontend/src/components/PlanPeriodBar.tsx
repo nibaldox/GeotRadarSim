@@ -8,8 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { useAnalysisStore } from "../store/analysisStore";
-import { planViewedPeriod, usePlanStore } from "../store/planStore";
+import { canViewPeriodWithoutConfirm, planViewedPeriod, usePlanStore } from "../store/planStore";
 import type { PlanPeriodId } from "../types/plan";
 import "./PlanningPanel.css";
 
@@ -77,7 +76,7 @@ export function useViewPeriodRequest() {
   const request = useCallback((id: PlanPeriodId, opener?: HTMLElement | null) => {
     if (planViewedPeriod(usePlanStore.getState())?.periodId === id) {
       setPending(null);
-    } else if (useAnalysisStore.getState().history.length > 0) {
+    } else if (!canViewPeriodWithoutConfirm()) {
       openerRef.current = opener ?? null;
       setPending(id);
     } else {

@@ -798,7 +798,7 @@ describe("plan de ejemplo con assets y WASM reales", () => {
   }, 600_000);
   afterAll(() => { vi.unstubAllGlobals(); store().clearPlan(); });
 
-  it("carga 4 períodos con sus assets y 2 equipos SSR-FX sin overrides, sin tocar el terreno activo", () => {
+  it("carga 4 períodos con sus assets y 2 equipos SSR-FX sin overrides y, con el historial vacío, muestra «Actual» en el visor", () => {
     expect(store().error).toBeNull();
     const plan = store().plan!;
     expect(plan.periods.map((p) => p.name)).toEqual(["Actual", "+6 meses", "+12 meses", "+18 meses"]);
@@ -808,8 +808,8 @@ describe("plan de ejemplo con assets y WASM reales", () => {
       ["R1", "groundprobe-ssr-fx", OVERRIDES], ["R2", "groundprobe-ssr-fx", OVERRIDES]]);
     expect(store().selectedPeriodId).toBe("P1");
     expect(store().pendingTerrains).toEqual([]);
-    expect(store().viewed).toBeNull();
-    expect(useTerrainStore.getState().terrainKey).toBe(activeBefore);
+    expect(store().viewed?.periodId).toBe("P1");
+    expect(useTerrainStore.getState().terrainKey).toEqual(store().viewed!.terrainKey); expect(useTerrainStore.getState().terrainKey).not.toBe(activeBefore);
     expect(new Set([...store().terrains.values()].map((t) => t.key.terrain_id)).size).toBe(4);
   });
 

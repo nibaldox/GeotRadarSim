@@ -129,7 +129,7 @@ This is a geometric aid for placement, **not a mine plan**. It does not schedule
 
 ### Start with the example plan
 
-Open **Planificación** and click **Plan de ejemplo**. The app loads four synthetic periods (**Actual**, **+6 meses**, **+12 meses**, **+18 meses**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the crest suggested for the example. The ground under that position is mined in **+12 meses**, so the app warns about it in the earlier periods ("Se mina en +12 meses") and **Equipo 1** is placed at a new position in **+12 meses**. **Equipo 2** stays operational in all four periods. Click **Nuevo plan** to start with an empty plan.
+Open **Planificación** and click **Plan de ejemplo**. The app loads four synthetic periods (**Actual**, **+6 meses**, **+12 meses**, **+18 meses**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the crest suggested for the example. The ground under that position is mined in **+12 meses**, so the app warns about it in the earlier periods ("Se mina en +12 meses") and **Equipo 1** is placed at a new position in **+12 meses**. **Equipo 2** stays operational in all four periods. If the analysis history is empty, the viewer opens on **Actual**. Click **Nuevo plan** to start with an empty plan.
 
 ### Load a terrain for each period
 

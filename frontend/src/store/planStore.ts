@@ -292,6 +292,14 @@ const sampleChanged = (name: string): string =>
 const openProblem = (name: string, problem: string): string =>
   problem === notTheSaved(name) ? sampleChanged(name) : `${name}: ${problem}`;
 
+/**
+ * Ver un período del plan no pide confirmación mientras el historial de análisis esté vacío: ver otro terreno borra el
+ * historial (D16). Lo comparten `useViewPeriodRequest` y la carga del «Plan de ejemplo» (D23), que lo lee en el momento.
+ */
+export function canViewPeriodWithoutConfirm(): boolean {
+  return useAnalysisStore.getState().history.length === 0;
+}
+
 export const usePlanStore = create<PlanState>((set, get) => {
   const fail = (message: string): void => {
     set({ error: message });
@@ -523,7 +531,18 @@ export const usePlanStore = create<PlanState>((set, get) => {
         { terrains, results: new Map(), selectedPeriodId: "P1", viewed: null, evaluation: IDLE, pendingTerrains: [],
           notice: null, terrainLoading: null },
       );
+      // D23: con el historial vacío en este momento (no al empezar la carga), el visor muestra «Actual». Un plan
+      // reemplazado durante la carga o durante la vista no muestra, no evalúa ni recibe error de este flujo.
+      const current = (): boolean => gen === generation && planInstance === instance;
+      let viewError: string | null = null;
+      if (current() && canViewPeriodWithoutConfirm()) {
+        await get().viewPeriod("P1");
+        if (!current()) return;
+        if (get().viewed === null) viewError = get().error;
+      }
       await evaluate(["P1"], false);
+      // `evaluate` limpia el error al empezar: si falló la vista y la evaluación no trajo uno propio, el de la vista queda.
+      if (viewError !== null && current() && get().error === null) set({ error: viewError });
     },
 
     addPeriod: () => {
