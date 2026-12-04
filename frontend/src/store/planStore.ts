@@ -50,9 +50,14 @@ export interface PlanState {
   selectedPeriodId: PlanPeriodId | null;
   /**
    * Período ACTIVO en el visor; se anula al cambiar el terreno activo o al recargar el terreno del período.
-   * `revision` es la del terreno del plan que se activó: los lectores usan `planViewedPeriod`, que exige que siga vigente.
+   * `revision` es la del terreno del plan que se activó: los lectores usan `planViewedPeriod`, que exige que siga
+   * vigente.
    */
-  viewed: { periodId: PlanPeriodId; terrainKey: TerrainKey; revision: number } | null;
+  viewed: {
+    periodId: PlanPeriodId;
+    terrainKey: TerrainKey;
+    revision: number;
+  } | null;
   /** Una corrida: con un solo período `done/total` cuenta equipos; con varios, períodos. */
   evaluation: PlanEvaluationState;
   terrainLoading: PlanPeriodId | null;
@@ -109,8 +114,14 @@ let evalToken = 0;
 let planInstance = 0;
 let loadSequence = 0;
 let viewSeq = 0;
-/** Cola de la corrida dueña de `evaluateAll`: solo los períodos que aún no empezaron; `removePeriod` los saca de aquí. */
-let runQueue: { token: number; pending: PlanPeriodId[] } | null = null;
+/**
+ * Cola de la corrida dueña de `evaluateAll`: solo los períodos que aún no empezaron; `removePeriod` los saca de
+ * aquí.
+ */
+let runQueue: {
+  token: number;
+  pending: PlanPeriodId[];
+} | null = null;
 
 /**
  * Posiciones fijas del plan de ejemplo, medidas sobre los assets reales (las fija `planStore.test.ts`).
@@ -165,7 +176,9 @@ export function planEvaluationKey(periodId: PlanPeriodId, state: Slice = usePlan
 }
 
 /** El período a la vista solo si su terreno del plan sigue siendo el que se activó (misma revisión); si no, null. */
-export function planViewedPeriod(state: Pick<PlanState, "viewed" | "terrains"> = usePlanStore.getState()): PlanState["viewed"] {
+export function planViewedPeriod(
+  state: Pick<PlanState, "viewed" | "terrains"> = usePlanStore.getState(),
+): PlanState["viewed"] {
   const { viewed } = state;
   return viewed && state.terrains.get(viewed.periodId)?.key.epoch === viewed.revision ? viewed : null;
 }
@@ -182,7 +195,11 @@ export function planPeriodStatuses(
 }
 
 interface ViewsMemo {
-  plan: Plan | null; terrains: unknown; results: unknown; policy: QualityPolicy; metric: QualityMetric;
+  plan: Plan | null;
+  terrains: unknown;
+  results: unknown;
+  policy: QualityPolicy;
+  metric: QualityMetric;
   value: readonly PlanRadarView[];
 }
 const viewsMemo = new Map<PlanPeriodId, ViewsMemo>();
@@ -205,7 +222,9 @@ export function planPeriodViews(
 }
 
 /** Unión de los equipos operativos del período, solo con la clave vigente; si no, null. */
-export function planPeriodUnion(periodId: PlanPeriodId, state: ViewsSlice = usePlanStore.getState()): PlanCoverage | null {
+export function planPeriodUnion(
+  periodId: PlanPeriodId, state: ViewsSlice = usePlanStore.getState(),
+): PlanCoverage | null {
   const result = state.results.get(periodId);
   const key = keyFor(state, periodId);
   return result && key !== null && result.evaluationKey === key ? result.union : null;
@@ -460,10 +479,10 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const names = ["Actual", "+6 meses", "+12 meses", "+18 meses"];
       const terrains = new Map<PlanPeriodId, PlanPeriodTerrain>();
       try {
-        for (let i = 0; i < assets.length; i++) {
+        for (const [i, asset] of assets.entries()) {
           const id: PlanPeriodId = `P${i + 1}`;
           set({ terrainLoading: id });
-          const terrain = await loadPlanSampleTerrain(assets[i]!, SAMPLE_TERRAIN_BASE_RESOLUTION, instance, id);
+          const terrain = await loadPlanSampleTerrain(asset, SAMPLE_TERRAIN_BASE_RESOLUTION, instance, id);
           if (gen !== generation) return;
           terrains.set(id, terrain);
         }
@@ -559,7 +578,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       retainedPlanLos.delete(id);
       commit({ ...plan, periods }, {
         terrains, pendingTerrains: state.pendingTerrains.filter((p) => p !== id),
-        selectedPeriodId: state.selectedPeriodId === id ? (next ?? plan.periods[index - 1]!).id : state.selectedPeriodId,
+        selectedPeriodId: state.selectedPeriodId === id
+          ? (next ?? plan.periods[index - 1]!).id : state.selectedPeriodId,
         viewed: state.viewed?.periodId === id ? null : state.viewed,
         evaluation,
       });
@@ -687,7 +707,10 @@ export const usePlanStore = create<PlanState>((set, get) => {
         }
         if (!placement) return period;
         const chosen = placement;
-        return { ...period, placements: period.placements.map((e, k) => (k === rIndex ? { radarId: e.radarId, placement: chosen } : e)) };
+        const placements = period.placements.map((entry, k) => (
+          k === rIndex ? { radarId: entry.radarId, placement: chosen } : entry
+        ));
+        return { ...period, placements };
       });
       commit({ ...plan, periods });
     },
@@ -716,7 +739,9 @@ export const usePlanStore = create<PlanState>((set, get) => {
         const viewed = planViewedPeriod(state);
         if (!viewed || viewed.periodId !== periodId || !aoi.polygon || !aoi.terrainKey ||
             aoi.terrainKey.terrain_id !== viewed.terrainKey.terrain_id ||
-            aoi.terrainKey.epoch !== viewed.terrainKey.epoch) return fail("Dibuja el área con este período a la vista.");
+            aoi.terrainKey.epoch !== viewed.terrainKey.epoch) {
+          return fail("Dibuja el área con este período a la vista.");
+        }
         try {
           const vertices = validateAoiPolygon(aoi.polygon).vertices.map((v) => ({ x: v.x, y: v.y }));
           areas = [{ name: "Área a monitorear", vertices }];
@@ -756,7 +781,10 @@ export const usePlanStore = create<PlanState>((set, get) => {
       if (outcome.outcome === "activated" && outcome.terrainKey && active &&
           active.terrain_id === outcome.terrainKey.terrain_id && active.epoch === outcome.terrainKey.epoch &&
           get().terrains.get(id) === terrain) {
-        set({ viewed: { periodId: id, terrainKey: { ...outcome.terrainKey }, revision: terrain.key.epoch }, error: null });
+        const shown = {
+          periodId: id, terrainKey: { ...outcome.terrainKey }, revision: terrain.key.epoch,
+        };
+        set({ viewed: shown, error: null });
       } else {
         set({
           viewed: null,
@@ -804,7 +832,9 @@ export const usePlanStore = create<PlanState>((set, get) => {
       try {
         plan = parsePlanDocument(text);
       } catch (error) {
-        return fail(error instanceof PlanDocumentError ? error.message : "El archivo no es un plan válido de GeotRadarSim.");
+        return fail(
+          error instanceof PlanDocumentError ? error.message : "El archivo no es un plan válido de GeotRadarSim.",
+        );
       }
       resetRuntime();
       const gen = generation;
@@ -827,7 +857,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
         } catch (error) {
           if (gen !== generation) return;
           set({ terrainLoading: null });
-          problems.push(openProblem(period.name, error instanceof Error ? error.message : "No se pudo cargar el terreno."));
+          const message = error instanceof Error ? error.message : "No se pudo cargar el terreno.";
+          problems.push(openProblem(period.name, message));
         }
       }
       if (problems.length > 0) fail(problems.join(" "));
