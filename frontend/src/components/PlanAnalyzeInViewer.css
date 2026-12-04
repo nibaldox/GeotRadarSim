@@ -15,6 +15,7 @@
   line-height: 1.35;
   color: var(--text-primary);
 }
+.plan-analyze-stale { flex: 1 1 100%; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .plan-analyze-confirm-text { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 /* La lista de equipos omitidos se corta con elipsis; el texto completo va en `title`. */
 .plan-analyze-confirm-skipped {

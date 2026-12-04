@@ -13,7 +13,7 @@ import { useTerrainStore } from "../store/terrainStore";
 import { useVectorStore } from "../store/vectorStore";
 import type { PlanPeriodId } from "../types/plan";
 import {
-  analyzeViewedPeriod, planViewerPreflight, planViewerRelations, usePlanViewerRun,
+  analyzeViewedPeriod, planViewerConfirmationChanged, planViewerPreflight, planViewerRelations, usePlanViewerRun,
 } from "../services/planViewerAnalysis";
 import type { PlanViewerPreflight, PlanViewerRelation } from "../services/planViewerAnalysis";
 import "./PlanAnalyzeInViewer.css";
@@ -24,11 +24,14 @@ const TEXT = {
   none: "No hay equipos operativos en este período.",
   ok: "Analizar",
   cancel: "Cancelar",
+  stale: "El historial o el plan cambiaron; revisa lo que se hará y confirma de nuevo.",
+  shownNow: "Los análisis de estos equipos ya están en el historial; se seleccionarán en el visor sin calcular.",
 } as const;
 
 const count = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 /** analyze.confirm (la forma singular solo cambia número y verbo). La sección Radar queda con el último equipo corrido. */
 function confirmText(plan: PlanViewerPreflight): string {
+  if (plan.alreadyShown) return TEXT.shownNow;
   const n = plan.teams.length;
   const last = plan.teams[0]!.number;
   return n === 1
@@ -69,6 +72,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
   const currentNumber = usePlanViewerRun((s) => s.currentNumber);
   const [confirming, setConfirming] = useState<PlanViewerPreflight | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [stale, setStale] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const mounted = useRef(true);
 
@@ -81,7 +85,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
   }, []);
   // El aviso habla de lo que hay en el visor: si cambia el período visto, ya no corresponde.
   const viewedKey = viewed ? `${viewed.periodId}:${viewed.terrainKey.epoch}` : null;
-  useEffect(() => { setNotice(null); setConfirming(null); }, [viewedKey]);
+  useEffect(() => { setNotice(null); setConfirming(null); setStale(false); }, [viewedKey]);
 
   const isViewed = viewed?.periodId === periodId;
   const hasTeams = !!plan && planPeriodStatuses(periodId, { plan, terrains }).includes("OPERATIONAL");
@@ -90,6 +94,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
 
   const start = async (): Promise<void> => {
     setConfirming(null);
+    setStale(false);
     setNotice(null);
     const abort = new AbortController();
     controller.current = abort;
@@ -107,11 +112,28 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
 
   const request = (): void => {
     setNotice(null);
+    setStale(false);
     const pre = planViewerPreflight();
     if (!pre.ok) setNotice({ kind: "error", text: pre.message });
     else if (pre.plan.alreadyShown) void start(); // nada se corre ni se descarta: solo se selecciona, sin confirmación
     else setConfirming(pre.plan);
   };
+
+  /** «Analizar» de la confirmación (A-01): solo corre lo mostrado; si el preflight cambió, se vuelve a pintar. */
+  const confirm = (): void => {
+    if (!confirming) return;
+    const pre = planViewerPreflight();
+    if (!pre.ok) {
+      setConfirming(null);
+      setStale(false);
+      setNotice({ kind: "error", text: pre.message });
+    } else if (planViewerConfirmationChanged(confirming, pre.plan)) {
+      setConfirming(pre.plan);
+      setStale(true);
+    } else void start();
+  };
+
+  const cancelConfirm = (): void => { setConfirming(null); setStale(false); };
 
   return (
     <div className="plan-analyze">
@@ -122,14 +144,15 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
       </div>
       {confirming && !running && (
         <div className="plan-analyze-confirm" role="group" aria-label="Confirmar análisis del período">
+          {stale && <div className="plan-analyze-stale field-row" role="status">{TEXT.stale}</div>}
           <span className="plan-analyze-confirm-text">{confirmText(confirming)}</span>
           {confirming.skipped.length > 0 && (
             <span className="plan-analyze-confirm-skipped" title={skippedText(confirming)}>{skippedText(confirming)}</span>
           )}
           {confirming.discard > 0 && <span className="plan-analyze-confirm-text">{displaceText(confirming.discard)}</span>}
           <span className="plan-analyze-confirm-actions">
-            <button type="button" className="btn-compact primary" onClick={() => void start()}>{TEXT.ok}</button>
-            <button type="button" className="btn-compact" onClick={() => setConfirming(null)}>{TEXT.cancel}</button>
+            <button type="button" className="btn-compact primary" onClick={confirm}>{TEXT.ok}</button>
+            <button type="button" className="btn-compact" onClick={cancelConfirm}>{TEXT.cancel}</button>
           </span>
         </div>
       )}

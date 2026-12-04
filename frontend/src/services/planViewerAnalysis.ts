@@ -132,7 +132,27 @@ function sameScan(live: AnalysisRadarScan | null, frozen: AnalysisRadarScan | nu
     Object.is(live.factorySweepDeg, frozen.factorySweepDeg);
 }
 
-/** Firma de vigencia (§14.4): se compara antes de cada cambio del store, después de cada `await` y antes de seleccionar. */
+/**
+ * ¿Venció la confirmación que se mostró? (arbitraje A-01). Compara el preflight mostrado con el nuevo: la lista
+ * ordenada de equipos que se corren, la de omitidos con su estado, el descarte y «ya mostrado» con su conjunto.
+ */
+export function planViewerConfirmationChanged(shown: PlanViewerPreflight, now: PlanViewerPreflight): boolean {
+  const teams = (plan: PlanViewerPreflight): string => JSON.stringify(plan.teams.map((t) => [t.radarId, t.number]));
+  const skipped = (plan: PlanViewerPreflight): string =>
+    JSON.stringify(plan.skipped.map((s) => [s.radarId, s.number, s.status]));
+  return teams(shown) !== teams(now) || skipped(shown) !== skipped(now) || shown.discard !== now.discard ||
+    shown.alreadyShown !== now.alreadyShown || JSON.stringify(shown.shownIds) !== JSON.stringify(now.shownIds);
+}
+
+/**
+ * Firma de vigencia (§14.4): se compara antes de cada cambio del store, después de cada `await` y antes de seleccionar.
+ *
+ * Dos de sus partes son redundantes por construcción y se conservan como defensa (arbitraje A-05; no se quita ninguna):
+ * - La política de calidad (`mediumMin`, `highMin`) ya está dentro de `planEvaluationKey`, que es la primera parte.
+ * - La época del terreno visto: recargarlo anula `viewed` (`planStore`), y sin vista la firma pierde la clave del plan,
+ *   el período y las dos claves del terreno visto.
+ * `planViewerAnalysis.f3.test.ts` prueba ambos casos por la vía pública (cambio durante un `await` → `superseded`).
+ */
 function liveSignature(): string {
   const plan = usePlanStore.getState();
   const viewed = planViewedPeriod(plan);
@@ -157,7 +177,8 @@ function entryMatches(entry: HistoryEntry, team: PlanViewerTeam): boolean {
       o.elMax !== t.elMax || o.azCenter !== t.azCenter || o.azWidth !== t.azWidth) return false;
   const profile = resolveRadar(team.params.modelId);
   const scan = profile ? freezeRadarScan(profile, team.scanOverride) : null;
-  if (scan === null ? !!radar.scan : !radar.scan || radar.scan.timeMin !== scan.timeMin || radar.scan.overridden !== scan.overridden) return false;
+  // Los tres campos del escaneo (`timeMin`, `overridden` y `factorySweepDeg`), como en el preflight (arbitraje A-02).
+  if (!sameScan(scan, radar.scan ?? null)) return false;
   const p = team.position;
   return radar.position.x === p.x && radar.position.y === p.y && radar.position.z === p.z &&
     entry.position.x === p.x && entry.position.y === p.y && entry.position.z === p.z;
