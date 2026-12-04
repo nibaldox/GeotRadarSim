@@ -1,7 +1,7 @@
 import { PLAN_MAX_THRESHOLD_M, PLAN_MIN_THRESHOLD_M } from "../types/plan";
 import type {
   Plan, PlanArea, PlanCoverage, PlanPeriodId, PlanPeriodResult, PlanPeriodTerrain, PlanPlacement,
-  PlanRadarId, PlanRadarStatus, PlanRadarView, PlanTerrainRef, PlanUnusable,
+  PlanRadar, PlanRadarId, PlanRadarStatus, PlanRadarView, PlanTerrainRef, PlanUnusable,
 } from "../types/plan";
 import type { LOSResponse } from "../types/api";
 import { sampleTerrainAtCoordinates } from "./terrainSample";
@@ -297,6 +297,16 @@ export function planRadarViews(
   });
 }
 
+/** Entradas de azimut que usa el canal para el LOS de un equipo en una colocación; null = sector de fábrica. */
+export function planAzimuthInputs(
+  radar: PlanRadar, placement: PlanPlacement,
+): { readonly centerDeg: number; readonly widthDeg: number } | null {
+  const overrides = radar.params.overrides;
+  const centerDeg = placement.kind === "installed" ? placement.azCenterDeg ?? overrides.azCenter : overrides.azCenter;
+  if (centerDeg === null || centerDeg === undefined) return null;
+  return { centerDeg, widthDeg: overrides.azWidth ?? radar.params.effective.h_beam_width_deg };
+}
+
 export function planEvaluationKey(
   plan: Plan, periodId: PlanPeriodId, terrain: PlanPeriodTerrain, policy: QualityPolicy, metric: QualityMetric,
 ): string {
@@ -305,8 +315,7 @@ export function planEvaluationKey(
   const radars = plan.radars.map((radar, i) => {
     const p = period.placements[i]?.placement;
     if (!p) throw new RangeError("Falta una colocación.");
-    const azimuth = p.kind === "installed" ? p.azCenterDeg ?? radar.params.overrides.azCenter :
-      radar.params.overrides.azCenter;
+    const azimuth = planAzimuthInputs(radar, p);
     const position = p.kind === "installed"
       ? [p.x, p.y, p.installGroundZ, p.heightAboveGroundM, p.installedInPeriodId] : "not_installed";
     return [radar.id, radar.params.effective, azimuth, position];

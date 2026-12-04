@@ -10,6 +10,10 @@ import { LOSCellState } from "../types/api";
 import type { LOSResponse } from "../types/api";
 import { sampleTerrainAtCoordinates } from "./terrainSample";
 import type { Plan, PlanPeriodTerrain, PlanPlacement } from "../types/plan";
+import { planAzimuthInputs } from "./planCalc";
+import type { AnalysisRadarOverrides } from "../types/api";
+import { normalizeAzimuthRange } from "../services/api";
+import { parsePlanDocument, serializePlanDocument } from "../services/planDocument";
 
 function terrain(grid: number[][], min_x = 0, min_y = 0, resolution = 1): PlanPeriodTerrain {
   return { grid, key: { terrain_id: "t", epoch: 1 }, ref: { format: "SAMPLE", sampleAsset: "base", fileSha256: "a".repeat(64), gridSha256: "b".repeat(64), fileBytes: 1, rows: grid.length, cols: grid[0]!.length, resolution, bounds: { min_x, min_y, min_z: 0, max_z: 1000, max_x: min_x + (grid[0]!.length - 1) * resolution, max_y: min_y + (grid.length - 1) * resolution } } };
@@ -261,5 +265,73 @@ describe("cálculo geométrico del plan", () => {
   it("excluye nodos finitos sin cuadrilátero renderizable", () => {
     const current = terrain([[10,10],[10,10]]), future = terrain([[10,NaN],[10,10]]);
     expect(Array.from(planExclusionMask(current, [future], 2))).toEqual([1,1,1,1]);
+  });
+});
+
+describe("clave de evaluación y entradas del canal", () => {
+  const t = terrain([[10, 10], [10, 10]]);
+  const overrides: AnalysisRadarOverrides = { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null };
+  const radar = { id: "R1" as const, number: 1, color: "#ff4444", params: { modelId: "m", modelName: "M", scan: null, overrides,
+    effective: { min_range_m: 0, max_range_m: 100, elevation_min_deg: -90, elevation_max_deg: 90,
+      h_beam_width_deg: 150, scan_pattern: "RAR" as const, azimuth_range_deg: [-75, 75] as readonly [number, number] | null } } };
+  const base: Plan = { name: "P", minedThresholdM: 2, nextPeriodNumber: 2, nextRadarNumber: 2, radars: [radar],
+    periods: [{ id: "P1", name: "Actual", date: null, terrainRef: t.ref, areas: [],
+      placements: [{ radarId: "R1", placement: { ...placed, azCenterDeg: 10 } }] }] };
+  const key = (p: Plan) => planEvaluationKey(p, "P1", t, DEFAULT_QUALITY_POLICY, "INCIDENCE");
+  const edit = (modify: (p: any) => void): Plan => { const p = JSON.parse(JSON.stringify(base)); modify(p); return p; };
+
+  it("planAzimuthInputs devuelve el centro y el ancho que usa el canal, o null", () => {
+    const inst = (azCenterDeg: number | null): PlanPlacement => ({ ...placed, azCenterDeg });
+    const withOv = (o: Partial<AnalysisRadarOverrides>) => ({ ...radar, params: { ...radar.params, overrides: { ...overrides, ...o } } });
+    expect(planAzimuthInputs(radar, inst(null))).toBeNull();
+    expect(planAzimuthInputs(withOv({ azWidth: 40 }), inst(null))).toBeNull();
+    expect(planAzimuthInputs(radar, inst(10))).toEqual({ centerDeg: 10, widthDeg: 150 });
+    expect(planAzimuthInputs(withOv({ azCenter: 20 }), inst(null))).toEqual({ centerDeg: 20, widthDeg: 150 });
+    expect(planAzimuthInputs(withOv({ azCenter: 20, azWidth: 40 }), inst(10))).toEqual({ centerDeg: 10, widthDeg: 40 });
+    expect(planAzimuthInputs(withOv({ azCenter: 20, azWidth: 40 }), { kind: "not_installed" })).toEqual({ centerDeg: 20, widthDeg: 40 });
+    expect(planAzimuthInputs(radar, { kind: "not_installed" })).toBeNull();
+  });
+  it("regresión: dos documentos que solo difieren en azWidth con centro de colocación dan claves distintas", () => {
+    const withWidth = (azWidth: number): Plan => ({ ...base, radars: [{ ...radar, params: { ...radar.params,
+      overrides: { ...overrides, azWidth }, effective: { ...radar.params.effective } } }] });
+    const a = parsePlanDocument(serializePlanDocument(withWidth(30), "2026-12-04T10:00:00"));
+    const b = parsePlanDocument(serializePlanDocument(withWidth(60), "2026-12-04T10:00:00"));
+    expect(normalizeAzimuthRange(10, 30)).not.toEqual(normalizeAzimuthRange(10, 60));
+    expect(planEvaluationKey(a, "P1", t, DEFAULT_QUALITY_POLICY, "INCIDENCE"))
+      .not.toBe(planEvaluationKey(b, "P1", t, DEFAULT_QUALITY_POLICY, "INCIDENCE"));
+  });
+  it("azWidth y azCenter propios cambian la clave según se usen", () => {
+    expect(key(edit((p) => { p.radars[0].params.overrides.azWidth = 40; })))
+      .not.toBe(key(edit((p) => { p.radars[0].params.overrides.azWidth = 41; })));
+    // Colocación sin centro propio: el centro sale de overrides.azCenter.
+    const fromOverride = (azCenter: number, azWidth: number) => edit((p) => {
+      p.periods[0].placements[0].placement.azCenterDeg = null;
+      p.radars[0].params.overrides.azCenter = azCenter; p.radars[0].params.overrides.azWidth = azWidth;
+    });
+    expect(key(fromOverride(20, 40))).not.toBe(key(fromOverride(21, 40)));
+    expect(key(fromOverride(20, 40))).not.toBe(key(fromOverride(20, 41)));
+    // Con centro propio, overrides.azCenter no se usa en el LOS, pero su cambio no debe reutilizar cifras ajenas.
+    const own = (azCenter: number) => edit((p) => { p.radars[0].params.overrides.azCenter = azCenter; });
+    expect(key(own(5))).toBe(key(own(6)));
+    // Sin centro, el ancho no se usa: el sector sale de `effective`.
+    const noCenter = (azWidth: number) => edit((p) => {
+      p.periods[0].placements[0].placement.azCenterDeg = null; p.radars[0].params.overrides.azWidth = azWidth;
+    });
+    expect(key(noCenter(30))).toBe(key(noCenter(60)));
+  });
+  it("cada campo del radar efectivo del trabajo y del puesto entra a la clave", () => {
+    const fields: [string, (e: any) => void][] = [
+      ["rango mínimo", (e) => { e.min_range_m = 1; }], ["rango máximo", (e) => { e.max_range_m = 101; }],
+      ["elevación mínima", (e) => { e.elevation_min_deg = -80; }], ["elevación máxima", (e) => { e.elevation_max_deg = 80; }],
+      ["haz horizontal", (e) => { e.h_beam_width_deg = 151; }], ["patrón", (e) => { e.scan_pattern = "SAR360"; }],
+      ["rango de azimut", (e) => { e.azimuth_range_deg = [-70, 70]; }],
+    ];
+    const baseline = key(base);
+    for (const [name, modify] of fields) expect(key(edit((p) => modify(p.radars[0].params.effective))), name).not.toBe(baseline);
+    expect(key(edit((p) => { p.periods[0].placements[0].placement.x = 0.25; })), "x").not.toBe(baseline);
+    expect(key(edit((p) => { p.periods[0].placements[0].placement.y = 0.25; })), "y").not.toBe(baseline);
+    expect(key(edit((p) => { p.periods[0].placements[0].placement.installGroundZ = 12; })), "cota").not.toBe(baseline);
+    expect(key(edit((p) => { p.periods[0].placements[0].placement.heightAboveGroundM = 4; })), "altura").not.toBe(baseline);
+    expect(key(edit((p) => { p.periods[0].placements[0].placement = { kind: "not_installed" }; })), "colocación").not.toBe(baseline);
   });
 });

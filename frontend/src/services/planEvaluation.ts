@@ -1,7 +1,7 @@
 import type { LOSResponse } from "../types/api";
 import type { Plan, PlanPeriodId, PlanPeriodResult, PlanPeriodTerrain, PlanRadarId } from "../types/plan";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
-import { planEvaluationKey, planPeriodResult, planRadarStatus } from "../utils/planCalc";
+import { planAzimuthInputs, planEvaluationKey, planPeriodResult, planRadarStatus } from "../utils/planCalc";
 import { losResponseFromWasm } from "../utils/planLos";
 import { mergeResults } from "../utils/losMerge";
 import { flattenGridForWasm } from "../wasm/loader";
@@ -71,10 +71,10 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
     const placement = period.placements[i]?.placement;
     if (!placement || placement.kind !== "installed" ||
         planRadarStatus(placement, terrain, plan.minedThresholdM).status !== "OPERATIONAL") continue;
-    const center = placement.azCenterDeg ?? radar.params.overrides.azCenter;
+    const azimuth = planAzimuthInputs(radar, placement);
     const effective = radar.params.effective;
-    const effectiveRadar = center === null ? effective : { ...effective, scan_pattern: "RAR" as const,
-      azimuth_range_deg: normalizeAzimuthRange(center, radar.params.overrides.azWidth ?? effective.h_beam_width_deg) };
+    const effectiveRadar = azimuth === null ? effective : { ...effective, scan_pattern: "RAR" as const,
+      azimuth_range_deg: normalizeAzimuthRange(azimuth.centerDeg, azimuth.widthDeg) };
     jobs.push({ radarId: radar.id, x: placement.x, y: placement.y,
       z: placement.installGroundZ + placement.heightAboveGroundM, radar: effectiveRadar });
   }
