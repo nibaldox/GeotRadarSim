@@ -31,6 +31,7 @@ import type {
 } from "../types/api";
 import { isAbortError, withTerrainAbortSignal } from "../services/terrainAbort";
 import { sampleTerrainResolution } from "../services/sampleTerrain";
+import { identifyLocalTerrainImport, saveLocalTerrain } from "../services/localDataStore";
 import { useAnalysisStore } from "./analysisStore";
 import type { TerrainKey } from "./analysisStore";
 
@@ -66,6 +67,9 @@ export interface TerrainState {
   uploadPreviewError: string | null;
 
   generateSynthetic: (params: SyntheticTerrainRequest) => Promise<void>;
+  /** Muestra un período del plan: mismo camino que una carga normal (borra el historial) y expone el resultado. */
+  activatePlanPeriodTerrain: (input: { grid: number[][]; metadata: Omit<DTMMetadata, "terrain_id"> }) =>
+    Promise<{ outcome: TerrainRequestOutcome; terrainKey: TerrainKey | null }>;
   /** «Terreno sintético»: load the bundled sample open pit at max(preferredResolution, 2) m. */
   loadSamplePit: () => Promise<void>;
   loadGrid: (terrainId: string) => Promise<void>;
@@ -192,6 +196,15 @@ export const useTerrainStore = create<TerrainState>((set, get) => {
     generateSynthetic: async (params) => {
       const { preferredResolution } = get();
       await uploadAndActivate(() => apiGenerateSynthetic({ ...params, resolution: preferredResolution }));
+    },
+
+    activatePlanPeriodTerrain: async (input) => {
+      const outcome = await uploadAndActivate(async () => {
+        const metadata = identifyLocalTerrainImport({ ...input.metadata, terrain_id: "plan-period" });
+        saveLocalTerrain({ metadata, grid: input.grid });
+        return metadata;
+      });
+      return { outcome, terrainKey: outcome === "activated" ? get().terrainKey : null };
     },
 
     loadSamplePit: async () => {
