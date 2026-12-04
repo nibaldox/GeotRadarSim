@@ -7,8 +7,8 @@ export const PLAN_MAX_RADARS = 8;            // = RADAR_COLORS.length y MAX_REPO
 export const PLAN_MAX_AREAS_PER_PERIOD = 1;  // D12 v1
 export const PLAN_NAME_MAX = 60;             // nombre del plan y de cada período (caracteres)
 export const DEFAULT_MINED_THRESHOLD_M = 2;  // D10
-export const MIN_MINED_THRESHOLD_M = 0.1;
-export const MAX_MINED_THRESHOLD_M = 50;
+export const PLAN_MIN_THRESHOLD_M = 0.1;
+export const PLAN_MAX_THRESHOLD_M = 50;
 export const DEFAULT_PLAN_HEIGHT_ABOVE_GROUND_M = 2; // = DEFAULT_HEIGHT_ABOVE_GROUND_M del optimizador
 
 /** "P1"…"P6": asignado por un contador del plan, nunca reutilizado dentro del mismo plan. */
@@ -113,6 +113,16 @@ export interface Plan {
 export type PlanRadarStatus =
   | "NOT_INSTALLED" | "OPERATIONAL" | "MINED" | "FILLED" | "NO_DATA" | "OUTSIDE";
 
+export type PlanUnusable =
+  | { readonly kind: "from"; readonly periodId: PlanPeriodId }
+  | { readonly kind: "never" }
+  | { readonly kind: "unknown"; readonly missingPeriodId: PlanPeriodId };
+
+export interface PlanRadarView extends PlanRadarPeriodResult {
+  readonly unusable: PlanUnusable;
+  readonly usefulLossPts: number | null;
+}
+
 export interface PlanRadarPeriodResult {
   readonly radarId: PlanRadarId;
   readonly periodId: PlanPeriodId;
@@ -121,12 +131,8 @@ export interface PlanRadarPeriodResult {
   readonly groundZ: number | null;
   /** groundZ − installGroundZ (m, negativo = excavación); null si no hay groundZ. */
   readonly deltaZ: number | null;
-  /** Primer período POSTERIOR donde esta misma posición deja de servir; null si ninguno. */
-  readonly unusableFromPeriodId: PlanPeriodId | null;
   /** Cifras LOS: null si el radar no se evalúa (no OPERATIONAL) o la evaluación no existe aún. */
   readonly coverage: PlanCoverage | null;
-  /** usefulPct(este período) − usefulPct(período de instalación), puntos porcentuales; null si falta alguno. */
-  readonly usefulLossPts: number | null;
 }
 
 export interface PlanCoverage {
