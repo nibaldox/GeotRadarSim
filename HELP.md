@@ -121,6 +121,110 @@ The layer-mode labels refer to the two geometric indices and their one-/multi-vi
 
 ---
 
+## Plan by pit periods
+
+The collapsible **Planificación** section plans where each radar goes as the pit is excavated. It compares up to six topographies of the same pit (periods) and, for each radar and period, shows whether its position is still usable.
+
+This is a geometric aid for placement, **not a mine plan**. It does not schedule excavation, model benches or slope stability, and it does not calculate signal, SNR or detection probability. The topographies of future periods are assumptions made by whoever prepares them.
+
+### Start with the example plan
+
+Open **Planificación** and click **Plan de ejemplo**. The app loads four synthetic periods (**Actual**, **+6 meses**, **+12 meses**, **+18 meses**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the crest suggested for the example. The ground under that position is mined in **+12 meses**, so the app warns about it in the earlier periods ("Se mina en +12 meses") and **Equipo 1** is placed at a new position in **+12 meses**. **Equipo 2** stays operational in all four periods. Click **Nuevo plan** to start with an empty plan.
+
+### Load a terrain for each period
+
+Each period has a name (up to 60 characters), an optional date and a terrain. Open a period row and click **Cargar STL / DXF** to load its terrain; the file rules are the same as in Step 1. All periods of a plan must share one grid resolution: the first loaded terrain sets it, and a terrain with a different resolution is rejected ("Todos los períodos deben tener la misma resolución."). Periods share one local coordinate frame; the app does not reproject them.
+
+Click **Agregar período** to add a period. It copies the radar placements and the area of the last period. Click **Agregar equipo** to add a radar: it copies the profile, overrides and scan time selected in the **Radar** section, and it stays **Sin instalar** in every period until you place it.
+
+### Radar states and the mining threshold
+
+Each radar has one state per period. The **Umbral de minado (m)** (default 2 m, from 0.1 m to 50 m) compares the terrain elevation at the radar position with the elevation measured where the radar was installed:
+
+| State | Label in the app | Meaning |
+|---|---|---|
+| Operational | **Operativa** | The ground is within the threshold. |
+| Mined | **Minada: reubicar** | The ground at the position is lower than the installation elevation by more than the threshold. |
+| Covered by fill | **Cubierta por relleno: reubicar** | The ground at the position is higher by more than the threshold. The same threshold applies upwards; this is a design choice of the feature. |
+| No data | **Sin datos: reubicar** | The position has no terrain data. |
+| Outside | **Fuera del terreno: reubicar** | The position is outside the terrain. |
+| Not installed | **Sin instalar** | The radar is not placed in this period. |
+| No terrain | **Sin terreno** | The period has no terrain loaded yet. |
+
+The comparison is strict: a change exactly equal to the threshold is still **Operativa**. A radar's detail also warns about later periods where the same position stops working, for example "Se mina en +12 meses", so you know when to relocate it.
+
+### How to read the figures
+
+Figures are shown for operational radars only (other radars show "—"):
+
+- **Cobertura útil**: the share of the period's valid terrain nodes that the radar covers usefully. It uses the same useful-coverage metric as **Resultados**.
+- **Visibilidad**: the share of candidate cells that are in line of sight.
+- **Área útil**: useful area, in hectares.
+- **Cobertura del área**: coverage of the area to monitor. It appears only when the period has an area.
+- **Cambio desde la instalación**: change in percentage points since the installation period, for the same position. Each period's percentages are measured against that period's own terrain, which changes as the pit is excavated, so a change is not only radar coverage loss.
+
+If a figure does not match the current configuration (thresholds, metric, area, radars, positions or terrain), the app shows **Sin calcular** instead of an old value. The network-level useful coverage ("Red (unión)") appears in the PDF and CSV exports.
+
+### Calculate: "Calcular todos"
+
+Figures are computed only for operational radars. Click **Calcular todos** to compute every period with a terrain whose figures are missing or outdated. Progress reads "Calculando período i de n…", and **Cancelar** stops it. Selecting a period also computes its figures if they are missing. Exports compute any missing figures first. These calculations run in the plan's own channel: they do not change the **History**, the active terrain or the viewer.
+
+### View a period: "Ver período"
+
+The period bar above the viewer lists the periods that have a terrain. Clicking a period (or **Ver en el visor** in its detail) makes that period's terrain the active terrain. The viewer shows one terrain at a time, so this **clears the History**, the radar position, the deployed radars and the area drawn in the viewer. If the History has entries, the app asks first: "Ver «<período>» borra el historial del terreno actual." Click **Ver** to confirm or **Cancelar** to keep the current terrain. The plan, its states and its figures are kept.
+
+Viewing a period is required for **Sugerir ubicación**, **Analizar en el visor** and **Usar el área dibujada**.
+
+### Suggest a position with exclusion
+
+With the period in view, click **Sugerir ubicación** in a radar's detail. If the period is not in view, the app asks you to view it first ("Para sugerir, primero ve este período en el visor."). The radar's parameters from the plan are loaded into the **Radar** section, and the **Sugerir ubicación** section opens.
+
+When later periods have a terrain, the checkbox **No usar posiciones que se minan después** is checked by default. Candidates that would be mined, or would lose data, in those later periods are excluded before the suggestion is calculated; the panel then says "Se excluyen N posiciones que se minan en los períodos siguientes." Clear the checkbox to suggest without exclusion. When the suggestion is ready, click **Usar posición actual** in the radar's detail to adopt it for the period in view.
+
+The suggestion is a geometric search and does not guarantee the best position. The exclusion only considers the periods already in the plan.
+
+### Analyze the period in the viewer: "Analizar en el visor"
+
+**Analizar en el visor** (in the detail of the period in view, when it has at least one operational radar) runs the normal analysis for each operational radar of that period, one after another. Each result enters the **History** as **R n**, and the viewer shows their union with the usual overlay and figures. Radars that are not operational are skipped and listed in the confirmation. The confirmation also says how many older History entries will be discarded when the History (10 entries) is full. Click **Analizar** to run it or **Cancelar** to keep everything as it was. Progress reads "Analizando Equipo n (i de k)…", and **Cancelar** stops it.
+
+When the run completes, the app reports "Cobertura de «<período>» en el visor: k equipos." If the same analysis is already shown, nothing runs. In the radar detail, "En el visor: R n" shows the matching History number.
+
+The figures match the plan's figures for the same period (same terrain, positions, radar settings and calculation engine) when the app uses its default engine. If the TypeScript engine is forced (`?engine=ts`), the two can differ.
+
+Afterwards, the **Radar** section keeps the last radar that was run (**Equipo 1**); the app does not restore your previous settings. If the run is cancelled or fails halfway, the entries already added stay in the **History**, and the viewer does not show a partial union as the period's coverage.
+
+### Exports and saving: PDF, CSV and JSON
+
+- **PDF del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: a title page, a timeline of installations and relocations, one map page per period with its figures, and an annex with definitions and limits. The PDF is for internal use and contains location coordinates.
+- **CSV del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.csv`: one row per period and radar, plus a "Red (unión)" row per period. Numbers use a decimal point; an empty cell means there is no value.
+- **Guardar plan** (header icon) downloads `plan-monitoreo-AAAA-MM-DD-HHMM.json`: the editable plan, with a SHA-256 fingerprint for each terrain. It stores neither the terrain grids, nor file names, nor results. Saving needs a secure context (https or localhost); otherwise the button is disabled.
+
+If the plan changes while an export is being generated, the export stops and nothing is downloaded ("El plan cambió mientras se generaba; vuelve a intentarlo.").
+
+### Open a plan with STL or DXF terrains
+
+**Abrir plan** (header icon) reads a saved plan. Files over 1 MiB, files that are not a valid plan and plans saved by a newer version of the app are rejected. Opening a plan replaces the current one after confirmation ("Abrir un plan reemplaza el plan actual.").
+
+Example terrains reload by themselves. For each period with an STL or DXF terrain, the row shows **Falta el terreno: elegir archivo**, and you must choose the file again:
+
+- A file with a different SHA-256 fingerprint is refused: "Este archivo no es el terreno guardado para «<período>»." The period stays pending.
+- A file with the same fingerprint is accepted. If the grid this app rebuilds differs from the saved one, the app shows "El terreno se reconstruyó distinto que al guardar; las cifras se recalculan." and recalculates the figures.
+
+While a period is pending, its states show **Sin terreno** and its figures are not used.
+
+### Limits
+
+- Up to **6** periods and **8** radars per plan. Thresholds range from 0.1 m to 50 m.
+- All periods share one grid resolution and one coordinate frame. The app does not reproject terrains.
+- Each period has at most one area to monitor.
+- The grid limits in *Limits and troubleshooting* apply to every period's terrain.
+- Figures are calculated one period at a time. A plan with many radars and a full 360° sweep can take a long time; use **Cancelar** to stop it.
+- The plan is not saved automatically in the browser; use **Guardar plan**. Results are not stored in the JSON and are recalculated when a plan is opened.
+- The suggestion looks only at the periods already in the plan; it does not optimise positions across periods.
+- Not included: several areas or priorities per period, scan time per period, costs, access, power, slope stability, or any signal or detection model.
+
+---
+
 ## Exports
 
 | Button | Output |

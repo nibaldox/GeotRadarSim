@@ -1,0 +1,326 @@
+# Radar Planning Specification
+
+## Purpose
+
+Radar planning by pit periods: a plan compares up to six topographies of the same pit, keeps a stable identity for each
+radar across them, flags positions that stop being usable (mined, covered by fill, without data or outside the terrain),
+calculates the figures of each operational radar on a channel of its own, and exports a PDF, a CSV and an editable JSON
+document. It is a geometric aid for placement. It does not calculate signal, SNR or detection probability, and it is not
+a mine plan.
+
+## Requirements
+
+### Requirement: Periods and Terrains
+
+The plan MUST contain between 1 and 6 periods. Each period MUST have a name of 1 to 60 characters, an optional date in
+`YYYY-MM-DD` form, and at most one terrain reference. All terrains of a plan MUST share one grid resolution, and the app
+MUST NOT reproject them: all periods use one local coordinate frame.
+
+#### Scenario: Period limit
+
+- GIVEN a plan with 6 periods
+- WHEN the user adds another period
+- THEN the plan MUST NOT create a seventh period
+- AND the app MUST report that a plan admits up to 6 periods
+
+#### Scenario: Terrain with a different resolution
+
+- GIVEN a plan whose periods use a 2 m grid
+- WHEN the user loads a terrain for another period at 1 m
+- THEN the app MUST reject the terrain with "Todos los períodos deben tener la misma resolución."
+- AND the period MUST keep its previous terrain
+
+#### Scenario: Period identifiers are internal
+
+- GIVEN any plan
+- WHEN the plan is shown, exported or saved
+- THEN the internal period identifiers (`P#`) MUST NOT appear as labels in the UI, the PDF or the CSV
+
+### Requirement: Radar Identity and Placements
+
+The plan MUST contain between 0 and 8 radars. Each radar MUST keep a stable identity (`R#`) across periods and MUST be
+labelled "Equipo n" in the UI and the exports. Each radar MUST have exactly one placement per period: either an
+installed position (x, y, antenna height and the terrain elevation at installation) or "not installed". Its parameters
+MUST be frozen when the radar is added to the plan and MUST NOT be re-read from the live Radar section.
+
+#### Scenario: Radar added from the current profile
+
+- GIVEN the Radar section has a selected profile
+- WHEN the user adds a radar to the plan
+- THEN the radar MUST copy the profile, its overrides and its scan time once
+- AND it MUST be "not installed" in every period
+
+#### Scenario: Radar added without a profile
+
+- GIVEN the Radar section has no selected profile
+- WHEN the user adds a radar to the plan
+- THEN the app MUST NOT add the radar
+- AND it MUST report "Primero selecciona un perfil de radar."
+
+#### Scenario: Placement carried forward
+
+- GIVEN a radar installed at position P in period A
+- WHEN the user places the radar at a new position in period A
+- THEN the new position MUST be copied to the following periods that held position P
+- AND the periods before A and later manual placements MUST NOT change
+
+### Requirement: Mining Threshold and Strict States
+
+Each installed placement MUST be classified against the terrain of its period using the plan's mining threshold. The
+threshold MUST default to 2 m and MUST accept values from 0.1 m to 50 m. The classification MUST be strict: a difference
+equal to the threshold MUST be **OPERATIONAL**. The states MUST be:
+
+- **MINED** ("Minada: reubicar") when the terrain is lower than the installation elevation by more than the threshold;
+- **FILLED** ("Cubierta por relleno: reubicar") when the terrain is higher by more than the threshold;
+- **NO_DATA** ("Sin datos: reubicar") when the position has no terrain data;
+- **OUTSIDE** ("Fuera del terreno: reubicar") when the position is outside the terrain;
+- **OPERATIONAL** ("Operativa") otherwise;
+- **NOT_INSTALLED** ("Sin instalar") for a radar not placed in the period;
+- "Sin terreno" when the period has no terrain loaded.
+
+#### Scenario: Difference equal to the threshold
+
+- GIVEN a placement installed at elevation 1000.0 m and a threshold of 2 m
+- WHEN the terrain at the position is 998.0 m in the period
+- THEN the state MUST be OPERATIONAL
+
+#### Scenario: Difference beyond the threshold
+
+- GIVEN a placement installed at elevation 1000.0 m and a threshold of 2 m
+- WHEN the terrain at the position is 997.9 m in the period
+- THEN the state MUST be MINED
+
+#### Scenario: Threshold out of range
+
+- GIVEN the user enters a threshold of 0 m or 60 m
+- WHEN the value is committed
+- THEN the plan MUST keep its previous threshold
+- AND the app MUST report "El umbral debe estar entre 0,1 y 50 m."
+
+#### Scenario: Warning about a later period
+
+- GIVEN a placement that is OPERATIONAL in the current period and MINED in a later period with terrain
+- WHEN the radar detail is shown
+- THEN the app MUST warn "Se mina en <período>" for that later period
+
+### Requirement: Validity of Figures
+
+The figures of a period MUST be calculated on the plan's own evaluation channel. A result MUST be shown only when its
+evaluation key equals the key of the current configuration. The key MUST include the terrain identity, the quality
+policy, the metric, the mining threshold, the period area and, for every radar, its effective parameters and its
+placement. When the key differs, the app MUST show "Sin calcular" and MUST NOT show the old figures. Non-operational
+radars MUST show no figures.
+
+#### Scenario: Figures after a placement change
+
+- GIVEN a period whose figures were calculated
+- WHEN the user moves a radar in that period
+- THEN the figures of that period MUST show "Sin calcular" until they are calculated again
+- AND the app MUST NOT show the previous values
+
+#### Scenario: Calculate all
+
+- GIVEN a plan with several periods, some with missing or outdated figures
+- WHEN the user clicks "Calcular todos"
+- THEN the app MUST calculate only the periods that are missing or outdated, in order
+- AND it MUST show progress as "Calculando período i de n…"
+- AND "Cancelar" MUST stop the calculation and discard any partial figures of the period in progress
+
+#### Scenario: Stale result discarded
+
+- GIVEN a period is being calculated
+- WHEN the plan, the policy or the metric changes before the calculation ends
+- THEN the app MUST discard every result of that period
+- AND it MUST NOT publish partial or mixed figures
+
+### Requirement: Own Channel Does Not Touch History
+
+The calculations of the plan MUST run on their own evaluation channel. They MUST NOT add or remove entries in the
+analysis history, MUST NOT change the active terrain, and MUST NOT change the terrain epochs of the viewer.
+
+#### Scenario: Calculation with a populated history
+
+- GIVEN the analysis history contains entries
+- WHEN the user runs "Calcular todos"
+- THEN the history MUST contain the same entries, in the same order, when the calculation ends
+
+### Requirement: View Period With Confirmation
+
+Viewing a period MUST make its terrain the active terrain. Because the viewer holds one terrain at a time, the change
+MUST clear the analysis history, the viewer's radar position, the deployed radars and the area drawn in the viewer. When
+the history has entries, the app MUST ask for confirmation with an inline message "Ver «<período>» borra el historial del
+terreno actual." before it changes the terrain. Cancelling MUST leave the active terrain unchanged. The plan, its states
+and its figures MUST NOT be cleared.
+
+#### Scenario: Confirmation with history
+
+- GIVEN the history has at least one entry
+- WHEN the user asks to view another period
+- THEN the app MUST show the confirmation with "Ver" and "Cancelar"
+- AND no terrain change MUST happen before the user confirms
+
+#### Scenario: Cancelled view
+
+- GIVEN the confirmation is visible
+- WHEN the user cancels it
+- THEN the active terrain and the history MUST stay as they were
+
+#### Scenario: Period without terrain
+
+- GIVEN a period with no terrain loaded
+- WHEN the user tries to view it
+- THEN the view control MUST be disabled
+
+### Requirement: Suggestion Exclusion
+
+When a period is in view and later periods have a terrain, "Sugerir ubicación" MUST offer the checkbox "No usar posiciones
+que se minan después", checked by default. When checked, the suggestion MUST exclude every candidate that would be MINED,
+FILLED, NO_DATA or OUTSIDE in a later period with a terrain, and the panel MUST state the number of excluded positions.
+The exclusion MUST be read once when the suggestion starts and MUST be frozen for that run. If the exclusion belongs to
+another terrain, the suggestion MUST fail with "La exclusión del plan pertenece a otro terreno; vuelve a ver el período."
+
+#### Scenario: Default exclusion
+
+- GIVEN a viewed period with a later period that has a terrain
+- WHEN the user opens "Sugerir ubicación"
+- THEN the checkbox "No usar posiciones que se minan después" MUST be checked
+
+#### Scenario: Exclusion stale
+
+- GIVEN a suggestion is running with exclusion
+- WHEN the plan's exclusion mask belongs to a terrain that is no longer the active one
+- THEN the suggestion MUST fail with the stale-exclusion message
+- AND it MUST NOT publish a position
+
+#### Scenario: Suggestion requires a viewed period
+
+- GIVEN the period of the radar is not in view
+- WHEN the user asks for a suggestion
+- THEN the app MUST NOT start a suggestion
+- AND it MUST report "Para sugerir, primero ve este período en el visor."
+
+### Requirement: Analyze Viewed Period in the Viewer
+
+"Analizar en el visor" MUST run only for the period in view and only when at least one radar is OPERATIONAL in that
+period. It MUST run the normal analysis of each operational radar, in descending order of radar number, and the normal
+analysis MUST add one history entry per radar labelled "R n". Non-operational radars MUST be skipped and listed in the
+confirmation. The entries MUST be selected together only when every radar completes. The figures of the run MUST equal
+the figures of the plan for the same period (same terrain grid, same radar effective parameters, same position and same
+WASM engine), with zero tolerance, except when the TypeScript engine is forced. A run that is cancelled, superseded or
+fails MUST NOT select a partial union as the period's coverage, and it MUST report which entries remain in the history.
+
+#### Scenario: Run on the viewed period
+
+- GIVEN the period in view has two operational radars and one mined radar
+- WHEN the user confirms "Analizar en el visor"
+- THEN the app MUST analyse the two operational radars
+- AND the confirmation MUST list the mined radar as skipped with its state
+
+#### Scenario: Figures equal the plan
+
+- GIVEN a completed run for a period
+- WHEN the user compares the union of the history entries with the plan's figures for that period
+- THEN the cell states and the coverage figures MUST be equal
+
+#### Scenario: Run superseded by a change
+
+- GIVEN a run is in progress
+- WHEN the user changes the radar, the position, the terrain or the history
+- THEN the run MUST stop
+- AND the app MUST NOT select the union of the run
+- AND it MUST report "El plan, el período o el radar cambiaron durante el análisis; no se mostró la unión."
+
+#### Scenario: Viewer analysis lock
+
+- GIVEN a suggestion is running
+- WHEN the user asks to analyse the period in the viewer
+- THEN the app MUST NOT start the analysis
+- AND it MUST report "Ya hay una sugerencia de ubicación en curso."
+
+### Requirement: Plan JSON With Closed Schema and Fingerprints
+
+The plan SHALL be saved as a JSON document with `format: "geotradar-radar-plan"` and `version: 1`. The schema MUST be
+closed: any unknown key MUST reject the document, as MUST any object with a non-plain prototype and any key named
+`__proto__`, `constructor` or `prototype`. Every number MUST be finite. The document MUST store each terrain as a
+reference (format, SHA-256 of its bytes, resolution, rows, columns, bounds and the SHA-256 of its canonical grid). It MUST
+NOT store terrain grids, file names, terrain identifiers, analysis identifiers or results. Opening a document MUST be
+fail-closed: an invalid document MUST NOT leave a partially loaded plan. A document with a version greater than 1 MUST be
+rejected.
+
+#### Scenario: Unknown key
+
+- GIVEN a plan document with an extra key in a period object
+- WHEN the user opens it
+- THEN the app MUST reject the document with "El archivo no es un plan válido de GeotRadarSim."
+- AND the current plan MUST stay unchanged
+
+#### Scenario: Newer version
+
+- GIVEN a plan document with `version: 2`
+- WHEN the user opens it
+- THEN the app MUST reject it with "Este plan se guardó con una versión más nueva de la app."
+
+#### Scenario: Oversized file
+
+- GIVEN a file larger than 1 MiB
+- WHEN the user chooses it to open
+- THEN the app MUST reject it before reading its content with "El archivo es demasiado grande para ser un plan."
+
+#### Scenario: Results are not saved
+
+- GIVEN a plan with calculated figures
+- WHEN the plan is saved
+- THEN the document MUST NOT contain figures or evaluation keys
+
+### Requirement: Terrain Fingerprints When Reopening a Plan
+
+When a plan is opened, each period with a terrain MUST become pending until its terrain is available. Example terrains
+MUST load from the public samples and their file fingerprint MUST be verified. An STL or DXF terrain MUST be supplied by
+the user. A file whose SHA-256 differs from the stored fingerprint MUST be refused with "Este archivo no es el terreno
+guardado para «<período>»." and the period MUST stay pending. A file with the same fingerprint but a different canonical
+grid fingerprint MUST be accepted with the notice "El terreno se reconstruyó distinto que al guardar; las cifras se
+recalculan.", and the figures MUST be calculated again. While a period is pending, its states MUST show "Sin terreno" and
+its figures MUST NOT be used.
+
+#### Scenario: Wrong terrain file
+
+- GIVEN a pending period with a stored SHA-256 fingerprint
+- WHEN the user chooses a file with a different fingerprint
+- THEN the app MUST refuse the file
+- AND the period MUST stay pending
+
+#### Scenario: Pending period in exports
+
+- GIVEN a plan with a pending period
+- WHEN the user exports the PDF or the CSV
+- THEN the pending period MUST NOT appear as calculated
+
+### Requirement: PDF and CSV Without Stale Figures or Internal Names
+
+The PDF "Plan de monitoreo" and the CSV of the plan MUST contain only figures whose evaluation key equals the current key
+of their period. The export MUST capture the plan's signature when the user clicks, MUST compare that signature after
+every asynchronous step and before the download, and MUST cancel the download when the signature changed. Both documents
+MUST NOT contain internal names: terrain identifiers, file names, sample names, analysis identifiers, or internal plan
+identifiers (`P#`, `R#`). Non-finite values MUST NOT appear: the CSV MUST leave them empty, and the PDF MUST show "Sin
+datos". The PDF MUST state in its annex that the plan is a geometric aid that does not calculate signal or detection. The
+CSV header MUST state the classification thresholds as provisional and not certified.
+
+#### Scenario: Plan changed during export
+
+- GIVEN the user has started a PDF export
+- WHEN the policy changes while the export is being generated
+- THEN the app MUST NOT download the file
+- AND it MUST report "El plan cambió mientras se generaba; vuelve a intentarlo."
+
+#### Scenario: CSV without internal names
+
+- GIVEN a plan with installed radars
+- WHEN the CSV is exported
+- THEN the file MUST NOT contain a terrain identifier, a file name or an internal radar identifier
+
+#### Scenario: CSV numbers
+
+- GIVEN a figure that is not finite
+- WHEN the CSV is written
+- THEN the cell MUST be empty
+- AND the CSV MUST NOT contain the text `NaN` or `Infinity`
