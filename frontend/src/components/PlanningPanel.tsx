@@ -6,7 +6,7 @@
  * (`planPeriodViews`, `planPeriodUnion`): si una cifra no está vigente se muestra «Sin calcular» o «—», nunca una
  * cifra vieja. El id interno del equipo (R#), el de los períodos y los nombres de archivo no aparecen en pantalla.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
@@ -16,12 +16,12 @@ import {
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { useVectorStore } from "../store/vectorStore";
-import { formatPlanHa, formatPlanPct } from "../report/planReport";
+import { formatPlanHa, formatPlanPct, roundTenths } from "../report/planReport";
 import { PLAN_MAX_RADARS } from "../types/plan";
 import type { Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanRadar, PlanRadarId, PlanRadarStatus, PlanRadarView } from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
 import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
-import { ViewConfirm, useViewPeriodRequest } from "./PlanPeriodBar";
+import { ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
 import { Section } from "./ui/Section";
 import "./PlanningPanel.css";
 
@@ -71,7 +71,7 @@ const fmtPct = (value: number | null): string => (value !== null && Number.isFin
 const fmtHa = (m2: number | null): string => (m2 !== null && Number.isFinite(m2) ? `${fmtFixed(m2 / 10000, 2)} ha` : "—");
 const fmtPlain = (value: number): string => comma(String(value));
 function fmtLoss(points: number): string {
-  const rounded = Number(points.toFixed(1));
+  const rounded = roundTenths(points);
   if (rounded === 0) return "0,0 pts";
   return `${rounded > 0 ? "+" : "−"}${fmtFixed(Math.abs(rounded), 1)} pts`;
 }
@@ -204,10 +204,18 @@ function summaryText(plan: Plan | null, terrains: ReadonlyMap<PlanPeriodId, Plan
 function PendingTerrain({ period }: { period: PlanPeriod }) {
   const [asking, setAsking] = useState(false);
   const loading = usePlanStore((s) => s.terrainLoading !== null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const markReturn = useReturnFocus(asking, openerRef);
+  const cancel = useCallback(() => {
+    markReturn();
+    setAsking(false);
+  }, [markReturn]);
+  useConfirmKeys(asking, confirmRef, cancel);
   if (!asking) {
     return (
       <div className="plan-pending field-row">
-        <button type="button" className="btn-compact" disabled={loading} onClick={() => setAsking(true)}>
+        <button type="button" className="btn-compact" ref={openerRef} disabled={loading} onClick={() => setAsking(true)}>
           Usar otro terreno
         </button>
       </div>
@@ -226,8 +234,8 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
     <div className="plan-confirm" role="group" aria-label={TEXT.discardTitle}>
       <span className="plan-confirm-text">{confirmText}</span>
       <span className="plan-confirm-actions">
-        <button type="button" className="btn-compact primary" onClick={discard}>Descartar huella</button>
-        <button type="button" className="btn-compact" onClick={() => setAsking(false)}>Cancelar</button>
+        <button type="button" className="btn-compact primary" ref={confirmRef} onClick={discard}>Descartar huella</button>
+        <button type="button" className="btn-compact" onClick={cancel}>Cancelar</button>
       </span>
     </div>
   );
@@ -374,7 +382,10 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
         >
           Cargar STL / DXF
         </button>
-        <button type="button" className="btn-compact" disabled={!terrain || busy} onClick={() => request(period.id)}>Ver en el visor</button>
+        <button type="button" className="btn-compact" disabled={!terrain || busy}
+          onClick={(event) => request(period.id, event.currentTarget)}>
+          Ver en el visor
+        </button>
       </div>
       {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
       <PlanAnalyzeInViewer periodId={period.id} />
@@ -426,6 +437,14 @@ export function PlanningPanel() {
   const [exporting, setExporting] = useState<"pdf" | "csv" | null>(null);
   const expectedPeriods = useRef(0);
   const previousStatus = useRef(evaluation.status);
+  const openPlanRef = useRef<HTMLButtonElement>(null);
+  const replaceConfirmRef = useRef<HTMLButtonElement>(null);
+  const markReplaceReturn = useReturnFocus(replaceText !== null, openPlanRef);
+  const cancelReplace = useCallback(() => {
+    markReplaceReturn();
+    setReplaceText(null);
+  }, [markReplaceReturn]);
+  useConfirmKeys(replaceText !== null, replaceConfirmRef, cancelReplace);
 
   useEffect(() => {
     if (previousStatus.current === "running" && evaluation.status !== "running") expectedPeriods.current = 0;
@@ -515,6 +534,7 @@ export function PlanningPanel() {
       <button
         type="button"
         className="plan-icon-btn"
+        ref={openPlanRef}
         aria-label="Abrir plan"
         title={secure ? "Abrir plan" : TEXT.needsSecureContext}
         disabled={!secure}
@@ -564,8 +584,10 @@ export function PlanningPanel() {
           <div className="plan-confirm" role="group" aria-label="Confirmar apertura del plan">
             <span className="plan-confirm-text">{TEXT.openReplace}</span>
             <span className="plan-confirm-actions">
-              <button type="button" className="btn-compact primary" onClick={() => adopt(replaceText)}>Abrir</button>
-              <button type="button" className="btn-compact" onClick={() => setReplaceText(null)}>Cancelar</button>
+              <button type="button" className="btn-compact primary" ref={replaceConfirmRef} onClick={() => adopt(replaceText)}>
+                Abrir
+              </button>
+              <button type="button" className="btn-compact" onClick={cancelReplace}>Cancelar</button>
             </span>
           </div>
         )}

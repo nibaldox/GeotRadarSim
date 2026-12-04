@@ -40,10 +40,18 @@ export function formatPlanPct(value: number | null | undefined): string {
 export function formatPlanHa(areaM2: number | null | undefined): string {
   return isFinite_(areaM2) ? `${fixedComma(areaM2 / 10000, 2)} ha` : NO_DATA_TEXT;
 }
+/**
+ * Redondeo a décimas de la pantalla y del PDF: la mitad se aleja del cero («-1,25» da «-1,3» y «1,25» da «1,3»).
+ * Se redondea el valor absoluto y se restaura el signo, porque `Math.round` lleva la mitad negativa hacia +∞.
+ */
+export function roundTenths(value: number): number {
+  const rounded = Math.sign(value) * (Math.round(Math.abs(value) * 10) / 10);
+  return rounded === 0 ? 0 : rounded;
+}
 /** Puntos porcentuales con signo («+0,5 pp», «-2,0 pp»); el cero no lleva signo. */
 export function formatPlanPoints(value: number | null | undefined): string {
   if (!isFinite_(value)) return NO_DATA_TEXT;
-  const rounded = Math.round(value * 10) / 10;
+  const rounded = roundTenths(value);
   if (rounded === 0) return "0,0 pp";
   return `${rounded > 0 ? "+" : "-"}${fixedComma(Math.abs(rounded), 1)} pp`;
 }

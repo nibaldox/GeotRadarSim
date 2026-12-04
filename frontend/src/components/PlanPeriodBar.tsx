@@ -6,16 +6,63 @@
  * período»: activa el terreno de ese período en el visor y, si el historial no está vacío, pide antes una
  * confirmación en línea (D16), porque ver otro terreno borra el historial.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { useAnalysisStore } from "../store/analysisStore";
 import { planViewedPeriod, usePlanStore } from "../store/planStore";
 import type { PlanPeriodId } from "../types/plan";
 import "./PlanningPanel.css";
 
+/** Encabezado de la sección «Planificación»: adonde vuelve el foco si el botón que abrió la confirmación ya no existe. */
+const SECTION_HEADER = '[data-section="planning"] .cs-section-toggle';
+
+/**
+ * Teclado de una confirmación en línea: al abrirse, el foco va al botón de confirmar; Escape cancela. Mismo patrón que
+ * `TerrainViewer.tsx` (`keydown` con limpieza; `stopPropagation` solo con Escape).
+ */
+export function useConfirmKeys(open: boolean, confirmRef: RefObject<HTMLElement | null>, onCancel: () => void): void {
+  useEffect(() => {
+    if (open) confirmRef.current?.focus();
+  }, [open, confirmRef]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      onCancel();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+}
+
+/**
+ * Devuelve el foco al botón que abrió la confirmación cuando esta se cancela (la función devuelta marca la cancelación).
+ * Si ese botón ya no existe o está deshabilitado, el foco va al encabezado de la sección.
+ */
+export function useReturnFocus(open: boolean, openerRef: RefObject<HTMLElement | null>): () => void {
+  const returning = useRef(false);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) {
+      returning.current = false;
+    } else if (wasOpen.current && returning.current) {
+      returning.current = false;
+      const opener = openerRef.current;
+      const usable = opener !== null && opener.isConnected && !(opener as HTMLButtonElement).disabled;
+      (usable ? opener : document.querySelector<HTMLElement>(SECTION_HEADER))?.focus();
+    }
+    wasOpen.current = open;
+  }, [open, openerRef]);
+  return useCallback(() => { returning.current = true; }, []);
+}
+
 /** Pide ver un período: confirma en línea cuando hay historial y lo activa por el store. */
 export function useViewPeriodRequest() {
   const [pending, setPending] = useState<PlanPeriodId | null>(null);
   const [busy, setBusy] = useState(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const markReturn = useReturnFocus(pending !== null, openerRef);
 
   const run = useCallback(async (id: PlanPeriodId) => {
     setBusy(true);
@@ -26,10 +73,12 @@ export function useViewPeriodRequest() {
     }
   }, []);
 
-  const request = useCallback((id: PlanPeriodId) => {
+  /** `opener` es el botón que se pulsó: a él vuelve el foco si se cancela la confirmación. */
+  const request = useCallback((id: PlanPeriodId, opener?: HTMLElement | null) => {
     if (planViewedPeriod(usePlanStore.getState())?.periodId === id) {
       setPending(null);
     } else if (useAnalysisStore.getState().history.length > 0) {
+      openerRef.current = opener ?? null;
       setPending(id);
     } else {
       setPending(null);
@@ -44,7 +93,10 @@ export function useViewPeriodRequest() {
     void run(id);
   }, [pending, run]);
 
-  const cancel = useCallback(() => setPending(null), []);
+  const cancel = useCallback(() => {
+    markReturn();
+    setPending(null);
+  }, [markReturn]);
   return { pending, busy, request, confirm, cancel };
 }
 
@@ -53,12 +105,14 @@ export function ViewConfirm({ periodId, onConfirm, onCancel }: {
   periodId: PlanPeriodId; onConfirm: () => void; onCancel: () => void;
 }) {
   const name = usePlanStore((s) => s.plan?.periods.find((p) => p.id === periodId)?.name);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useConfirmKeys(true, confirmRef, onCancel);
   if (name === undefined) return null;
   return (
     <div className="plan-confirm" role="group" aria-label="Confirmar cambio de terreno">
       <span className="plan-confirm-text">{`Ver «${name}» borra el historial del terreno actual.`}</span>
       <span className="plan-confirm-actions">
-        <button type="button" className="btn-compact primary" onClick={onConfirm}>Ver</button>
+        <button type="button" className="btn-compact primary" ref={confirmRef} onClick={onConfirm}>Ver</button>
         <button type="button" className="btn-compact" onClick={onCancel}>Cancelar</button>
       </span>
     </div>
@@ -85,7 +139,7 @@ export function PlanPeriodBar() {
               aria-pressed={viewed?.periodId === period.id}
               disabled={!hasTerrain || busy}
               title={hasTerrain ? period.name : `${period.name} · Sin terreno`}
-              onClick={() => request(period.id)}
+              onClick={(event) => request(period.id, event.currentTarget)}
             >
               <span className="plan-period-btn-name">{period.name}</span>
             </button>

@@ -5,7 +5,7 @@
  * `analyzeViewedPeriod` con progreso y «Cancelar», y muestra un aviso breve al terminar. Al desmontarse aborta la corrida
  * y no deja `setState` pendientes. Aquí también viven los lectores de la relación «Equipo n» ↔ «R n» (§14.6).
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { planPeriodStatuses, planViewedPeriod, usePlanStore } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
@@ -16,6 +16,7 @@ import {
   analyzeViewedPeriod, planViewerConfirmationChanged, planViewerPreflight, planViewerRelations, usePlanViewerRun,
 } from "../services/planViewerAnalysis";
 import type { PlanViewerPreflight, PlanViewerRelation } from "../services/planViewerAnalysis";
+import { useConfirmKeys, useReturnFocus } from "./PlanPeriodBar";
 import "./PlanAnalyzeInViewer.css";
 
 const TEXT = {
@@ -75,6 +76,16 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
   const [stale, setStale] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const confirmOpen = confirming !== null && !running;
+  const markReturn = useReturnFocus(confirmOpen, openerRef);
+  const cancelConfirm = useCallback(() => {
+    markReturn();
+    setConfirming(null);
+    setStale(false);
+  }, [markReturn]);
+  useConfirmKeys(confirmOpen, confirmRef, cancelConfirm);
 
   useEffect(() => {
     mounted.current = true;
@@ -133,12 +144,10 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
     } else void start();
   };
 
-  const cancelConfirm = (): void => { setConfirming(null); setStale(false); };
-
   return (
     <div className="plan-analyze">
       <div className="plan-analyze-row field-row">
-        <button type="button" className="btn-compact" disabled={!!reason || running} title={reason} onClick={request}>
+        <button type="button" className="btn-compact" ref={openerRef} disabled={!!reason || running} title={reason} onClick={request}>
           {TEXT.button}
         </button>
       </div>
@@ -151,7 +160,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
           )}
           {confirming.discard > 0 && <span className="plan-analyze-confirm-text">{displaceText(confirming.discard)}</span>}
           <span className="plan-analyze-confirm-actions">
-            <button type="button" className="btn-compact primary" onClick={confirm}>{TEXT.ok}</button>
+            <button type="button" className="btn-compact primary" ref={confirmRef} onClick={confirm}>{TEXT.ok}</button>
             <button type="button" className="btn-compact" onClick={cancelConfirm}>{TEXT.cancel}</button>
           </span>
         </div>

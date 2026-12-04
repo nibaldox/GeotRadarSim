@@ -41,6 +41,38 @@ function png(raster: ReportRaster): Uint8Array {
   return out;
 }
 
+// ---- Texto seguro para la tipografía estándar del PDF (WinAnsi / CP1252) ----
+const WINANSI_EXTRA = new Set([..."€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"]);
+const ASCII_FALLBACK: Readonly<Record<string, string>> = { "→": "->", "←": "<-", "≥": ">=", "≤": "<=", "≠": "!=", "\u2212": "-" };
+const inWinAnsi = (ch: string): boolean => {
+  const code = ch.codePointAt(0)!;
+  return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || WINANSI_EXTRA.has(ch);
+};
+function winAnsiChar(ch: string): string {
+  if (ch === "\n" || inWinAnsi(ch)) return ch;
+  const fallback = ASCII_FALLBACK[ch];
+  if (fallback !== undefined) return fallback;
+  if (/^\p{Zs}$/u.test(ch)) return " ";
+  // Sin diacríticos (NFKD), solo si el resultado cabe en WinAnsi; lo demás (emoji, CJK, controles) pasa a «?».
+  const folded = ch.normalize("NFKD").replace(/\p{M}/gu, "");
+  return folded !== "" && [...folded].every(inWinAnsi) ? folded : "?";
+}
+/**
+ * Texto que jsPDF puede escribir con WinAnsi: lo que llega a `doc.text()` y a `getTextWidth()` pasa por aquí, porque un
+ * carácter fuera de WinAnsi sale como bytes basura. Un solo «?» por punto de código; el salto de línea de las celdas se conserva.
+ */
+export function winAnsiText(text: string): string {
+  let result = "";
+  for (const ch of text.normalize("NFC")) result += winAnsiChar(ch);
+  return result;
+}
+
+/** La flecha que se dibuja es la última «→» del texto: las anteriores son de nombres libres y salen como «->». */
+function splitArrow(text: string): [string, string | null] {
+  const at = text.lastIndexOf("→");
+  return at < 0 ? [text, null] : [text.slice(0, at), text.slice(at + 1)];
+}
+
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}.` : s);
 const wholeNumber = (n: number): string => String(Math.round(n));
 
@@ -52,10 +84,10 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
   const graphicsState = (opacity: number) => new (doc.GState as unknown as new (options: { opacity: number }) => ReturnType<typeof doc.GState>)({ opacity });
   const text = (s: string, x: number, y: number, size = 10, color = BODY, style: "normal" | "bold" = "normal") => {
-    doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(color); doc.text(s, x, y);
+    doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(color); doc.text(winAnsiText(s), x, y);
   };
   const width = (s: string, size: number, style: "normal" | "bold" = "normal"): number => {
-    doc.setFont("helvetica", style); doc.setFontSize(size); return doc.getTextWidth(s);
+    doc.setFont("helvetica", style); doc.setFontSize(size); return doc.getTextWidth(winAnsiText(s));
   };
   /** Mayor tamaño (nunca bajo `min` ≥ 8 pt) con el que el texto cabe en `maxW`. */
   const fit = (s: string, size: number, maxW: number, style: "normal" | "bold" = "normal", min = 11): number => {
@@ -67,23 +99,28 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
     text(s, M, 19, fit(s, 19, W - 2 * M, "bold"), INK, "bold");
     doc.setDrawColor("#cbd2dd"); doc.setLineWidth(0.2); doc.line(M, 23, W - M, 23);
   };
-  /** Dibuja «→» con tres trazos, porque la tipografía estándar del PDF no tiene esa flecha. */
+  /** Dibuja la «→» estructural con tres trazos, porque la tipografía estándar del PDF no tiene esa flecha. */
   const rich = (s: string, x: number, y: number, size: number, color = BODY, style: "normal" | "bold" = "normal"): number => {
     let cursor = x;
-    s.split("→").forEach((piece, i) => {
-      if (i > 0) {
-        const mid = y - size * 0.125, tail = cursor + 1.2, tip = tail + 4;
-        doc.setDrawColor(color); doc.setLineWidth(0.3);
-        doc.line(tail, mid, tip, mid); doc.line(tip - 1.2, mid - 0.9, tip, mid); doc.line(tip - 1.2, mid + 0.9, tip, mid);
-        cursor = tip + 1.6;
-      }
+    const [head, tail] = splitArrow(s);
+    const drawPart = (piece: string) => {
       const part = piece.trim();
       if (part) { text(part, cursor, y, size, color, style); cursor += width(part, size, style); }
-    });
+    };
+    drawPart(head);
+    if (tail !== null) {
+      const mid = y - size * 0.125, tailX = cursor + 1.2, tip = tailX + 4;
+      doc.setDrawColor(color); doc.setLineWidth(0.3);
+      doc.line(tailX, mid, tip, mid); doc.line(tip - 1.2, mid - 0.9, tip, mid); doc.line(tip - 1.2, mid + 0.9, tip, mid);
+      cursor = tip + 1.6;
+      drawPart(tail);
+    }
     return cursor;
   };
-  const richWidth = (s: string, size: number, style: "normal" | "bold" = "normal"): number =>
-    s.split("→").reduce((sum, piece, i) => sum + (i > 0 ? 6.8 : 0) + width(piece.trim(), size, style), 0);
+  const richWidth = (s: string, size: number, style: "normal" | "bold" = "normal"): number => {
+    const [head, tail] = splitArrow(s);
+    return width(head.trim(), size, style) + (tail === null ? 0 : 6.8 + width(tail.trim(), size, style));
+  };
 
   // Un raster y un PNG por período; la portada reutiliza el del primero.
   const rasters = new Map<number, { raster: ReportRaster; bytes: Uint8Array }>();
@@ -193,7 +230,7 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
     "Sin datos": [254, 226, 226], Fuera: [254, 226, 226], "Sin instalar": [235, 237, 240],
   };
   const labelWidth = 30, periodWidth = (W - 2 * M - labelWidth) / Math.max(1, model.periods.length);
-  autoTable(doc, { ...tableStyle(10, 2.2), startY: 29, head: [[...model.timeline.head]], body: model.timeline.rows.map((row) => [...row.cells]),
+  autoTable(doc, { ...tableStyle(10, 2.2), startY: 29, head: [model.timeline.head.map(winAnsiText)], body: model.timeline.rows.map((row) => row.cells.map(winAnsiText)),
     columnStyles: { 0: { cellWidth: labelWidth, fontStyle: "bold" }, ...Object.fromEntries(model.periods.map((_, i) => [i + 1, { cellWidth: periodWidth, halign: "center" as const }])) },
     didParseCell: (data) => {
       if (data.section !== "body" || data.column.index === 0) return;
@@ -211,10 +248,10 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
   const lines: string[] = [];
   for (const event of model.timeline.events) {
     if (richWidth(event, 9) <= wrapW) { lines.push(event); continue; }
-    const [head = "", ...rest] = event.split("→");
-    const wrapped: string[] = doc.splitTextToSize(head.trim(), wrapW);
+    const [head, tail] = splitArrow(event);
+    const wrapped: string[] = doc.splitTextToSize(winAnsiText(head.trim()), wrapW);
     lines.push(...wrapped);
-    if (rest.length) lines.push(`→ ${rest.join("→").trim()}`);
+    if (tail !== null) lines.push(`→ ${tail.trim()}`);
   }
   if (!model.timeline.events.length) lines.push("No hay instalaciones ni reubicaciones que informar.");
   const capacity = Math.max(1, Math.floor((lastY - y) / step) + 1);
@@ -233,7 +270,7 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
     autoTable(doc, { ...tableStyle(8, 1.2), startY: 28, margin: { left: x0, right: W - x0 - colW.reduce((a, b) => a + b, 0), bottom: 15 },
       head: [["Equipo", "Estado", "Este", "Norte", "Cobertura útil", "Cambio desde la instalación"]],
       body: period.rows.map((row) => [row.label,
-        row.warning ? `${row.statusText}\n${clip(row.warning, 60)}` : row.statusText,
+        row.warning ? `${winAnsiText(row.statusText)}\n${clip(winAnsiText(row.warning), 60)}` : winAnsiText(row.statusText),
         row.position ? formatPlanCoord(row.position.x) : "Sin datos", row.position ? formatPlanCoord(row.position.y) : "Sin datos",
         row.status === "NOT_INSTALLED" ? "Sin datos" : formatPlanPct(row.usefulPct),
         row.status === "NOT_INSTALLED" ? "Sin datos" : formatPlanPoints(row.lossPts)]),
@@ -262,7 +299,7 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
 
   // 4. Cifras por período
   doc.addPage(); heading("Cifras por período");
-  autoTable(doc, { ...tableStyle(10, 2.6), startY: 31, head: [[...model.figures.head]], body: model.figures.rows.map((row) => [...row]),
+  autoTable(doc, { ...tableStyle(10, 2.6), startY: 31, head: [model.figures.head.map(winAnsiText)], body: model.figures.rows.map((row) => row.map(winAnsiText)),
     columnStyles: { 0: { cellWidth: 60, fontStyle: "bold" } } });
   text("La red es la unión de los equipos operativos de cada período.", M, tableEnd() + 8, 9, MUTED);
 
@@ -278,7 +315,7 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
         ay += 7;
         for (const paragraph of section.paragraphs) {
           doc.setFont("helvetica", "normal"); doc.setFontSize(size);
-          const wrapped: string[] = doc.splitTextToSize(paragraph, 130);
+          const wrapped: string[] = doc.splitTextToSize(winAnsiText(paragraph), 130);
           for (const line of wrapped) { if (draw) text(line, c === 0 ? M : 152, ay, size); ay += size * 0.5; }
           ay += 2.5;
         }

@@ -235,6 +235,23 @@ function placement(v: unknown): { radarId: PlanRadar["id"]; placement: PlanPlace
     }),
   });
 }
+/**
+ * Equipos en orden canónico (por `number`) y, en cada período, sus colocaciones en el mismo orden. Se aplica después de
+ * validar que las colocaciones siguen el orden del archivo, así que ninguna colocación cambia de equipo.
+ */
+function canonicalOrder(
+  radars: readonly PlanRadar[], periods: readonly PlanPeriod[],
+): { radars: readonly PlanRadar[]; periods: readonly PlanPeriod[] } {
+  const order = radars.map((_, index) => index).sort((a, b) => radars[a]!.number - radars[b]!.number);
+  if (order.every((index, position) => index === position)) return { radars, periods };
+  return {
+    radars: order.map((index) => radars[index]!),
+    periods: periods.map((period) => Object.freeze({
+      ...period,
+      placements: Object.freeze(order.map((index) => period.placements[index]!)),
+    })),
+  };
+}
 function parsePlan(v: unknown): Plan {
   const p = object(v, [
     "name",
@@ -295,6 +312,7 @@ function parsePlan(v: unknown): Plan {
   }
   const resolutions = periods.map((x) => x.terrainRef?.resolution).filter((x) => x !== undefined);
   if (resolutions.some((x) => x !== resolutions[0])) return fail();
+  const canonical = canonicalOrder(radars, periods);
   const nextPeriodNumber = num(p.nextPeriodNumber, 1, 99),
     nextRadarNumber = num(p.nextRadarNumber, 1, 99);
   if (
@@ -309,8 +327,8 @@ function parsePlan(v: unknown): Plan {
     minedThresholdM: num(p.minedThresholdM, PLAN_MIN_THRESHOLD_M, PLAN_MAX_THRESHOLD_M),
     nextPeriodNumber,
     nextRadarNumber,
-    radars: Object.freeze(radars),
-    periods: Object.freeze(periods),
+    radars: Object.freeze(canonical.radars),
+    periods: Object.freeze(canonical.periods),
   });
 }
 export function parsePlanDocument(input: string): Plan {
