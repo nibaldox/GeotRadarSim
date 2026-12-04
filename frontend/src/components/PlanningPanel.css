@@ -64,6 +64,9 @@
 .plan-period-row .plan-name { max-width: 55%; }
 .plan-date { flex: none; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 .plan-counts { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 11px; color: var(--text-secondary); }
+/* B1c: la cifra de la red nunca se recorta; solo los conteos (.plan-counts) llevan la elipsis. */
+.plan-sep { flex: none; margin: 0 -3px; font-size: 11px; color: var(--text-secondary); }
+.plan-network { flex: none; font-size: 11px; white-space: nowrap; color: var(--text-secondary); }
 .plan-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary); }
 .plan-dot[data-tone="ok"] { background: var(--success); }
 .plan-dot[data-tone="warn"] { background: var(--warning); }

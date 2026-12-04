@@ -549,9 +549,9 @@ export function PlanningPanel() {
                       <span className="plan-dot" data-tone={tone} aria-hidden="true" />
                       <span className="plan-name" title={period.name}>{period.name}</span>{" "}
                       {period.date && <><span className="plan-date">{fmtShortDate(period.date)}</span>{" "}</>}
-                      <span className="plan-counts" title={`${summary} · ${network}`}>
-                        {summary} · <span title={NETWORK_TITLE}>{network}</span>
-                      </span>
+                      <span className="plan-counts" title={`${summary} · ${network}`}>{summary}</span>{" "}
+                      <span className="plan-sep" aria-hidden="true">·</span>{" "}
+                      <span className="plan-network" title={NETWORK_TITLE}>{network}</span>
                     </button>
                     {open && <PeriodDetail plan={plan} period={period} terrains={terrains} onClose={() => setOpenPeriod(null)} onMessage={setMessage} />}
                   </div>

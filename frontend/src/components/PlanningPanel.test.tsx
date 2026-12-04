@@ -194,6 +194,18 @@ describe("PlanningPanel: períodos", () => {
     expect(panel().getByText(/^Red \(unión\):/u).textContent).toBe("Red (unión): Sin calcular");
   });
 
+  it("sin cálculo vigente o sin terreno, el span fijo de la red dice «red —» y sigue siendo hermano de los conteos", () => {
+    seed({ heights: [100, 100], withTerrain: [true, false] });
+    renderPanel();
+    for (const name of ["Período 1", "Período 2"]) {
+      const row = periodRow(name);
+      const network = row.querySelector(".plan-network") as HTMLElement;
+      expect(network.textContent).toBe("red —");
+      expect(network.parentElement).toBe(row.querySelector(".plan-counts")!.parentElement);
+      expect(network.getAttribute("title")).toBe("Cobertura útil de la red (unión de los equipos operativos)");
+    }
+  });
+
   it("con unión vigente y área, el detalle suma «cobertura del área»; sin datos en el área dice «Sin datos» (criterio del PDF)", () => {
     seed({ heights: [100, 100] });
     const area = { name: "Área a monitorear" as const, vertices: [{ x: 50, y: 50 }, { x: 150, y: 50 }, { x: 150, y: 150 }, { x: 50, y: 150 }] };
@@ -798,10 +810,32 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
         .find((el) => el.getAttribute("title") === "Cobertura útil de la red (unión de los equipos operativos)");
       expect(fragment, name).toBeTruthy();
       expect(fragment!.textContent).toBe(unionRow(name));
-      // el title de la fila conserva el texto completo aunque la elipsis lo recorte
-      expect(periodRow(name).querySelector(".plan-counts")!.getAttribute("title")).toBe(periodRow(name).querySelector(".plan-counts")!.textContent);
+      // el title de la fila conserva el texto completo aunque la elipsis recorte los conteos
+      // (B1c: los conteos y la red son dos spans hermanos; el texto completo es la suma de ambos)
+      expect(periodRow(name).querySelector(".plan-counts")!.getAttribute("title"))
+        .toBe(`${periodRow(name).querySelector(".plan-counts")!.textContent} · ${fragment!.textContent}`);
     }
     expect(unionRow("Actual")).toMatch(/^red \d+,\d %$/u);
+  });
+
+  // B1c: la cifra de la red no se recorta: va en un span fijo, hermano del tramo de conteos con elipsis.
+  it("la cifra «red x %» es un span fijo, hermano (no hijo) del tramo de conteos que lleva la elipsis", () => {
+    renderPanel();
+    for (const name of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) {
+      const row = periodRow(name);
+      const counts = row.querySelector(".plan-counts") as HTMLElement;
+      const network = row.querySelector(".plan-network") as HTMLElement;
+      expect(network, name).toBeTruthy();
+      expect(network.parentElement, name).toBe(counts.parentElement);
+      expect(counts.contains(network), name).toBe(false);
+      expect(network.contains(counts), name).toBe(false);
+      expect(network.textContent).toBe(unionRow(name));
+      expect(network.getAttribute("title")).toBe("Cobertura útil de la red (unión de los equipos operativos)");
+      expect(counts.textContent).toMatch(/^\d+ operativos · \d+ por reubicar$/u);
+      expect(counts.getAttribute("title")).toContain(network.textContent!);
+      expect(row.textContent!.endsWith(` · ${unionRow(name)}`), name).toBe(true);
+      expect(row.querySelectorAll(".plan-network")).toHaveLength(1);
+    }
   });
 
   it("el detalle del período trae «Red (unión): cobertura útil x % · área útil y ha», iguales a planPeriodUnion", () => {
