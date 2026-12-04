@@ -22,7 +22,7 @@ export class ScanExportContextError extends Error {
   constructor() { super("El contexto de escaneo no corresponde al análisis."); this.name = "ScanExportContextError"; }
 }
 
-function csvText(value: string): string {
+export function csvText(value: string): string {
   const dangerous = /^[=+@\-\t\r]/.test(value);
   const safe = dangerous ? "'" + value : value;
   // A standalone -90 segment can be a formula; azCenter=-90 starts with a name and is safe.
