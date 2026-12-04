@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
 import {
-  planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, usePlanStore,
+  planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod, usePlanStore,
 } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
@@ -196,7 +196,7 @@ function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terra
   plan: Plan; period: PlanPeriod; periodIndex: number; radar: PlanRadar; radarIndex: number; view: PlanRadarView;
   terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>; hasArea: boolean;
 }) {
-  const viewed = usePlanStore((s) => s.viewed);
+  const viewed = usePlanStore((s) => planViewedPeriod(s));
   const [needView, setNeedView] = useState(false);
   const placement = period.placements[radarIndex]!.placement;
   const hasTerrain = terrains.has(period.id);

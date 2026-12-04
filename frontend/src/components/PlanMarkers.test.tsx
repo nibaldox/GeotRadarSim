@@ -56,7 +56,8 @@ function activateTerrain(key = ACTIVE): void {
     terrainKey: key, terrainEpoch: key.epoch, loading: false,
   });
 }
-const view = (key = ACTIVE) => usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { ...key } } });
+// `revision` = epoch del terreno del plan que `seed()` pone en P1 (`terrain("P1", 1)`).
+const view = (key = ACTIVE) => usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { ...key }, revision: 1 } });
 
 beforeEach(() => {
   usePlanStore.getState().clearPlan();
@@ -89,6 +90,14 @@ describe("PlanMarkers: cuándo devuelve null", () => {
     expect(container).toBeEmptyDOMElement();
     cleanup();
     view({ terrain_id: "otro", epoch: 5 });
+    expect(render(<PlanMarkers />).container).toBeEmptyDOMElement();
+  });
+
+  it("si `revision` no coincide con el epoch del terreno del período, no pone pines aunque la clave coincida", () => {
+    seed();
+    activateTerrain();
+    // La clave del visor coincide, pero `seed()` deja P1 con epoch 1: la vista es de una revisión vieja.
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { ...ACTIVE }, revision: 2 } });
     expect(render(<PlanMarkers />).container).toBeEmptyDOMElement();
   });
 

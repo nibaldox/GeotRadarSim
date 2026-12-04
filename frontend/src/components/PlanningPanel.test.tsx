@@ -456,7 +456,7 @@ describe("PlanningPanel: «Sugerir ubicación» desde un equipo (§5.2)", () => 
     const toggle = suggestSection();
     const prepare = vi.fn(() => true);
     stub("prepareSuggestionFor", prepare);
-    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "x", epoch: 1 } } });
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "x", epoch: 1 }, revision: 1 } });
     renderPanel();
     fireEvent.click(radarRow(1));
     fireEvent.click(panel().getByRole("button", { name: "Sugerir ubicación" }));
@@ -469,7 +469,7 @@ describe("PlanningPanel: «Sugerir ubicación» desde un equipo (§5.2)", () => 
     seed();
     const toggle = suggestSection();
     stub("prepareSuggestionFor", () => { usePlanStore.setState({ error: "Perfil no instalado en este equipo." }); return false; });
-    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "x", epoch: 1 } } });
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "x", epoch: 1 }, revision: 1 } });
     renderPanel();
     fireEvent.click(radarRow(1));
     fireEvent.click(panel().getByRole("button", { name: "Sugerir ubicación" }));

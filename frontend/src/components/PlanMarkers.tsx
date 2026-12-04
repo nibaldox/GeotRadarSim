@@ -8,7 +8,7 @@
  * instalación, para que se vea dónde estaba. Sin halos ni etiquetas DOM.
  */
 import { useMemo } from "react";
-import { usePlanStore } from "../store/planStore";
+import { planViewedPeriod, usePlanStore } from "../store/planStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { planRadarStatus } from "../utils/planCalc";
 import { radarMarkerRadii } from "./TerrainViewer";
@@ -26,7 +26,7 @@ interface PlanPin {
 export function PlanMarkers() {
   const plan = usePlanStore((s) => s.plan);
   const terrains = usePlanStore((s) => s.terrains);
-  const viewed = usePlanStore((s) => s.viewed);
+  const viewed = usePlanStore((s) => planViewedPeriod(s));
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const terrainLoading = useTerrainStore((s) => s.loading);

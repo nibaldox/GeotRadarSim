@@ -8,7 +8,7 @@
  */
 import { useCallback, useState } from "react";
 import { useAnalysisStore } from "../store/analysisStore";
-import { usePlanStore } from "../store/planStore";
+import { planViewedPeriod, usePlanStore } from "../store/planStore";
 import type { PlanPeriodId } from "../types/plan";
 import "./PlanningPanel.css";
 
@@ -27,7 +27,7 @@ export function useViewPeriodRequest() {
   }, []);
 
   const request = useCallback((id: PlanPeriodId) => {
-    if (usePlanStore.getState().viewed?.periodId === id) {
+    if (planViewedPeriod(usePlanStore.getState())?.periodId === id) {
       setPending(null);
     } else if (useAnalysisStore.getState().history.length > 0) {
       setPending(id);
@@ -68,7 +68,7 @@ export function ViewConfirm({ periodId, onConfirm, onCancel }: {
 export function PlanPeriodBar() {
   const plan = usePlanStore((s) => s.plan);
   const terrains = usePlanStore((s) => s.terrains);
-  const viewed = usePlanStore((s) => s.viewed);
+  const viewed = usePlanStore((s) => planViewedPeriod(s));
   const { pending, busy, request, confirm, cancel } = useViewPeriodRequest();
 
   if (!plan || !plan.periods.some((p) => terrains.has(p.id))) return null;

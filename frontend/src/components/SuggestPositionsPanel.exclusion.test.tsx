@@ -138,7 +138,7 @@ function seedPlan(options: SeedOptions = {}): { plan: Plan; terrains: Map<PlanPe
   const plan: Plan = { name: "Plan sintético", minedThresholdM: threshold, radars: [], nextRadarNumber: 1, nextPeriodNumber: periods.length + 1, periods };
   usePlanStore.setState({
     plan, terrains, results: new Map(), selectedPeriodId: "P1", pendingTerrains: [], error: null, notice: null,
-    viewed: viewed ? { periodId: "P1", terrainKey: { ...useTerrainStore.getState().terrainKey! } } : null,
+    viewed: viewed ? { periodId: "P1", terrainKey: { ...useTerrainStore.getState().terrainKey! }, revision: terrains.get("P1")!.key.epoch } : null,
   });
   return { plan, terrains };
 }
@@ -222,7 +222,7 @@ describe("la casilla de exclusión (panel con terreno sintético)", () => {
     });
     it("con la vista de otro terreno (clave que no es la activa)", () => {
       seedPlan();
-      usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "plan-otro", epoch: 99 } } });
+      usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "plan-otro", epoch: 99 }, revision: 1 } });
       renderPanel();
       only2Checks();
     });

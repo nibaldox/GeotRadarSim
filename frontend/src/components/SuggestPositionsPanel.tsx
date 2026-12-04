@@ -14,7 +14,7 @@ import { mergeResults, useAnalysisStore } from "../store/analysisStore";
 import type { HistoryEntry } from "../store/analysisStore";
 import { useAoiStore } from "../store/aoiStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
-import { usePlanStore } from "../store/planStore";
+import { planViewedPeriod, usePlanStore } from "../store/planStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { aoiMaskFingerprint } from "../utils/aoi/aoiMask";
 import { planExclusionMask } from "../utils/planCalc";
@@ -105,7 +105,9 @@ interface ExclusionCache {
  * hash) comes back while nothing that feeds the mask changes, so the run signature can compare it cheaply.
  */
 function planExclusionNow(cache: { current: ExclusionCache | null }): PlanExclusion | null {
-  const { plan, terrains, viewed } = usePlanStore.getState();
+  const state = usePlanStore.getState();
+  const { plan, terrains } = state;
+  const viewed = planViewedPeriod(state);
   const terrain = useTerrainStore.getState();
   if (!plan || !viewed || !terrain.terrainKey || terrain.loading || !sameKey(viewed.terrainKey, terrain.terrainKey)) return null;
   const index = plan.periods.findIndex((p) => p.id === viewed.periodId);
@@ -226,7 +228,7 @@ export function SuggestPositionsPanel() {
   const aoiKey = useAoiStore((s) => s.terrainKey);
   const policy = useQualityPolicyStore((s) => s.policy);
   // Plan por períodos: la casilla de exclusión solo existe con un período a la vista (§5.2).
-  const planViewed = usePlanStore((s) => s.viewed);
+  const planViewed = usePlanStore((s) => planViewedPeriod(s));
   usePlanStore((s) => s.plan);
   usePlanStore((s) => s.terrains);
   const exclusionCache = useRef<ExclusionCache | null>(null);
