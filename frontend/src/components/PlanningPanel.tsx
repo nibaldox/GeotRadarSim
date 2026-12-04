@@ -7,18 +7,22 @@
  * cifra vieja. El id interno del equipo (R#), el de los períodos y los nombres de archivo no aparecen en pantalla.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
 import {
-  planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod, usePlanStore,
+  planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod,
+  usePlanStore,
 } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { useVectorStore } from "../store/vectorStore";
 import { formatPlanHa, formatPlanPct, roundTenths } from "../report/planReport";
 import { PLAN_MAX_RADARS } from "../types/plan";
-import type { Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanRadar, PlanRadarId, PlanRadarStatus, PlanRadarView } from "../types/plan";
+import type {
+  Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar, PlanRadarId, PlanRadarStatus,
+  PlanRadarView,
+} from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
 import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
 import { ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
@@ -67,8 +71,9 @@ const NEXT_WARNING: Partial<Record<PlanRadarStatus, (period: string) => string>>
 // ---- Formatos (coma decimal) ----
 const comma = (text: string): string => text.replace(".", ",");
 const fmtFixed = (value: number, digits: number): string => comma(value.toFixed(digits));
-const fmtPct = (value: number | null): string => (value !== null && Number.isFinite(value) ? `${fmtFixed(value, 1)} %` : "—");
-const fmtHa = (m2: number | null): string => (m2 !== null && Number.isFinite(m2) ? `${fmtFixed(m2 / 10000, 2)} ha` : "—");
+const isNum = (value: number | null): value is number => value !== null && Number.isFinite(value);
+const fmtPct = (value: number | null): string => (isNum(value) ? `${fmtFixed(value, 1)} %` : "—");
+const fmtHa = (m2: number | null): string => (isNum(m2) ? `${fmtFixed(m2 / 10000, 2)} ha` : "—");
 const fmtPlain = (value: number): string => comma(String(value));
 function fmtLoss(points: number): string {
   const rounded = roundTenths(points);
@@ -126,10 +131,15 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-/** Campo de texto que edita un borrador y lo entrega al salir (o con Enter); si el valor no cambia en el store, vuelve. */
-function DraftField({ label, value, onCommit, title, inputMode }: {
-  label: string; value: string; onCommit: (draft: string) => void; title?: string; inputMode?: "decimal" | "text";
-}) {
+/** Campo de texto que edita un borrador y lo entrega al salir (o con Enter); si el valor no cambia, vuelve. */
+interface DraftFieldProps {
+  label: string;
+  value: string;
+  onCommit: (draft: string) => void;
+  title?: string;
+  inputMode?: "decimal" | "text";
+}
+function DraftField({ label, value, onCommit, title, inputMode }: DraftFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const finish = (): void => {
     if (draft === null) return;
@@ -192,11 +202,14 @@ function summaryText(plan: Plan | null, terrains: ReadonlyMap<PlanPeriodId, Plan
   const flagged = new Set<number>();
   for (const period of plan.periods) {
     if (!terrains.has(period.id)) continue;
-    planPeriodStatuses(period.id, { plan, terrains }).forEach((status, index) => { if (RELOCATE.has(status)) flagged.add(index); });
+    planPeriodStatuses(period.id, { plan, terrains }).forEach((status, index) => {
+      if (RELOCATE.has(status)) flagged.add(index);
+    });
   }
   const n = plan.periods.length;
   const m = plan.radars.length;
-  return `${n} ${n === 1 ? "período" : "períodos"} · ${m} ${m === 1 ? "equipo" : "equipos"} · ${flagged.size} por reubicar`;
+  const periods = `${n} ${n === 1 ? "período" : "períodos"}`;
+  return `${periods} · ${m} ${m === 1 ? "equipo" : "equipos"} · ${flagged.size} por reubicar`;
 }
 
 // ---- Período que espera su terreno guardado ----
@@ -215,7 +228,8 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
   if (!asking) {
     return (
       <div className="plan-pending field-row">
-        <button type="button" className="btn-compact" ref={openerRef} disabled={loading} onClick={() => setAsking(true)}>
+        <button type="button" className="btn-compact" ref={openerRef} disabled={loading}
+          onClick={() => setAsking(true)}>
           Usar otro terreno
         </button>
       </div>
@@ -234,7 +248,9 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
     <div className="plan-confirm" role="group" aria-label={TEXT.discardTitle}>
       <span className="plan-confirm-text">{confirmText}</span>
       <span className="plan-confirm-actions">
-        <button type="button" className="btn-compact primary" ref={confirmRef} onClick={discard}>Descartar huella</button>
+        <button type="button" className="btn-compact primary" ref={confirmRef} onClick={discard}>
+          Descartar huella
+        </button>
         <button type="button" className="btn-compact" onClick={cancel}>Cancelar</button>
       </span>
     </div>
@@ -242,17 +258,16 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
 }
 
 // ---- Detalle de un equipo ----
-function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terrains, hasArea }: {
-  plan: Plan; period: PlanPeriod; periodIndex: number; radar: PlanRadar; radarIndex: number; view: PlanRadarView;
-  terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>; hasArea: boolean;
-}) {
-  const viewed = usePlanStore((s) => planViewedPeriod(s));
-  const inViewer = usePlanViewerRelations().find((relation) => relation.radarId === radar.id);
-  const [needView, setNeedView] = useState(false);
-  const placement = period.placements[radarIndex]!.placement;
-  const hasTerrain = terrains.has(period.id);
-  const place = (x: number, y: number): void => usePlanStore.getState().placeRadar(period.id, radar.id, { x, y }, "manual");
-
+/** Este y norte del equipo, y los botones que lo colocan. */
+interface RadarPlacementProps {
+  period: PlanPeriod;
+  radar: PlanRadar;
+  placement: PlanPlacement;
+}
+function RadarPlacement({ period, radar, placement }: RadarPlacementProps) {
+  const place = (x: number, y: number): void => {
+    usePlanStore.getState().placeRadar(period.id, radar.id, { x, y }, "manual");
+  };
   const currentEast = placement.kind === "installed" ? fmtFixed(placement.x, 1) : "";
   const currentNorth = placement.kind === "installed" ? fmtFixed(placement.y, 1) : "";
   const moveEast = (text: string): void => {
@@ -263,7 +278,26 @@ function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terra
     if (currentEast === "") return;
     place(parseDecimal(currentEast), parseDecimal(text));
   };
+  const useCurrent = (): void => usePlanStore.getState().placeRadarAtCurrentPosition(period.id, radar.id);
+  const notInstalled = (): void => usePlanStore.getState().placeRadar(period.id, radar.id, "not_installed", "manual");
+  return (
+    <>
+      <div className="plan-detail-pair field-row">
+        <DraftField label="Este (m)" value={currentEast} onCommit={moveEast} inputMode="decimal" />
+        <DraftField label="Norte (m)" value={currentNorth} onCommit={moveNorth} inputMode="decimal" />
+      </div>
+      <div className="plan-detail-actions field-row">
+        <button type="button" className="btn-compact" onClick={useCurrent}>Usar posición actual</button>
+        <button type="button" className="btn-compact" onClick={notInstalled}>Sin instalar</button>
+      </div>
+    </>
+  );
+}
 
+/** «Sugerir ubicación»: solo con el período visto en el visor; si no, avisa qué falta. */
+function SuggestButton({ period, radar }: { period: PlanPeriod; radar: PlanRadar }) {
+  const viewed = usePlanStore((s) => planViewedPeriod(s));
+  const [needView, setNeedView] = useState(false);
   useEffect(() => { setNeedView(false); }, [period.id, radar.id, viewed]);
   const suggest = (): void => {
     if (viewed?.periodId !== period.id) {
@@ -273,93 +307,93 @@ function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terra
     setNeedView(false);
     if (usePlanStore.getState().prepareSuggestionFor(radar.id)) openSuggestSection();
   };
+  return (
+    <>
+      <div className="plan-detail-actions field-row">
+        <button type="button" className="btn-compact" onClick={suggest}>Sugerir ubicación</button>
+      </div>
+      {needView && <div className="plan-note" role="status">{TEXT.suggestNeedView}</div>}
+    </>
+  );
+}
 
-  const profileNotice = planRadarProfileNotice(radar.id, plan);
-  const warning = unusableNotice(plan, terrains, periodIndex, radarIndex, view);
-  const status = view.status === "NO_DATA" && !hasTerrain ? "Sin terreno" : STATUS_TEXT[view.status];
-  const operational = view.status === "OPERATIONAL";
+/** Cifras del equipo en el período: «Sin calcular» si falta el cálculo vigente y «—» si no está operativo. */
+function RadarFigures({ view, hasArea }: { view: PlanRadarView; hasArea: boolean }) {
   const coverage = view.coverage;
+  const operational = view.status === "OPERATIONAL";
   const pending = operational && coverage === null;
   const dash = "—";
   const figure = (value: string): string => (pending ? "Sin calcular" : operational ? value : dash);
+  const loss = view.usefulLossPts !== null ? fmtLoss(view.usefulLossPts) : "Sin calcular";
+  return (
+    <div className="plan-figs">
+      <Figure label="Cobertura útil" value={figure(fmtPct(coverage?.usefulPct ?? null))} />
+      <Figure label="Visibilidad" value={figure(fmtPct(coverage?.visiblePct ?? null))} />
+      <Figure label="Área útil" value={figure(fmtHa(coverage?.usefulAreaM2 ?? null))} />
+      {hasArea && <Figure label="Cobertura del área" value={figure(fmtPct(coverage?.areaUsefulPct ?? null))} />}
+      <Figure label="Cambio desde la instalación" value={!operational ? dash : loss} />
+    </div>
+  );
+}
 
+interface RadarDetailProps {
+  plan: Plan;
+  period: PlanPeriod;
+  periodIndex: number;
+  radar: PlanRadar;
+  radarIndex: number;
+  view: PlanRadarView;
+  terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>;
+  hasArea: boolean;
+}
+function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terrains, hasArea }: RadarDetailProps) {
+  const inViewer = usePlanViewerRelations().find((relation) => relation.radarId === radar.id);
+  const placement = period.placements[radarIndex]!.placement;
+  const profileNotice = planRadarProfileNotice(radar.id, plan);
+  const warning = unusableNotice(plan, terrains, periodIndex, radarIndex, view);
+  const noTerrain = view.status === "NO_DATA" && !terrains.has(period.id);
+  const status = noTerrain ? "Sin terreno" : STATUS_TEXT[view.status];
+  const store = usePlanStore.getState;
   return (
     <div className="plan-detail">
       <div className="plan-detail-line"><span className="plan-status" data-status={view.status}>{status}</span></div>
       {inViewer && <div className="plan-detail-line">{relationText(inViewer.number)}</div>}
       {warning && <div className="plan-warning">{warning}</div>}
-      {profileNotice === "profile_changed" && <div className="plan-note">El perfil cambió desde que se guardó el plan</div>}
+      {profileNotice === "profile_changed" && (
+        <div className="plan-note">El perfil cambió desde que se guardó el plan</div>
+      )}
       {profileNotice === "profile_missing" && <div className="plan-note">Perfil no instalado en este equipo</div>}
-      <div className="plan-detail-pair field-row">
-        <DraftField label="Este (m)" value={currentEast} onCommit={moveEast} inputMode="decimal" />
-        <DraftField label="Norte (m)" value={currentNorth} onCommit={moveNorth} inputMode="decimal" />
-      </div>
+      <RadarPlacement period={period} radar={radar} placement={placement} />
+      <SuggestButton period={period} radar={radar} />
+      <RadarFigures view={view} hasArea={hasArea} />
       <div className="plan-detail-actions field-row">
-        <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().placeRadarAtCurrentPosition(period.id, radar.id)}>
-          Usar posición actual
-        </button>
-        <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().placeRadar(period.id, radar.id, "not_installed", "manual")}>
-          Sin instalar
-        </button>
-      </div>
-      <div className="plan-detail-actions field-row">
-        <button type="button" className="btn-compact" onClick={suggest}>Sugerir ubicación</button>
-      </div>
-      {needView && <div className="plan-note" role="status">{TEXT.suggestNeedView}</div>}
-      <div className="plan-figs">
-        <Figure label="Cobertura útil" value={figure(fmtPct(coverage?.usefulPct ?? null))} />
-        <Figure label="Visibilidad" value={figure(fmtPct(coverage?.visiblePct ?? null))} />
-        <Figure label="Área útil" value={figure(fmtHa(coverage?.usefulAreaM2 ?? null))} />
-        {hasArea && <Figure label="Cobertura del área" value={figure(fmtPct(coverage?.areaUsefulPct ?? null))} />}
-        <Figure
-          label="Cambio desde la instalación"
-          value={!operational ? dash : view.usefulLossPts !== null ? fmtLoss(view.usefulLossPts) : "Sin calcular"}
-        />
-      </div>
-      <div className="plan-detail-actions field-row">
-        <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().replaceRadarParams(radar.id)}>
+        <button type="button" className="btn-compact" onClick={() => store().replaceRadarParams(radar.id)}>
           Reemplazar con el radar actual
         </button>
-        <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().removeRadar(radar.id)}>Quitar equipo</button>
+        <button type="button" className="btn-compact" onClick={() => store().removeRadar(radar.id)}>
+          Quitar equipo
+        </button>
       </div>
     </div>
   );
 }
 
 // ---- Detalle de un período ----
-function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
-  plan: Plan; period: PlanPeriod; terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>; onClose: () => void;
-  onMessage: (message: string | null) => void;
-}) {
+type TerrainRef = PlanPeriodTerrain["ref"];
+const terrainText = (terrain: PlanPeriodTerrain | undefined, ref: TerrainRef | null | undefined): string =>
+  terrain && ref ? `Terreno: malla ${ref.cols} × ${ref.rows} celdas de ${fmtPlain(ref.resolution)} m` : "Sin terreno";
+
+/** Terreno del período: su malla, el archivo STL / DXF y «Ver en el visor» con su confirmación. */
+function PeriodTerrain({ period, terrain }: { period: PlanPeriod; terrain: PlanPeriodTerrain | undefined }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const terrainLoading = usePlanStore((s) => s.terrainLoading);
-  const results = usePlanStore((s) => s.results);
   const secure = hasSecureContext();
   const { pending, busy, request, confirm, cancel } = useViewPeriodRequest();
-  const terrain = terrains.get(period.id);
   const ref = terrain?.ref ?? period.terrainRef;
-  const area = period.areas[0];
-  const union = planPeriodUnion(period.id, { plan, terrains, results });
-  const state = usePlanStore.getState();
-  // Mismos formateadores y mismo criterio que el PDF (planReport.ts): el área solo si el período la tiene.
-  const networkLine = union
-    ? `Red (unión): cobertura útil ${formatPlanPct(union.usefulPct)} · área útil ${formatPlanHa(union.usefulAreaM2)}`
-      + (area ? ` · cobertura del área ${formatPlanPct(union.areaUsefulPct)}` : "")
-    : "Red (unión): Sin calcular";
-
   return (
-    <div className="plan-detail">
-      <div className="plan-detail-pair field-row">
-        <DraftField label="Nombre" value={period.name} onCommit={(text) => state.renamePeriod(period.id, text)} />
-        <label className="plan-field">
-          <span className="plan-field-label">Fecha (opcional)</span>
-          <input type="date" value={period.date ?? ""} onChange={(event) => usePlanStore.getState().setPeriodDate(period.id, event.target.value || null)} />
-        </label>
-      </div>
+    <>
       <div className="plan-detail-line">
-        <span className="plan-terrain">
-          {terrain && ref ? `Terreno: malla ${ref.cols} × ${ref.rows} celdas de ${fmtPlain(ref.resolution)} m` : "Sin terreno"}
-        </span>
+        <span className="plan-terrain">{terrainText(terrain, ref)}</span>
       </div>
       <div className="plan-detail-actions field-row">
         <input
@@ -388,16 +422,72 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
         </button>
       </div>
       {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
-      <PlanAnalyzeInViewer periodId={period.id} />
+    </>
+  );
+}
+
+/** Cifras de la red (unión) y del área a monitorear del período. */
+interface PeriodSummaryProps {
+  plan: Plan;
+  period: PlanPeriod;
+  terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>;
+}
+function PeriodSummary({ plan, period, terrains }: PeriodSummaryProps) {
+  const results = usePlanStore((s) => s.results);
+  const area = period.areas[0];
+  const union = planPeriodUnion(period.id, { plan, terrains, results });
+  // Mismos formateadores y mismo criterio que el PDF (planReport.ts): el área solo si el período la tiene.
+  const networkLine = union
+    ? `Red (unión): cobertura útil ${formatPlanPct(union.usefulPct)} · área útil ${formatPlanHa(union.usefulAreaM2)}`
+      + (area ? ` · cobertura del área ${formatPlanPct(union.areaUsefulPct)}` : "")
+    : "Red (unión): Sin calcular";
+  return (
+    <>
       <div className="plan-detail-line plan-network-line">{networkLine}</div>
-      {area && <div className="plan-detail-line">{`Área a monitorear: ${fmtFixed(polygonAreaHa(area.vertices), 2)} ha`}</div>}
-      {area && union && union.areaUsefulPct === null && <div className="plan-note">El área no tiene datos en este período.</div>}
+      {area && (
+        <div className="plan-detail-line">{`Área a monitorear: ${fmtFixed(polygonAreaHa(area.vertices), 2)} ha`}</div>
+      )}
+      {area && union && union.areaUsefulPct === null && (
+        <div className="plan-note">El área no tiene datos en este período.</div>
+      )}
+    </>
+  );
+}
+
+interface PeriodDetailProps extends PeriodSummaryProps {
+  onClose: () => void;
+  onMessage: (message: string | null) => void;
+}
+function PeriodDetail({ plan, period, terrains, onClose, onMessage }: PeriodDetailProps) {
+  const store = usePlanStore.getState;
+  const area = period.areas[0];
+  const useDrawnArea = (): void => {
+    onMessage(null);
+    store().setPeriodArea(period.id, "drawn");
+  };
+  const removePeriod = (): void => {
+    onClose();
+    store().removePeriod(period.id);
+  };
+  return (
+    <div className="plan-detail">
+      <div className="plan-detail-pair field-row">
+        <DraftField label="Nombre" value={period.name} onCommit={(text) => store().renamePeriod(period.id, text)} />
+        <label className="plan-field">
+          <span className="plan-field-label">Fecha (opcional)</span>
+          <input type="date" value={period.date ?? ""}
+            onChange={(event) => store().setPeriodDate(period.id, event.target.value || null)} />
+        </label>
+      </div>
+      <PeriodTerrain period={period} terrain={terrains.get(period.id)} />
+      <PlanAnalyzeInViewer periodId={period.id} />
+      <PeriodSummary plan={plan} period={period} terrains={terrains} />
       <div className="plan-detail-actions field-row">
-        <button type="button" className="btn-compact" onClick={() => { onMessage(null); usePlanStore.getState().setPeriodArea(period.id, "drawn"); }}>
-          Usar el área dibujada
-        </button>
+        <button type="button" className="btn-compact" onClick={useDrawnArea}>Usar el área dibujada</button>
         {area && (
-          <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().setPeriodArea(period.id, null)}>Quitar área</button>
+          <button type="button" className="btn-compact" onClick={() => store().setPeriodArea(period.id, null)}>
+            Quitar área
+          </button>
         )}
       </div>
       <div className="plan-detail-actions field-row">
@@ -405,7 +495,7 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
           type="button"
           className="btn-compact"
           disabled={plan.periods.length <= 1}
-          onClick={() => { onClose(); usePlanStore.getState().removePeriod(period.id); }}
+          onClick={removePeriod}
         >
           Quitar período
         </button>
@@ -414,58 +504,317 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
   );
 }
 
-// ---- Panel ----
-export function PlanningPanel() {
-  const plan = usePlanStore((s) => s.plan);
+// ---- Listas de períodos y de equipos ----
+interface PeriodRowProps extends PeriodDetailProps {
+  waiting: boolean;
+  open: boolean;
+  onSelect: (period: PlanPeriod) => void;
+}
+function PeriodRow({ plan, period, terrains, waiting, open, onSelect, onClose, onMessage }: PeriodRowProps) {
+  const results = usePlanStore((s) => s.results);
+  const counts = periodCounts(plan, terrains, period);
+  const union = planPeriodUnion(period.id, { plan, terrains, results });
+  const hasNetwork = union && union.usefulPct !== null && Number.isFinite(union.usefulPct);
+  const network = hasNetwork ? `red ${formatPlanPct(union.usefulPct)}` : "red —";
+  const tone = !counts ? "none" : counts.relocate > 0 ? "warn" : "ok";
+  const summary = waiting
+    ? "Falta el terreno: elegir archivo"
+    : counts ? `${counts.operational} operativos · ${counts.relocate} por reubicar` : "Sin terreno";
+  return (
+    <div className="plan-item">
+      <button type="button" className="plan-row plan-period-row" aria-expanded={open} onClick={() => onSelect(period)}>
+        <span className="plan-dot" data-tone={tone} aria-hidden="true" />
+        <span className="plan-name" title={period.name}>{period.name}</span>{" "}
+        {period.date && <><span className="plan-date">{fmtShortDate(period.date)}</span>{" "}</>}
+        <span className="plan-counts" title={`${summary} · ${network}`}>{summary}</span>{" "}
+        <span className="plan-sep" aria-hidden="true">·</span>{" "}
+        <span className="plan-network" title={NETWORK_TITLE}>{network}</span>
+      </button>
+      {waiting && <PendingTerrain period={period} />}
+      {open && <PeriodDetail plan={plan} period={period} terrains={terrains} onClose={onClose} onMessage={onMessage} />}
+    </div>
+  );
+}
+
+interface PeriodListProps {
+  plan: Plan;
+  openPeriod: PlanPeriodId | null;
+  onSelect: (period: PlanPeriod) => void;
+  onClose: () => void;
+  onMessage: (message: string | null) => void;
+}
+function PeriodList({ plan, openPeriod, onSelect, onClose, onMessage }: PeriodListProps) {
+  const terrains = usePlanStore((s) => s.terrains);
+  const pendingTerrains = usePlanStore((s) => s.pendingTerrains);
+  return (
+    <div className="plan-list" role="group" aria-label="Períodos">
+      {plan.periods.map((period) => (
+        <PeriodRow key={period.id} plan={plan} period={period} terrains={terrains}
+          waiting={pendingTerrains.includes(period.id)} open={openPeriod === period.id}
+          onSelect={onSelect} onClose={onClose} onMessage={onMessage} />
+      ))}
+    </div>
+  );
+}
+
+interface RadarRowProps {
+  radar: PlanRadar;
+  view: PlanRadarView;
+  terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>;
+  selected: PlanPeriod;
+  inViewer: number | undefined;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+function RadarRow({ radar, view, terrains, selected, inViewer, open, onToggle, children }: RadarRowProps) {
+  const operational = view.status === "OPERATIONAL";
+  const noTerrain = view.status === "NO_DATA" && !terrains.has(selected.id);
+  const status = noTerrain ? "Sin terreno" : STATUS_TEXT[view.status];
+  const figure = !operational ? "—" : view.coverage ? fmtPct(view.coverage.usefulPct) : "Sin calcular";
+  return (
+    <div className="plan-item">
+      <button type="button" className="plan-row plan-radar-row" aria-expanded={open}
+        title={inViewer !== undefined ? relationText(inViewer) : undefined} onClick={onToggle}>
+        <span className="plan-swatch" style={{ background: radar.color }} aria-hidden="true" />
+        <span className="plan-name">{`Equipo ${radar.number}`}</span>{" "}
+        <span className="plan-model" title={radar.params.modelName}>{radar.params.modelName}</span>{" "}
+        <span className="plan-status-text" title={status}>{status}</span>{" "}
+        <span className="plan-cover">{figure}</span>
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+interface RadarListProps {
+  plan: Plan;
+  openRadar: PlanRadarId | null;
+  setOpenRadar: (id: PlanRadarId | null) => void;
+  setMessage: (message: string | null) => void;
+}
+function RadarList({ plan, openRadar, setOpenRadar, setMessage }: RadarListProps) {
   const terrains = usePlanStore((s) => s.terrains);
   const results = usePlanStore((s) => s.results);
   const selectedPeriodId = usePlanStore((s) => s.selectedPeriodId);
-  const evaluation = usePlanStore((s) => s.evaluation);
-  const storeError = usePlanStore((s) => s.error);
-  const notice = usePlanStore((s) => s.notice);
-  const terrainLoading = usePlanStore((s) => s.terrainLoading);
-  const pendingTerrains = usePlanStore((s) => s.pendingTerrains);
-  // La vigencia de las cifras depende de la política y de la métrica; se vuelve a leer cuando cambian.
-  useQualityPolicyStore((s) => s.policy);
-  useVectorStore((s) => s.visualizationMode);
+  const inViewerNumber = new Map(usePlanViewerRelations().map((relation) => [relation.radarId, relation.number]));
+  const selected = plan.periods.find((p) => p.id === selectedPeriodId) ?? null;
+  if (!selected || plan.radars.length === 0) return null;
+  const selectedIndex = plan.periods.indexOf(selected);
+  const views = planPeriodViews(selected.id, { plan, terrains, results });
+  return (
+    <div className="plan-list" role="group" aria-label="Equipos">
+      {plan.radars.map((radar, index) => {
+        const view = views[index];
+        if (!view) return null;
+        const open = openRadar === radar.id;
+        const toggle = (): void => {
+          setMessage(null);
+          setOpenRadar(open ? null : radar.id);
+        };
+        return (
+          <RadarRow key={radar.id} radar={radar} view={view} terrains={terrains} selected={selected}
+            inViewer={inViewerNumber.get(radar.id)} open={open}
+            onToggle={toggle}>
+            <RadarDetail plan={plan} period={selected} periodIndex={selectedIndex} radar={radar} radarIndex={index}
+              view={view} terrains={terrains} hasArea={selected.areas.length > 0} />
+          </RadarRow>
+        );
+      })}
+    </div>
+  );
+}
 
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [openPeriod, setOpenPeriod] = useState<PlanPeriodId | null>(null);
-  const [openRadar, setOpenRadar] = useState<PlanRadarId | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [replaceText, setReplaceText] = useState<string | null>(null);
+// ---- Contenido del panel ----
+function PlanAddRow({ plan, setMessage }: { plan: Plan; setMessage: (message: string | null) => void }) {
+  const addPeriod = (): void => {
+    setMessage(null);
+    usePlanStore.getState().addPeriod();
+  };
+  const addRadar = (): void => {
+    setMessage(null);
+    if (plan.radars.length >= PLAN_MAX_RADARS) setMessage(TEXT.maxRadars);
+    else if (useAnalysisStore.getState().selectedRadarId === null) setMessage(TEXT.noProfile);
+    else usePlanStore.getState().addRadarFromCurrent();
+  };
+  return (
+    <div className="plan-add field-row">
+      <button type="button" className="btn-compact" onClick={addPeriod}>Agregar período</button>
+      <button type="button" className="btn-compact" onClick={addRadar}>Agregar equipo</button>
+    </div>
+  );
+}
+
+function PlanNotice() {
+  const notice = usePlanStore((s) => s.notice);
+  if (!notice) return null;
+  return (
+    <div className="plan-note plan-notice" role="status">
+      <span className="plan-notice-text">{notice}</span>
+      <button type="button" className="plan-icon-btn" aria-label="Cerrar aviso" title="Cerrar aviso"
+        onClick={() => usePlanStore.getState().dismissNotice()}>
+        <Icon><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Icon>
+      </button>
+    </div>
+  );
+}
+
+interface PlanContentProps {
+  plan: Plan;
+  openPeriod: PlanPeriodId | null;
+  openRadar: PlanRadarId | null;
+  setOpenPeriod: (updater: (open: PlanPeriodId | null) => PlanPeriodId | null) => void;
+  setOpenRadar: (id: PlanRadarId | null) => void;
+  setMessage: (message: string | null) => void;
+}
+
+/** Lo que muestra el panel con un plan abierto: períodos, equipos del período seleccionado, umbral y aviso. */
+function PlanContent({ plan, openPeriod, openRadar, setOpenPeriod, setOpenRadar, setMessage }: PlanContentProps) {
+  const selectPeriod = (period: PlanPeriod): void => {
+    setMessage(null);
+    setOpenRadar(null);
+    setOpenPeriod((open) => (open === period.id ? null : period.id));
+    void usePlanStore.getState().selectPeriod(period.id);
+  };
+  const setThreshold = (text: string): void => {
+    setMessage(null);
+    usePlanStore.getState().setMinedThreshold(parseDecimal(text));
+  };
+  return (
+    <>
+      <PeriodList plan={plan} openPeriod={openPeriod} onSelect={selectPeriod} onMessage={setMessage}
+        onClose={() => setOpenPeriod(() => null)} />
+      <RadarList plan={plan} openRadar={openRadar} setOpenRadar={setOpenRadar} setMessage={setMessage} />
+      <PlanAddRow plan={plan} setMessage={setMessage} />
+      <div className="plan-threshold field-row">
+        <DraftField
+          label="Umbral de minado (m)"
+          value={fmtPlain(plan.minedThresholdM)}
+          title="Una posición queda minada si el terreno baja más que este valor respecto de la cota de instalación."
+          inputMode="decimal"
+          onCommit={setThreshold}
+        />
+      </div>
+      <PlanNotice />
+    </>
+  );
+}
+
+function PlanStart({ secure, setMessage }: { secure: boolean; setMessage: (message: string | null) => void }) {
+  const terrainLoading = usePlanStore((s) => s.terrainLoading);
+  const store = usePlanStore.getState;
+  const loadExample = (): void => {
+    setMessage(null);
+    void store().loadExamplePlan();
+  };
+  const startEmpty = (): void => {
+    setMessage(null);
+    store().newPlan();
+  };
+  return (
+    <>
+      <p className="plan-intro">{TEXT.intro}</p>
+      <div className="plan-start field-row">
+        <button type="button" className="btn-compact primary" disabled={terrainLoading !== null || !secure}
+          title={secure ? undefined : TEXT.needsSecureContext}
+          onClick={loadExample}>
+          {terrainLoading !== null ? "Cargando…" : "Plan de ejemplo"}
+        </button>
+        <button type="button" className="btn-compact" disabled={terrainLoading !== null} onClick={startEmpty}>
+          Nuevo plan
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ---- Exportar y calcular ----
+/** PDF y CSV del plan: genera, descarga y traduce el error a un mensaje; `exporting` bloquea los botones. */
+function usePlanExport(setMessage: (message: string | null) => void) {
   const [exporting, setExporting] = useState<"pdf" | "csv" | null>(null);
+  const runExport = async (kind: "pdf" | "csv"): Promise<void> => {
+    setMessage(null);
+    setExporting(kind);
+    try {
+      const prepared = kind === "pdf" ? await preparePlanReport() : await preparePlanCsv();
+      downloadBlob(prepared.blob, prepared.filename);
+    } catch (error) {
+      const code = error instanceof PlanExportError ? error.code : "FAILED";
+      setMessage(code === "STALE" ? TEXT.exportStale : code === "NOT_READY" ? TEXT.exportNotReady : TEXT.exportFailed);
+    } finally {
+      setExporting(null);
+    }
+  };
+  return { exporting, runExport };
+}
+
+/** «Calcular todos» y el texto de progreso: «Calculando período i de n…» solo si se calculan varios. */
+function useCalculateAll(plan: Plan, setMessage: (message: string | null) => void) {
+  const terrains = usePlanStore((s) => s.terrains);
+  const results = usePlanStore((s) => s.results);
+  const evaluation = usePlanStore((s) => s.evaluation);
   const expectedPeriods = useRef(0);
   const previousStatus = useRef(evaluation.status);
-  const openPlanRef = useRef<HTMLButtonElement>(null);
-  const replaceConfirmRef = useRef<HTMLButtonElement>(null);
-  const markReplaceReturn = useReturnFocus(replaceText !== null, openPlanRef);
-  const cancelReplace = useCallback(() => {
-    markReplaceReturn();
-    setReplaceText(null);
-  }, [markReplaceReturn]);
-  useConfirmKeys(replaceText !== null, replaceConfirmRef, cancelReplace);
-
   useEffect(() => {
     if (previousStatus.current === "running" && evaluation.status !== "running") expectedPeriods.current = 0;
     previousStatus.current = evaluation.status;
   }, [evaluation.status]);
-
-  const secure = hasSecureContext();
-  const saveLabel = secure ? "Guardar plan" : TEXT.secureContext;
-  const running = evaluation.status === "running";
-  const state = usePlanStore.getState;
-
-  const save = (): void => {
+  const calculateAll = (): void => {
     setMessage(null);
-    const document = state().exportPlanDocument();
-    if (document) downloadBlob(new Blob([document.text], { type: "application/json" }), document.filename);
+    expectedPeriods.current = plan.periods.filter((p) => {
+      if (!terrains.has(p.id)) return false;
+      const key = planEvaluationKey(p.id, { plan, terrains });
+      return key === null || results.get(p.id)?.evaluationKey !== key;
+    }).length;
+    void usePlanStore.getState().evaluateAll();
   };
+  const several = expectedPeriods.current > 1;
+  const shown = Math.min(evaluation.done + 1, Math.max(evaluation.total, 1));
+  const total = Math.max(evaluation.total, 1);
+  const progress = several ? `Calculando período ${shown} de ${total}…` : "Calculando período 1 de 1…";
+  return { running: evaluation.status === "running", progress, calculateAll };
+}
+
+function PlanFooter({ plan, setMessage }: { plan: Plan; setMessage: (message: string | null) => void }) {
+  const terrains = usePlanStore((s) => s.terrains);
+  const { exporting, runExport } = usePlanExport(setMessage);
+  const { running, progress, calculateAll } = useCalculateAll(plan, setMessage);
+  return (
+    <div className="plan-footer">
+      {running && (
+        <div className="plan-progress" role="status" aria-live="polite">
+          <span className="plan-progress-text">{progress}</span>
+          <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().cancelEvaluation()}>
+            Cancelar
+          </button>
+        </div>
+      )}
+      <div className="plan-footer-row field-row">
+        <button type="button" className="btn-compact" disabled={running || terrains.size === 0 || exporting !== null}
+          onClick={calculateAll}>
+          Calcular todos
+        </button>
+        <button type="button" className="btn-compact" disabled={exporting !== null}
+          onClick={() => void runExport("pdf")}>
+          {exporting === "pdf" ? "Generando…" : "PDF del plan"}
+        </button>
+        <button type="button" className="btn-compact" disabled={exporting !== null}
+          onClick={() => void runExport("csv")}>
+          {exporting === "csv" ? "Generando…" : "CSV del plan"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---- Abrir y guardar el plan ----
+/** Abrir un archivo de plan: sin plan se abre directo; con plan se pide confirmación en línea antes de reemplazarlo. */
+function usePlanFile(setMessage: (message: string | null) => void, onAdopt: () => void) {
+  const [replaceText, setReplaceText] = useState<string | null>(null);
   const adopt = (text: string): void => {
     setReplaceText(null);
-    setOpenPeriod(null);
-    setOpenRadar(null);
-    void state().openPlanDocument(text);
+    onAdopt();
+    void usePlanStore.getState().openPlanDocument(text);
   };
   const onFile = async (file: File | undefined): Promise<void> => {
     if (!file) return;
@@ -481,52 +830,43 @@ export function PlanningPanel() {
       setMessage(TEXT.openFailed);
       return;
     }
-    if (state().plan) setReplaceText(text);
+    if (usePlanStore.getState().plan) setReplaceText(text);
     else adopt(text);
   };
+  return { replaceText, setReplaceText, adopt, onFile };
+}
 
-  const runExport = async (kind: "pdf" | "csv"): Promise<void> => {
+function ReplaceConfirm({ onAdopt, onCancel }: { onAdopt: () => void; onCancel: () => void }) {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useConfirmKeys(true, confirmRef, onCancel);
+  return (
+    <div className="plan-confirm" role="group" aria-label="Confirmar apertura del plan">
+      <span className="plan-confirm-text">{TEXT.openReplace}</span>
+      <span className="plan-confirm-actions">
+        <button type="button" className="btn-compact primary" ref={confirmRef} onClick={onAdopt}>Abrir</button>
+        <button type="button" className="btn-compact" onClick={onCancel}>Cancelar</button>
+      </span>
+    </div>
+  );
+}
+
+/** Acciones del encabezado de la sección: la nota de honestidad, «Abrir plan» y «Guardar plan». */
+interface PlanActionsProps {
+  plan: Plan | null;
+  secure: boolean;
+  openPlanRef: RefObject<HTMLButtonElement | null>;
+  onFile: (file: File | undefined) => Promise<void>;
+  setMessage: (message: string | null) => void;
+}
+function PlanActions({ plan, secure, openPlanRef, onFile, setMessage }: PlanActionsProps) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const saveLabel = secure ? "Guardar plan" : TEXT.secureContext;
+  const save = (): void => {
     setMessage(null);
-    setExporting(kind);
-    try {
-      const prepared = kind === "pdf" ? await preparePlanReport() : await preparePlanCsv();
-      downloadBlob(prepared.blob, prepared.filename);
-    } catch (error) {
-      const code = error instanceof PlanExportError ? error.code : "FAILED";
-      setMessage(code === "STALE" ? TEXT.exportStale : code === "NOT_READY" ? TEXT.exportNotReady : TEXT.exportFailed);
-    } finally {
-      setExporting(null);
-    }
+    const saved = usePlanStore.getState().exportPlanDocument();
+    if (saved) downloadBlob(new Blob([saved.text], { type: "application/json" }), saved.filename);
   };
-
-  const calculateAll = (): void => {
-    setMessage(null);
-    if (plan) {
-      expectedPeriods.current = plan.periods.filter((p) => {
-        if (!terrains.has(p.id)) return false;
-        const key = planEvaluationKey(p.id, { plan, terrains });
-        return key === null || results.get(p.id)?.evaluationKey !== key;
-      }).length;
-    }
-    void state().evaluateAll();
-  };
-
-  const addRadar = (): void => {
-    setMessage(null);
-    if (!plan) return;
-    if (plan.radars.length >= PLAN_MAX_RADARS) setMessage(TEXT.maxRadars);
-    else if (useAnalysisStore.getState().selectedRadarId === null) setMessage(TEXT.noProfile);
-    else state().addRadarFromCurrent();
-  };
-
-  const selectPeriod = (period: PlanPeriod): void => {
-    setMessage(null);
-    setOpenRadar(null);
-    setOpenPeriod((open) => (open === period.id ? null : period.id));
-    void state().selectPeriod(period.id);
-  };
-
-  const actions = (
+  return (
     <>
       <span className="plan-icon-btn plan-info" role="img" tabIndex={0} aria-label={TEXT.honesty} title={TEXT.honesty}>
         <Icon><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" /></Icon>
@@ -542,7 +882,8 @@ export function PlanningPanel() {
       >
         <Icon><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></Icon>
       </button>
-      <button type="button" className="plan-icon-btn" aria-label={saveLabel} title={saveLabel} disabled={!plan || !secure} onClick={save}>
+      <button type="button" className="plan-icon-btn" aria-label={saveLabel} title={saveLabel}
+        disabled={!plan || !secure} onClick={save}>
         <Icon><path d="M5 4h11l3 3v13H5Z" /><path d="M8 4v5h7V4" /><path d="M8 20v-6h8v6" /></Icon>
       </button>
       <input
@@ -558,165 +899,50 @@ export function PlanningPanel() {
       />
     </>
   );
+}
 
+// ---- Panel ----
+export function PlanningPanel() {
+  const plan = usePlanStore((s) => s.plan);
+  const terrains = usePlanStore((s) => s.terrains);
+  const storeError = usePlanStore((s) => s.error);
+  // La vigencia de las cifras depende de la política y de la métrica; se vuelve a leer cuando cambian.
+  useQualityPolicyStore((s) => s.policy);
+  useVectorStore((s) => s.visualizationMode);
+
+  const [openPeriod, setOpenPeriod] = useState<PlanPeriodId | null>(null);
+  const [openRadar, setOpenRadar] = useState<PlanRadarId | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const openPlanRef = useRef<HTMLButtonElement>(null);
+  const { replaceText, setReplaceText, adopt, onFile } = usePlanFile(setMessage, () => {
+    setOpenPeriod(null);
+    setOpenRadar(null);
+  });
+  const markReturn = useReturnFocus(replaceText !== null, openPlanRef);
+  const cancelReplace = useCallback(() => {
+    markReturn();
+    setReplaceText(null);
+  }, [markReturn, setReplaceText]);
+
+  const secure = hasSecureContext();
   const shown = message ?? storeError;
-  const selected = plan?.periods.find((p) => p.id === selectedPeriodId) ?? null;
-  const selectedIndex = selected && plan ? plan.periods.indexOf(selected) : -1;
-  const inViewerNumber = new Map(usePlanViewerRelations().map((relation) => [relation.radarId, relation.number]));
-  const views = plan && selected ? planPeriodViews(selected.id, { plan, terrains, results }) : [];
-  const several = expectedPeriods.current > 1;
-  const progress = several
-    ? `Calculando período ${Math.min(evaluation.done + 1, Math.max(evaluation.total, 1))} de ${Math.max(evaluation.total, 1)}…`
-    : "Calculando período 1 de 1…";
-
+  const actions = (
+    <PlanActions plan={plan} secure={secure} openPlanRef={openPlanRef} onFile={onFile} setMessage={setMessage} />
+  );
   return (
-    <Section
-      id="planning"
-      title="Planificación"
-      summary={summaryText(plan, terrains)}
-      defaultOpen={false}
-      storageKey="geotradar-collapse-planning"
-      actions={actions}
-    >
+    <Section id="planning" title="Planificación" summary={summaryText(plan, terrains)} defaultOpen={false}
+      storageKey="geotradar-collapse-planning" actions={actions}>
       <div className="plan-panel">
         {!secure && <div className="plan-warning plan-secure-note">{TEXT.needsSecureContext}</div>}
-        {replaceText !== null && (
-          <div className="plan-confirm" role="group" aria-label="Confirmar apertura del plan">
-            <span className="plan-confirm-text">{TEXT.openReplace}</span>
-            <span className="plan-confirm-actions">
-              <button type="button" className="btn-compact primary" ref={replaceConfirmRef} onClick={() => adopt(replaceText)}>
-                Abrir
-              </button>
-              <button type="button" className="btn-compact" onClick={cancelReplace}>Cancelar</button>
-            </span>
-          </div>
-        )}
-
-        {!plan ? (
-          <>
-            <p className="plan-intro">{TEXT.intro}</p>
-            <div className="plan-start field-row">
-              <button type="button" className="btn-compact primary" disabled={terrainLoading !== null || !secure}
-                title={secure ? undefined : TEXT.needsSecureContext}
-                onClick={() => { setMessage(null); void state().loadExamplePlan(); }}>
-                {terrainLoading !== null ? "Cargando…" : "Plan de ejemplo"}
-              </button>
-              <button type="button" className="btn-compact" disabled={terrainLoading !== null}
-                onClick={() => { setMessage(null); state().newPlan(); }}>
-                Nuevo plan
-              </button>
-            </div>
-          </>
+        {replaceText !== null && <ReplaceConfirm onAdopt={() => adopt(replaceText)} onCancel={cancelReplace} />}
+        {plan ? (
+          <PlanContent plan={plan} openPeriod={openPeriod} openRadar={openRadar} setOpenPeriod={setOpenPeriod}
+            setOpenRadar={setOpenRadar} setMessage={setMessage} />
         ) : (
-          <>
-            <div className="plan-list" role="group" aria-label="Períodos">
-              {plan.periods.map((period) => {
-                const counts = periodCounts(plan, terrains, period);
-                const waiting = pendingTerrains.includes(period.id);
-                const open = openPeriod === period.id;
-                const union = planPeriodUnion(period.id, { plan, terrains, results });
-                const network = union && union.usefulPct !== null && Number.isFinite(union.usefulPct) ? `red ${formatPlanPct(union.usefulPct)}` : "red —";
-                const tone = !counts ? "none" : counts.relocate > 0 ? "warn" : "ok";
-                const summary = waiting
-                  ? "Falta el terreno: elegir archivo"
-                  : counts ? `${counts.operational} operativos · ${counts.relocate} por reubicar` : "Sin terreno";
-                return (
-                  <div className="plan-item" key={period.id}>
-                    <button type="button" className="plan-row plan-period-row" aria-expanded={open} onClick={() => selectPeriod(period)}>
-                      <span className="plan-dot" data-tone={tone} aria-hidden="true" />
-                      <span className="plan-name" title={period.name}>{period.name}</span>{" "}
-                      {period.date && <><span className="plan-date">{fmtShortDate(period.date)}</span>{" "}</>}
-                      <span className="plan-counts" title={`${summary} · ${network}`}>{summary}</span>{" "}
-                      <span className="plan-sep" aria-hidden="true">·</span>{" "}
-                      <span className="plan-network" title={NETWORK_TITLE}>{network}</span>
-                    </button>
-                    {waiting && <PendingTerrain period={period} />}
-                    {open && <PeriodDetail plan={plan} period={period} terrains={terrains} onClose={() => setOpenPeriod(null)} onMessage={setMessage} />}
-                  </div>
-                );
-              })}
-            </div>
-
-            {selected && plan.radars.length > 0 && (
-              <div className="plan-list" role="group" aria-label="Equipos">
-                {plan.radars.map((radar, index) => {
-                  const view = views[index];
-                  if (!view) return null;
-                  const open = openRadar === radar.id;
-                  const operational = view.status === "OPERATIONAL";
-                  const status = view.status === "NO_DATA" && !terrains.has(selected.id) ? "Sin terreno" : STATUS_TEXT[view.status];
-                  const figure = !operational ? "—" : view.coverage ? fmtPct(view.coverage.usefulPct) : "Sin calcular";
-                  return (
-                    <div className="plan-item" key={radar.id}>
-                      <button type="button" className="plan-row plan-radar-row" aria-expanded={open}
-                        title={inViewerNumber.has(radar.id) ? relationText(inViewerNumber.get(radar.id)!) : undefined}
-                        onClick={() => { setMessage(null); setOpenRadar(open ? null : radar.id); }}>
-                        <span className="plan-swatch" style={{ background: radar.color }} aria-hidden="true" />
-                        <span className="plan-name">{`Equipo ${radar.number}`}</span>{" "}
-                        <span className="plan-model" title={radar.params.modelName}>{radar.params.modelName}</span>{" "}
-                        <span className="plan-status-text" title={status}>{status}</span>{" "}
-                        <span className="plan-cover">{figure}</span>
-                      </button>
-                      {open && (
-                        <RadarDetail plan={plan} period={selected} periodIndex={selectedIndex} radar={radar} radarIndex={index}
-                          view={view} terrains={terrains} hasArea={selected.areas.length > 0} />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="plan-add field-row">
-              <button type="button" className="btn-compact" onClick={() => { setMessage(null); state().addPeriod(); }}>Agregar período</button>
-              <button type="button" className="btn-compact" onClick={addRadar}>Agregar equipo</button>
-            </div>
-
-            <div className="plan-threshold field-row">
-              <DraftField
-                label="Umbral de minado (m)"
-                value={fmtPlain(plan.minedThresholdM)}
-                title="Una posición queda minada si el terreno baja más que este valor respecto de la cota de instalación."
-                inputMode="decimal"
-                onCommit={(text) => { setMessage(null); state().setMinedThreshold(parseDecimal(text)); }}
-              />
-            </div>
-
-            {notice && (
-              <div className="plan-note plan-notice" role="status">
-                <span className="plan-notice-text">{notice}</span>
-                <button type="button" className="plan-icon-btn" aria-label="Cerrar aviso" title="Cerrar aviso"
-                  onClick={() => state().dismissNotice()}>
-                  <Icon><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Icon>
-                </button>
-              </div>
-            )}
-          </>
+          <PlanStart secure={secure} setMessage={setMessage} />
         )}
-
         {shown && <div className="plan-error" role="alert">{shown}</div>}
-
-        {plan && (
-          <div className="plan-footer">
-            {running && (
-              <div className="plan-progress" role="status" aria-live="polite">
-                <span className="plan-progress-text">{progress}</span>
-                <button type="button" className="btn-compact" onClick={() => state().cancelEvaluation()}>Cancelar</button>
-              </div>
-            )}
-            <div className="plan-footer-row field-row">
-              <button type="button" className="btn-compact" disabled={running || terrains.size === 0 || exporting !== null} onClick={calculateAll}>
-                Calcular todos
-              </button>
-              <button type="button" className="btn-compact" disabled={exporting !== null} onClick={() => void runExport("pdf")}>
-                {exporting === "pdf" ? "Generando…" : "PDF del plan"}
-              </button>
-              <button type="button" className="btn-compact" disabled={exporting !== null} onClick={() => void runExport("csv")}>
-                {exporting === "csv" ? "Generando…" : "CSV del plan"}
-              </button>
-            </div>
-          </div>
-        )}
+        {plan && <PlanFooter plan={plan} setMessage={setMessage} />}
       </div>
     </Section>
   );

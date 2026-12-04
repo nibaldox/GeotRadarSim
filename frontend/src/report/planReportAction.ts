@@ -41,7 +41,8 @@ export interface CapturedPlanExport {
 
 function liveContext(): { policy: QualityPolicy; metric: QualityMetric } {
   const { mediumMin, highMin } = useQualityPolicyStore.getState().policy;
-  return { policy: { mediumMin, highMin }, metric: metricForVisualizationMode(useVectorStore.getState().visualizationMode) };
+  const metric = metricForVisualizationMode(useVectorStore.getState().visualizationMode);
+  return { policy: { mediumMin, highMin }, metric };
 }
 
 function liveSignature(title: string | null): string | null {
@@ -60,7 +61,12 @@ function liveSnapshot(): PlanExportSnapshot | null {
 }
 
 const blockerOf = (snapshot: PlanExportSnapshot | null): string | null =>
-  planExportBlocker(snapshot?.plan ?? null, snapshot?.terrains ?? new Map(), snapshot?.views ?? new Map(), snapshot?.unions ?? new Map());
+  planExportBlocker(
+    snapshot?.plan ?? null,
+    snapshot?.terrains ?? new Map(),
+    snapshot?.views ?? new Map(),
+    snapshot?.unions ?? new Map(),
+  );
 
 /**
  * Captura la firma al hacer clic, calcula los períodos que faltan y devuelve cifras vigentes.
@@ -113,7 +119,10 @@ export async function preparePlanReport(opts?: { title?: string }): Promise<{ bl
     if (!snapshot.views.get(period.id)!.some((view) => view.status === "OPERATIONAL")) continue;
     const key = planEvaluationKey(period.id);
     const retained = key === null ? null : retainedPlanLos.get(period.id, key);
-    if (retained) { los.set(period.id, retained.los); continue; }
+    if (retained) {
+      los.set(period.id, retained.los);
+      continue;
+    }
     let output: Awaited<ReturnType<typeof evaluatePlanPeriod>>;
     try {
       output = await evaluatePlanPeriod({

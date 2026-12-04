@@ -13,7 +13,8 @@ export const PLAN_CSV_COLUMNS = [
 
 export type PlanCsvInput = Pick<PlanReportInput, "plan" | "views" | "unions" | "policy" | "metric" | "now">;
 
-const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
+const finite = (value: number | null | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value);
 /** Dos decimales con punto; una cifra no finita (o `null`) deja la celda vacía, nunca `NaN` ni `Infinity`. */
 function fixed2(value: number | null | undefined): string {
   if (!finite(value)) return "";
@@ -27,7 +28,8 @@ const pad = (value: number): string => String(value).padStart(2, "0");
 export function buildPlanCsv(input: PlanCsvInput): string {
   const { plan, views, unions, policy, metric, now } = input;
   const nameOf = (id: string): string => plan.periods.find((period) => period.id === id)?.name ?? "";
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const stamp = `${day} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const rows: string[] = [
     "# GeotRadarSim — Plan de monitoreo",
     `# Generado,${csvText(stamp)}`,
@@ -43,21 +45,27 @@ export function buildPlanCsv(input: PlanCsvInput): string {
   ];
   plan.periods.forEach((period, index) => {
     const periodViews = views.get(period.id);
-    if (!periodViews || periodViews.length !== plan.radars.length) throw new RangeError(`Faltan las cifras de «${period.name}».`);
+    if (!periodViews || periodViews.length !== plan.radars.length) {
+      throw new RangeError(`Faltan las cifras de «${period.name}».`);
+    }
     const lead = [String(index + 1), csvText(period.name), csvText(period.date ?? "")];
     plan.radars.forEach((radar, k) => {
       const view = periodViews[k]!;
       const placement = period.placements[k]!.placement;
       const installed = placement.kind === "installed" ? placement : null;
       rows.push([
-        ...lead, csvText(`Equipo ${radar.number}`), csvText(radar.params.modelName), csvText(PLAN_STATUS_TEXT[view.status]),
-        fixed2(installed?.x), fixed2(installed?.y), fixed2(installed?.installGroundZ), fixed2(view.groundZ), fixed2(view.deltaZ),
+        ...lead, csvText(`Equipo ${radar.number}`), csvText(radar.params.modelName),
+        csvText(PLAN_STATUS_TEXT[view.status]), fixed2(installed?.x), fixed2(installed?.y),
+        fixed2(installed?.installGroundZ), fixed2(view.groundZ), fixed2(view.deltaZ),
         plain(installed?.heightAboveGroundM), csvText(installed ? nameOf(installed.installedInPeriodId) : ""),
         csvText(view.unusable.kind === "from" ? nameOf(view.unusable.periodId) : ""),
         ...coverageCells(view.coverage), fixed2(view.usefulLossPts), plain(radar.params.scan?.timeMin),
       ].join(","));
     });
-    rows.push([...lead, csvText("Red (unión)"), "", "", "", "", "", "", "", "", "", "", ...coverageCells(unions.get(period.id)), "", ""].join(","));
+    const blanks = (n: number): string[] => Array<string>(n).fill("");
+    rows.push([
+      ...lead, csvText("Red (unión)"), ...blanks(10), ...coverageCells(unions.get(period.id)), ...blanks(2),
+    ].join(","));
   });
   return rows.join("\n");
 }
