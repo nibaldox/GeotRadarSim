@@ -46,8 +46,11 @@ export interface PlanState {
   /** Cifras congeladas por período; solo se muestran con la clave vigente (`planEvaluationKey`). */
   results: ReadonlyMap<PlanPeriodId, PlanPeriodResult>;
   selectedPeriodId: PlanPeriodId | null;
-  /** Período ACTIVO en el visor; se anula al cambiar el terreno activo. */
-  viewed: { periodId: PlanPeriodId; terrainKey: TerrainKey } | null;
+  /**
+   * Período ACTIVO en el visor; se anula al cambiar el terreno activo o al recargar el terreno del período.
+   * `revision` es la del terreno del plan que se activó: los lectores usan `planViewedPeriod`, que exige que siga vigente.
+   */
+  viewed: { periodId: PlanPeriodId; terrainKey: TerrainKey; revision: number } | null;
   /** Una corrida: con un solo período `done/total` cuenta equipos; con varios, períodos. */
   evaluation: PlanEvaluationState;
   terrainLoading: PlanPeriodId | null;
@@ -99,6 +102,9 @@ let generation = 0;
 let evalToken = 0;
 let planInstance = 0;
 let loadSequence = 0;
+let viewSeq = 0;
+/** Cola de la corrida dueña de `evaluateAll`: solo los períodos que aún no empezaron; `removePeriod` los saca de aquí. */
+let runQueue: { token: number; pending: PlanPeriodId[] } | null = null;
 
 /**
  * Posiciones fijas del plan de ejemplo, medidas sobre los assets reales (las fija `planStore.test.ts`).
@@ -150,6 +156,12 @@ function keysFor(state: Slice): Map<PlanPeriodId, string> {
 /** Clave de evaluación vigente de un período con terreno; null si no hay plan o terreno. */
 export function planEvaluationKey(periodId: PlanPeriodId, state: Slice = usePlanStore.getState()): string | null {
   return keyFor(state, periodId);
+}
+
+/** El período a la vista solo si su terreno del plan sigue siendo el que se activó (misma revisión); si no, null. */
+export function planViewedPeriod(state: Pick<PlanState, "viewed" | "terrains"> = usePlanStore.getState()): PlanState["viewed"] {
+  const { viewed } = state;
+  return viewed && state.terrains.get(viewed.periodId)?.key.epoch === viewed.revision ? viewed : null;
 }
 
 /** Estados geométricos (§4.2) de los equipos en un período, en el orden de `plan.radars`. */
@@ -303,19 +315,26 @@ export const usePlanStore = create<PlanState>((set, get) => {
     const stale = (): boolean => token !== evalToken || gen !== generation;
     const runId = `plan-eval-${token}`;
     const several = todo.length > 1;
+    const queue = { token, pending: todo.slice(1) };
+    runQueue = queue;
     set({ evaluation: { status: "running", runId, done: 0, total: several ? todo.length : 0, periodId: todo[0]!,
       message: null }, error: null });
+    let completed = 0;
     try {
-      for (let i = 0; i < todo.length; i++) {
-        const id = todo[i]!;
+      for (let id: PlanPeriodId | undefined = todo[0]; id !== undefined; id = queue.pending.shift()) {
         const { plan, terrains } = get();
         const terrain = terrains.get(id);
-        if (stale() || !plan || !terrain) return;
+        const period = plan?.periods.find((p) => p.id === id);
+        if (stale()) return;
+        // Un período que desapareció o perdió su terreno con la corrida en vuelo no se calcula; la corrida sigue.
+        if (!plan || !terrain || !period) {
+          completed++;
+          continue;
+        }
         const { policy, metric } = liveContext();
-        const period = plan.periods.find((p) => p.id === id)!;
         const operational = period.placements.some(({ placement }) => placement.kind === "installed" &&
           planRadarStatus(placement, terrain, plan.minedThresholdM).status === "OPERATIONAL");
-        set({ evaluation: { ...get().evaluation, periodId: id, done: several ? i : 0 } });
+        set({ evaluation: { ...get().evaluation, periodId: id, done: several ? completed : 0 } });
         let result: PlanPeriodResult | null;
         if (!operational) {
           result = planPeriodResult(plan, id, new Map([[id, terrain]]), new Map(), new Map(), policy, metric);
@@ -330,16 +349,17 @@ export const usePlanStore = create<PlanState>((set, get) => {
           result = output ? output.result : null;
         }
         if (stale()) return;
-        if (!result || !publish(id, result)) {
-          set({ evaluation: IDLE });
-          return;
-        }
+        if (!result || !publish(id, result)) return;
+        completed++;
       }
-      set({ evaluation: IDLE });
     } catch (error) {
       if (stale()) return;
       const message = error instanceof Error ? error.message : "No se pudo calcular el plan.";
       set({ evaluation: { ...IDLE, status: "error", runId, message }, error: message });
+    } finally {
+      if (runQueue === queue) runQueue = null;
+      // Toda salida de la corrida dueña deja un estado terminal: nunca `running` tras resolverse la promesa.
+      if (!stale() && get().evaluation.status === "running") set({ evaluation: IDLE });
     }
   };
 
@@ -362,8 +382,10 @@ export const usePlanStore = create<PlanState>((set, get) => {
     if (resolution !== null && resolution !== terrain.ref.resolution) return SAME_RESOLUTION;
     const terrains = new Map(state.terrains).set(periodId, terrain);
     const periods = plan.periods.map((p) => (p.id === periodId ? { ...p, terrainRef: terrain.ref } : p));
+    // Un terreno nuevo del período visto vence la vista en el mismo set: el visor sigue mostrando la grilla anterior.
     commit({ ...plan, periods }, { terrains, notice, terrainLoading: null,
-      pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId) });
+      pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId),
+      ...(state.viewed?.periodId === periodId ? { viewed: null } : {}) });
     return null;
   };
 
@@ -511,16 +533,24 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const terrains = new Map(state.terrains);
       terrains.delete(id);
       const running = state.evaluation.periodId === id;
+      let evaluation = running ? IDLE : state.evaluation;
       if (running) {
         evalToken++;
         cancelPlanEvaluation();
+      } else if (runQueue?.token === evalToken) {
+        // Un período pendiente de la corrida sale de la cola; la corrida sigue con los restantes.
+        const at = runQueue.pending.indexOf(id);
+        if (at >= 0) {
+          runQueue.pending.splice(at, 1);
+          if (evaluation.total > 0) evaluation = { ...evaluation, total: evaluation.total - 1 };
+        }
       }
       retainedPlanLos.delete(id);
       commit({ ...plan, periods }, {
         terrains, pendingTerrains: state.pendingTerrains.filter((p) => p !== id),
         selectedPeriodId: state.selectedPeriodId === id ? (next ?? plan.periods[index - 1]!).id : state.selectedPeriodId,
         viewed: state.viewed?.periodId === id ? null : state.viewed,
-        evaluation: running ? IDLE : state.evaluation,
+        evaluation,
       });
     },
 
@@ -655,7 +685,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       let areas: PlanPeriod["areas"] = [];
       if (area === "drawn") {
         const aoi = useAoiStore.getState();
-        const viewed = state.viewed;
+        const viewed = planViewedPeriod(state);
         if (!viewed || viewed.periodId !== periodId || !aoi.polygon || !aoi.terrainKey ||
             aoi.terrainKey.terrain_id !== viewed.terrainKey.terrain_id ||
             aoi.terrainKey.epoch !== viewed.terrainKey.epoch) return fail("Dibuja el área con este período a la vista.");
@@ -684,6 +714,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const terrain = state.terrains.get(id);
       if (!state.plan || !terrain) return fail("Carga el terreno de este período para verlo.");
       const gen = generation;
+      const seq = ++viewSeq;
       const { ref } = terrain;
       const metadata: Omit<DTMMetadata, "terrain_id"> = {
         bounds: { ...ref.bounds }, resolution: ref.resolution, grid_rows: ref.rows, grid_cols: ref.cols,
@@ -691,12 +722,13 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const outcome = await useTerrainStore.getState().activatePlanPeriodTerrain({
         grid: terrain.grid as number[][], metadata,
       });
-      if (gen !== generation) return;
+      // Una finalización vieja (otra vista empezó después) sale sin escribir viewed, error ni aviso.
+      if (gen !== generation || seq !== viewSeq) return;
       const active = useTerrainStore.getState().terrainKey;
       if (outcome.outcome === "activated" && outcome.terrainKey && active &&
           active.terrain_id === outcome.terrainKey.terrain_id && active.epoch === outcome.terrainKey.epoch &&
           get().terrains.get(id) === terrain) {
-        set({ viewed: { periodId: id, terrainKey: { ...outcome.terrainKey } }, error: null });
+        set({ viewed: { periodId: id, terrainKey: { ...outcome.terrainKey }, revision: terrain.key.epoch }, error: null });
       } else {
         set({
           viewed: null,
@@ -773,7 +805,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const state = get();
       const radar = state.plan?.radars.find((r) => r.id === radarId);
       const terrain = useTerrainStore.getState().terrainKey;
-      const viewed = state.viewed;
+      const viewed = planViewedPeriod(state);
       if (!radar) {
         fail("Equipo inexistente.");
         return false;

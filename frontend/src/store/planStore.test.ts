@@ -3,7 +3,7 @@ import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
 import {
   EXAMPLE_POSITIONS, planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice,
-  usePlanStore,
+  planViewedPeriod, usePlanStore,
 } from "./planStore";
 import { createPlanPeriodTerrain, planEvaluationKey as pureKey, planPeriodResult, planRadarStatus }
   from "../utils/planCalc";
@@ -286,7 +286,7 @@ describe("acciones y selectores sobre un plan pequeño", () => {
     store().setPeriodArea("P1", "drawn");
     expect(store().error).toBe("Dibuja el área con este período a la vista.");
     const key = { terrain_id: "vista", epoch: 3 };
-    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: key } });
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: key, revision: 1 } });
     useAoiStore.setState({ polygon: { vertices: [{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 10, y: 100 }] }, terrainKey: { ...key, epoch: 4 } });
     store().setPeriodArea("P1", "drawn");
     expect(store().error).toBe("Dibuja el área con este período a la vista.");
@@ -345,7 +345,7 @@ describe("acciones y selectores sobre un plan pequeño", () => {
     expect(store().prepareSuggestionFor("R1")).toBe(false);
     expect(store().error).toBe("Pon un período a la vista antes de sugerir una ubicación.");
     useTerrainStore.setState({ terrainKey: { terrain_id: "vista", epoch: 2 } });
-    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "vista", epoch: 2 } } });
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: { terrain_id: "vista", epoch: 2 }, revision: 1 } });
     expect(store().prepareSuggestionFor("R1")).toBe(true);
     expect(useAnalysisStore.getState().selectedRadarId).toBe("groundprobe-ssr-fx");
     expect(useAnalysisStore.getState().history).toEqual(history);
@@ -467,7 +467,7 @@ describe("ver un período y la suscripción al terreno", () => {
     await store().viewPeriod("P2");
     expect(useAnalysisStore.getState().history).toEqual([]);
     const key = useTerrainStore.getState().terrainKey!;
-    expect(store().viewed).toEqual({ periodId: "P2", terrainKey: key });
+    expect(store().viewed).toEqual({ periodId: "P2", terrainKey: key, revision: store().terrains.get("P2")!.key.epoch });
     expect(useTerrainStore.getState().grid).toBe(store().terrains.get("P2")!.grid);
     // El plan, las grillas y las cifras sobreviven al cambio de terreno activo.
     const { plan, terrains } = store();
@@ -508,6 +508,271 @@ describe("ver un período y la suscripción al terreno", () => {
     expect(useAnalysisStore.getState().history).toBe(history);
     expect(useTerrainStore.getState().terrainKey).toBe(key);
     expect(useTerrainStore.getState().grid).toBe(grid);
+  });
+});
+
+// ---- A2-fix: la vista y la cola de evaluación frente a carreras (REVIEW-A2-L1, ARBITRAJE-R-A2-L1) ----
+type ViewOutcome = Awaited<ReturnType<ReturnType<typeof useTerrainStore.getState>["activatePlanPeriodTerrain"]>>;
+/** Sustituye la activación del visor por promesas que el test termina en el orden que quiera. */
+function stubActivations(count: number) {
+  const original = useTerrainStore.getState().activatePlanPeriodTerrain;
+  const finish: Array<(outcome: ViewOutcome) => void> = [];
+  const stub = vi.fn();
+  for (let i = 0; i < count; i++) stub.mockReturnValueOnce(new Promise<ViewOutcome>((resolve) => { finish.push(resolve); }));
+  useTerrainStore.setState({ activatePlanPeriodTerrain: stub as unknown as typeof original });
+  return { finish, restore: () => useTerrainStore.setState({ activatePlanPeriodTerrain: original }) };
+}
+const epochOf = (id: PlanPeriodId): number => store().terrains.get(id)!.key.epoch;
+
+describe("A2-fix: vista vencida al recargar", () => {
+  beforeEach(() => {
+    installFakeWorker(false);
+    store().clearPlan();
+    useAnalysisStore.setState({ history: [] });
+    useTerrainStore.setState({ terrainKey: null });
+  });
+  afterEach(() => {
+    fileLoader.impl = null;
+    vi.unstubAllGlobals();
+    useAoiStore.getState().clear();
+    useTerrainStore.setState({ terrainKey: null });
+  });
+
+  it("recargar un archivo del período visto pone viewed en null en el mismo set que publica la grilla nueva", async () => {
+    seed(1);
+    await store().viewPeriod("P1");
+    expect(store().viewed).toEqual({ periodId: "P1", terrainKey: useTerrainStore.getState().terrainKey, revision: epochOf("P1") });
+    const history = [{ selected: false } as HistoryEntry];
+    useAnalysisStore.setState({ history });
+    const oldGrid = useTerrainStore.getState().grid;
+    const seen: boolean[] = [];
+    const unsubscribe = usePlanStore.subscribe((state) => {
+      if (state.terrains.get("P1")?.key.epoch === 99) seen.push(state.viewed === null);
+    });
+    fileLoader.impl = async () => tiny("P1", 99, 90);
+    try { await store().loadPeriodTerrain("P1", new File(["synthetic"], "synthetic.stl")); } finally { unsubscribe(); }
+    expect(store().error).toBeNull();
+    expect(store().terrains.get("P1")!.key.epoch).toBe(99);
+    expect(store().terrains.get("P1")!.grid[0]![0]).toBe(90);
+    expect(store().viewed).toBeNull();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);            // ningún estado intermedio con la grilla nueva y la vista vieja
+    // No se reactiva sola: activar un terreno borra el historial y exige la confirmación de D16.
+    expect(useTerrainStore.getState().grid).toBe(oldGrid);
+    expect(useAnalysisStore.getState().history).toBe(history);
+  });
+
+  it("recargar una muestra del período visto también invalida la vista", async () => {
+    stubSampleFetch();
+    store().newPlan();
+    await store().loadPeriodSample("P1", "base");
+    await store().viewPeriod("P1");
+    expect(store().viewed?.periodId).toBe("P1");
+    const before = epochOf("P1");
+    const seen: boolean[] = [];
+    const unsubscribe = usePlanStore.subscribe((state) => {
+      if (state.terrains.get("P1")?.key.epoch !== before) seen.push(state.viewed === null);
+    });
+    try { await store().loadPeriodSample("P1", "base"); } finally { unsubscribe(); }
+    expect(epochOf("P1")).toBeGreaterThan(before);
+    expect(store().viewed).toBeNull();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+  }, 120_000);
+
+  it("recargar otro período no toca la vista del período visto", async () => {
+    seed(2);
+    await store().viewPeriod("P1");
+    const viewed = store().viewed;
+    fileLoader.impl = async () => tiny("P2", 77, 95);
+    await store().loadPeriodTerrain("P2", new File(["synthetic"], "synthetic.stl"));
+    expect(epochOf("P2")).toBe(77);
+    expect(store().viewed).toBe(viewed);
+  });
+
+  it("con una vista vencida, planViewedPeriod, prepareSuggestionFor y setPeriodArea la tratan como sin vista", () => {
+    seed(1);
+    const key = { terrain_id: "vista", epoch: 7 };
+    useTerrainStore.setState({ terrainKey: key });
+    const polygon = { vertices: [{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 10, y: 100 }] };
+    useAoiStore.setState({ polygon, terrainKey: key });
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: key, revision: epochOf("P1") + 1 } });
+    expect(planViewedPeriod()).toBeNull();
+    expect(store().prepareSuggestionFor("R1")).toBe(false);
+    expect(store().error).toBe("Pon un período a la vista antes de sugerir una ubicación.");
+    store().setPeriodArea("P1", "drawn");
+    expect(store().error).toBe("Dibuja el área con este período a la vista.");
+    expect(store().plan!.periods[0]!.areas).toEqual([]);
+    // Control: con la revisión vigente, los tres la aceptan.
+    usePlanStore.setState({ viewed: { periodId: "P1", terrainKey: key, revision: epochOf("P1") }, error: null });
+    expect(planViewedPeriod()).toBe(store().viewed);
+    expect(store().prepareSuggestionFor("R1")).toBe(true);
+    store().setPeriodArea("P1", "drawn");
+    expect(store().plan!.periods[0]!.areas).toHaveLength(1);
+    expect(store().error).toBeNull();
+  });
+});
+
+describe("A2-fix: finalizaciones viejas de viewPeriod", () => {
+  beforeEach(() => {
+    installFakeWorker(false);
+    store().clearPlan();
+    useAnalysisStore.setState({ history: [] });
+    useTerrainStore.setState({ terrainKey: null });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); useTerrainStore.setState({ terrainKey: null }); });
+
+  const winnerThen = async (oldOutcome: ViewOutcome): Promise<void> => {
+    seed(2);
+    const views = stubActivations(2);
+    try {
+      const first = store().viewPeriod("P1");
+      const second = store().viewPeriod("P2");
+      const key = { terrain_id: "ganadora", epoch: 42 };
+      useTerrainStore.setState({ terrainKey: key });
+      views.finish[1]!({ outcome: "activated", terrainKey: key });
+      await second;
+      const winner = store().viewed;
+      expect(winner).toEqual({ periodId: "P2", terrainKey: key, revision: epochOf("P2") });
+      expect(store().error).toBeNull();
+      views.finish[0]!(oldOutcome);
+      await first;
+      expect(store().viewed).toBe(winner);
+      expect(store().error).toBeNull();
+      expect(useTerrainStore.getState().terrainKey).toEqual(key);
+    } finally { views.restore(); }
+  };
+
+  it("una finalización superseded vieja no borra la vista ganadora ni deja error", async () => {
+    await winnerThen({ outcome: "superseded", terrainKey: null });
+  });
+
+  it("una finalización failed vieja tampoco", async () => {
+    await winnerThen({ outcome: "failed", terrainKey: null });
+  });
+
+  it("una finalización activated vieja tampoco la reemplaza", async () => {
+    await winnerThen({ outcome: "activated", terrainKey: { terrain_id: "ganadora", epoch: 42 } });
+  });
+});
+
+describe("A2-fix: cola de evaluateAll, período en curso y cancelación", () => {
+  beforeEach(() => {
+    installFakeWorker(false);
+    store().clearPlan();
+    useQualityPolicyStore.getState().resetPolicy();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("quitar un período pendiente lo saca de la cola, ajusta total y calcula el resto", async () => {
+    seed(3);
+    const pending = store().evaluateAll();
+    const first = FakeWorker.instances[0]!;
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 0, total: 3 });
+    store().removePeriod("P2");
+    expect(first.terminated).toBe(false);
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 0, total: 2 });
+    first.finish();
+    await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P3", done: 1, total: 2 });
+    FakeWorker.instances[1]!.finish();
+    await pending;
+    expect(store().plan!.periods.map((p) => p.id)).toEqual(["P1", "P3"]);
+    expect([...store().results.keys()].sort()).toEqual(["P1", "P3"]);
+    expect(store().evaluation).toEqual({ status: "idle", runId: null, done: 0, total: 0, periodId: null, message: null });
+    expect(store().error).toBeNull();
+    expect(FakeWorker.instances).toHaveLength(2);
+  });
+
+  it("un período sin terreno en medio de la cola se salta y la corrida termina en idle", async () => {
+    seed(3);
+    const pending = store().evaluateAll();
+    const first = FakeWorker.instances[0]!;
+    usePlanStore.setState({ terrains: new Map([...store().terrains].filter(([id]) => id !== "P2")) });
+    first.finish();
+    await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    FakeWorker.instances[1]!.finish();
+    await pending;
+    expect([...store().results.keys()].sort()).toEqual(["P1", "P3"]);
+    expect(store().evaluation.status).toBe("idle");
+    expect(store().error).toBeNull();
+  });
+
+  it("un período sin terreno desde el inicio no impide calcular los demás", async () => {
+    seed(3);
+    usePlanStore.setState({ terrains: new Map([...store().terrains].filter(([id]) => id !== "P2")) });
+    const pending = store().evaluateAll();
+    FakeWorker.instances[0]!.finish();
+    await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    FakeWorker.instances[1]!.finish();
+    await pending;
+    expect([...store().results.keys()].sort()).toEqual(["P1", "P3"]);
+    expect(store().evaluation.status).toBe("idle");
+  });
+
+  it("una corrida cuyo resultado ya no es vigente termina en idle y no en running", async () => {
+    seed(2);
+    const pending = store().evaluateAll();
+    store().setMinedThreshold(3);                    // la clave cambia: el resultado de P1 ya no se publica
+    FakeWorker.instances[0]!.finish();
+    await pending;
+    expect(store().results.size).toBe(0);
+    expect(store().evaluation.status).toBe("idle");
+  });
+
+  it("quitar el período en curso termina el Worker, deja idle y no publica cifras aunque llegue done", async () => {
+    seed(2);
+    const pending = store().evaluatePeriod("P1");
+    const worker = FakeWorker.instances[0]!;
+    store().removePeriod("P1");
+    expect(worker.terminated).toBe(true);
+    expect(store().evaluation).toEqual({ status: "idle", runId: null, done: 0, total: 0, periodId: null, message: null });
+    expect(store().plan!.periods.map((p) => p.id)).toEqual(["P2"]);
+    worker.finish();
+    await pending;
+    expect(store().results.size).toBe(0);
+    expect(store().evaluation.status).toBe("idle");
+    expect(store().error).toBeNull();
+  });
+
+  it("quitar el período en curso de evaluateAll cancela toda la corrida", async () => {
+    seed(3);
+    const pending = store().evaluateAll();
+    const worker = FakeWorker.instances[0]!;
+    store().removePeriod("P1");
+    expect(worker.terminated).toBe(true);
+    expect(store().evaluation.status).toBe("idle");
+    worker.finish();
+    await pending;
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(store().results.size).toBe(0);
+    expect(store().evaluation.status).toBe("idle");
+  });
+
+  it("una cancelación síncrona al publicar un período no deja que la corrida lance el siguiente", async () => {
+    seed(2);
+    const pending = store().evaluateAll();
+    const unsubscribe = usePlanStore.subscribe((state, previous) => {
+      if (state.results.has("P1") && !previous.results.has("P1")) store().cancelEvaluation();
+    });
+    try {
+      FakeWorker.instances[0]!.finish();
+      await pending;
+    } finally { unsubscribe(); }
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(store().evaluation.status).toBe("idle");
+    expect([...store().results.keys()]).toEqual(["P1"]);
+  });
+
+  it("cancelEvaluation entre el done del Worker y la continuación del store no publica cifras", async () => {
+    seed(1);
+    const pending = store().evaluatePeriod("P1");
+    const worker = FakeWorker.instances[0]!;
+    worker.finish();                                  // el servicio ya resolvió; el store aún no continuó
+    store().cancelEvaluation();
+    await pending;
+    expect(store().results.size).toBe(0);
+    expect(store().evaluation).toEqual({ status: "idle", runId: null, done: 0, total: 0, periodId: null, message: null });
   });
 });
 
