@@ -148,28 +148,54 @@ describe("F1 L2-01: un período que no se pudo cargar al abrir no se pierde", ()
 });
 
 describe("F1 L2-01: discardPendingTerrain", () => {
-  it("desde un período atascado: descarta la huella y la muestra se carga después", async () => {
+  it("SAMPLE atascado: descarta la huella y recarga el ejemplo de esta versión", async () => {
     await openSamples([{ fileSha256: BAD_SHA }]);
     await store().loadPeriodSample("P1", "base");
     expect(store().terrains.size).toBe(0);
     expect(store().pendingTerrains).toEqual(["P1"]);
+    const manifest = await manifestOf("base");
 
-    store().discardPendingTerrain("P1");
+    await store().discardPendingTerrain("P1");
     expect(store().error).toBeNull();
     expect(store().pendingTerrains).toEqual([]);
-    expect(store().plan!.periods[0]!.terrainRef).toBeNull();
-
-    await store().loadPeriodSample("P1", "base");
-    expect(store().error).toBeNull();
     expect(store().terrains.has("P1")).toBe(true);
-    expect(store().pendingTerrains).toEqual([]);
-    expect(store().plan!.periods[0]!.terrainRef!.fileSha256).not.toBe(BAD_SHA);
+    const ref = store().plan!.periods[0]!.terrainRef!;
+    expect(ref.fileSha256).toBe((manifest.data as { sha256: string }).sha256);
+    expect(ref.fileSha256).not.toBe(BAD_SHA);
+    expect(ref.sampleAsset).toBe("base");
+    expect(store().terrainLoading).toBeNull();
   });
 
-  it("también sirve para un archivo pendiente: cualquier terreno se acepta tras descartar", async () => {
+  it("SAMPLE atascado con otros períodos: recarga con el mismo asset y la resolución del plan", async () => {
+    await openSamples([{ fileSha256: BAD_SHA }, {}]);
+    expect(store().pendingTerrains).toEqual(["P1"]);
+    await store().discardPendingTerrain("P1");
+    expect(store().error).toBeNull();
+    expect(store().pendingTerrains).toEqual([]);
+    expect(store().plan!.periods[0]!.terrainRef!.sampleAsset).toBe("base");
+    expect(store().plan!.periods[0]!.terrainRef!.resolution).toBe(store().plan!.periods[1]!.terrainRef!.resolution);
+    expect([...store().terrains.keys()].sort()).toEqual(["P1", "P2"]);
+  });
+
+  it("si la carga falla el período queda sin terreno, ya no pendiente, y el error se publica", async () => {
+    await openSamples([{ fileSha256: BAD_SHA }]);
+    vi.stubGlobal("fetch", async () => ({ ok: false }));
+    await store().discardPendingTerrain("P1");
+    expect(store().pendingTerrains).toEqual([]);
+    expect(store().terrains.size).toBe(0);
+    expect(store().plan!.periods[0]!.terrainRef).toBeNull();
+    expect(store().error).toBe("No se pudo cargar el manifiesto del terreno de ejemplo.");
+    expect(store().terrainLoading).toBeNull();
+  });
+
+  it("un archivo STL pendiente no cambia: solo descarta la huella y no carga nada", async () => {
     await openSamples([{ format: "STL", sampleAsset: null, fileSha256: "e".repeat(64) }]);
     expect(store().pendingTerrains).toEqual(["P1"]);
-    store().discardPendingTerrain("P1");
+    await store().discardPendingTerrain("P1");
+    expect(store().pendingTerrains).toEqual([]);
+    expect(store().plan!.periods[0]!.terrainRef).toBeNull();
+    expect(store().terrains.size).toBe(0);
+    expect(store().error).toBeNull();
     await store().loadPeriodSample("P1", "p1");
     expect(store().error).toBeNull();
     expect(store().terrains.has("P1")).toBe(true);

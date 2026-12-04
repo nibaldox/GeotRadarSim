@@ -215,13 +215,16 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
   }
   const discard = (): void => {
     setAsking(false);
-    usePlanStore.getState().discardPendingTerrain(period.id);
+    void usePlanStore.getState().discardPendingTerrain(period.id);
   };
+  const reloadsSample = period.terrainRef?.format === "SAMPLE" && !!period.terrainRef.sampleAsset;
+  const confirmText = reloadsSample
+    ? `Se descartará la huella guardada de «${period.name}» y se cargará el terreno de ejemplo de esta versión; `
+      + "las cifras se recalcularán."
+    : `Se descartará la huella guardada de «${period.name}»; las cifras se calcularán con el terreno que cargues.`;
   return (
     <div className="plan-confirm" role="group" aria-label={TEXT.discardTitle}>
-      <span className="plan-confirm-text">
-        {`Se descartará la huella guardada de «${period.name}»; las cifras se calcularán con el terreno que cargues.`}
-      </span>
+      <span className="plan-confirm-text">{confirmText}</span>
       <span className="plan-confirm-actions">
         <button type="button" className="btn-compact primary" onClick={discard}>Descartar huella</button>
         <button type="button" className="btn-compact" onClick={() => setAsking(false)}>Cancelar</button>

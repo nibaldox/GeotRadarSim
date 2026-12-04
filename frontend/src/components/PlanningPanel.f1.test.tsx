@@ -19,6 +19,10 @@ const PARAMS: PlanRadar["params"] = {
   },
 };
 const SECURE_TEXT = "El plan necesita un contexto seguro (https o localhost) para verificar los terrenos.";
+const SAMPLE_CONFIRM =
+  "Se descartará la huella guardada de «Período 1» y se cargará el terreno de ejemplo de esta versión; las cifras se recalcularán.";
+const FILE_CONFIRM =
+  "Se descartará la huella guardada de «Período 1»; las cifras se calcularán con el terreno que cargues.";
 const SAVE_TEXT = "Guardar el plan necesita un contexto seguro (https o localhost).";
 const NOTICE = "El terreno se reconstruyó distinto que al guardar; las cifras se recalculan.";
 const IDLE = { status: "idle", runId: null, done: 0, total: 0, periodId: null, message: null } as const;
@@ -39,9 +43,11 @@ function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
   }, { terrain_id: `plan-test-${id}`, epoch });
 }
 /** «Período 1» espera su terreno guardado (pendiente); «Período 2» tiene terreno. */
-function seedPending(notice: string | null = null): void {
+function seedPending(notice: string | null = null, format: "SAMPLE" | "STL" = "SAMPLE"): void {
   const second = tiny("P2", 2);
-  const ref = { ...second.ref, sampleAsset: "p1" as const, fileSha256: "0".repeat(64) };
+  const ref = format === "SAMPLE"
+    ? { ...second.ref, sampleAsset: "p1" as const, fileSha256: "0".repeat(64) }
+    : { ...second.ref, format, sampleAsset: null, fileSha256: "0".repeat(64) };
   const radar: PlanRadar = { id: "R1", number: 1, color: "#ff4444", params: PARAMS };
   const plan: Plan = {
     name: "Semilla", minedThresholdM: 2, radars: [radar], nextRadarNumber: 2, nextPeriodNumber: 3,
@@ -81,16 +87,14 @@ describe("F1 L2-01: «Usar otro terreno» en el período pendiente", () => {
   });
 
   it("al pulsarlo pide confirmación en línea; «Cancelar» no cambia nada", () => {
-    seedPending();
+    seedPending(null, "STL");
     const confirmSpy = vi.spyOn(window, "confirm");
     const discard = vi.fn();
     usePlanStore.setState({ discardPendingTerrain: discard });
     renderPanel();
     fireEvent.click(panel().getByRole("button", { name: "Usar otro terreno" }));
     const group = panel().getByRole("group", { name: "Confirmar descarte de la huella" });
-    expect(group).toHaveTextContent(
-      "Se descartará la huella guardada de «Período 1»; las cifras se calcularán con el terreno que cargues.",
-    );
+    expect(group).toHaveTextContent(FILE_CONFIRM);
     expect(within(group).getByRole("button", { name: "Descartar huella" })).toBeInTheDocument();
     fireEvent.click(within(group).getByRole("button", { name: "Cancelar" }));
     expect(panel().queryByRole("group", { name: "Confirmar descarte de la huella" })).toBeNull();
@@ -99,8 +103,8 @@ describe("F1 L2-01: «Usar otro terreno» en el período pendiente", () => {
     expect(store().pendingTerrains).toEqual(["P1"]);
   });
 
-  it("«Descartar huella» deja el período como «Sin terreno», sin el botón ni el error", () => {
-    seedPending();
+  it("«Descartar huella» deja el período STL como «Sin terreno», sin el botón ni el error", () => {
+    seedPending(null, "STL");
     usePlanStore.setState({ error: "El terreno de ejemplo guardado para «Período 1» no coincide con el de esta versión; usa «Usar otro terreno»." });
     renderPanel();
     expect(panel().getByRole("alert")).toHaveTextContent("usa «Usar otro terreno»");
@@ -114,6 +118,28 @@ describe("F1 L2-01: «Usar otro terreno» en el período pendiente", () => {
     expect(panel().queryByRole("alert")).toBeNull();
     expect(item("Período 1")).toHaveTextContent("Sin terreno");
     expect(item("Período 1")).not.toHaveTextContent("Falta el terreno");
+  });
+
+  it("un período de ejemplo (SAMPLE) muestra su propio texto y «Descartar huella» recarga el ejemplo", () => {
+    seedPending();
+    const discard = vi.fn(async () => undefined);
+    usePlanStore.setState({ discardPendingTerrain: discard });
+    renderPanel();
+    fireEvent.click(panel().getByRole("button", { name: "Usar otro terreno" }));
+    const group = panel().getByRole("group", { name: "Confirmar descarte de la huella" });
+    expect(group).toHaveTextContent(SAMPLE_CONFIRM);
+    expect(group).not.toHaveTextContent("con el terreno que cargues");
+    fireEvent.click(within(group).getByRole("button", { name: "Descartar huella" }));
+    expect(discard).toHaveBeenCalledExactlyOnceWith("P1");
+    expect(panel().queryByRole("group", { name: "Confirmar descarte de la huella" })).toBeNull();
+  });
+
+  it("el texto de SAMPLE aparece solo en los períodos SAMPLE", () => {
+    seedPending(null, "STL");
+    renderPanel();
+    fireEvent.click(panel().getByRole("button", { name: "Usar otro terreno" }));
+    expect(section().textContent).not.toContain("terreno de ejemplo de esta versión");
+    expect(section().textContent).toContain(FILE_CONFIRM);
   });
 
   it("la fila y la confirmación no muestran identificadores", () => {

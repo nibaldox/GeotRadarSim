@@ -75,8 +75,11 @@ export interface PlanState {
   setPeriodDate: (id: PlanPeriodId, date: string | null) => void;
   loadPeriodTerrain: (id: PlanPeriodId, file: File) => Promise<void>;
   loadPeriodSample: (id: PlanPeriodId, asset: PlanSampleAsset) => Promise<void>;
-  /** Salida de un período que espera su terreno guardado: olvida la huella y deja el período «Sin terreno». */
-  discardPendingTerrain: (periodId: PlanPeriodId) => void;
+  /**
+   * Salida de un período que espera su terreno guardado: olvida la huella y deja el período «Sin terreno». Si la
+   * referencia era del ejemplo (SAMPLE), recarga el ejemplo de esta versión con el mismo asset.
+   */
+  discardPendingTerrain: (periodId: PlanPeriodId) => Promise<void>;
   /** Cierra el aviso no bloqueante; solo lo cierra el usuario o un plan nuevo, cerrado o abierto. */
   dismissNotice: () => void;
   addRadarFromCurrent: () => void;
@@ -622,14 +625,18 @@ export const usePlanStore = create<PlanState>((set, get) => {
       sampleTerrainResolution(useTerrainStore.getState().preferredResolution),
     ),
 
-    discardPendingTerrain: (periodId) => {
+    discardPendingTerrain: async (periodId) => {
       const state = get();
       const plan = state.plan;
       if (!plan) return fail("Primero crea un plan.");
       if (!state.pendingTerrains.includes(periodId)) return fail("Este período no espera un terreno guardado.");
       if (state.terrainLoading !== null) return fail("Espera a que termine la carga del terreno.");
+      // El asset se lee antes de anular `terrainRef`.
+      const saved = plan.periods.find((p) => p.id === periodId)?.terrainRef;
+      const asset = saved?.format === "SAMPLE" ? saved.sampleAsset : null;
       const periods = plan.periods.map((p) => (p.id === periodId ? { ...p, terrainRef: null } : p));
       commit({ ...plan, periods }, { pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId) });
+      if (asset) await get().loadPeriodSample(periodId, asset);
     },
 
     dismissNotice: () => {
