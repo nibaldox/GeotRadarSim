@@ -70,18 +70,34 @@ export async function loadPlanSampleTerrain(
   }, planInstance, periodId);
 }
 
+const IMPORT_FAILED = "No se pudo importar el terreno: el archivo no es un STL o DXF válido o está dañado.";
+const GRID_FAILED = "No se pudo recuperar la malla del terreno importado.";
+
+/** El detalle del importador va a la consola: puede venir en inglés o traer identificadores internos. */
+async function withPublicError<T>(work: () => Promise<T>, publicMessage: string): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    console.warn(publicMessage, error);
+    throw new Error(publicMessage);
+  }
+}
+
+/** `bytes` es el contenido ya leído del archivo: con él no se vuelve a leer. */
 export async function loadPlanFileTerrain(
-  file: File, resolution: number, planInstance: number, periodId: PlanPeriodId,
+  file: File, resolution: number, planInstance: number, periodId: PlanPeriodId, bytes?: ArrayBuffer,
 ): Promise<PlanPeriodTerrain> {
   const format = /\.stl$/i.test(file.name) ? "STL" : /\.dxf$/i.test(file.name) ? "DXF" : null;
   if (!format) throw new Error("Elige un archivo STL o DXF.");
-  const bytes = await file.arrayBuffer();
-  const fileSha256 = await sha256Hex(bytes);
-  const metadata = await (format === "STL" ? uploadSTL(file, resolution) : uploadDXF(file, resolution));
+  const content = bytes ?? await file.arrayBuffer();
+  const fileSha256 = await sha256Hex(content);
+  const metadata = await withPublicError(
+    async () => (format === "STL" ? uploadSTL(file, resolution) : uploadDXF(file, resolution)), IMPORT_FAILED,
+  );
   try {
-    const result = await getTerrainGrid(metadata.terrain_id);
+    const result = await withPublicError(() => getTerrainGrid(metadata.terrain_id), GRID_FAILED);
     return await makeTerrain(result.grid, result.metadata, {
-      format, sampleAsset: null, fileSha256, fileBytes: bytes.byteLength,
+      format, sampleAsset: null, fileSha256, fileBytes: content.byteLength,
     }, planInstance, periodId);
   } finally {
     releaseTerrain(metadata.terrain_id);

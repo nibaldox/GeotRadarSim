@@ -18,8 +18,10 @@ import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
 import { freezeRadarScan } from "../utils/scanTime";
 import { validateAoiPolygon } from "../utils/aoi/aoiPolygon";
 import {
-  planEvaluationKey as pureEvaluationKey, planGroundZ, planPeriodResult, planRadarStatus, planRadarViews,
+  planAzimuthInputs, planEvaluationKey as pureEvaluationKey, planGroundZ, planPeriodResult, planRadarStatus,
+  planRadarViews,
 } from "../utils/planCalc";
+import { validateTerrainFileSize } from "../utils/terrainLimits";
 import { metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import { useAnalysisStore } from "./analysisStore";
@@ -68,6 +70,10 @@ export interface PlanState {
   setPeriodDate: (id: PlanPeriodId, date: string | null) => void;
   loadPeriodTerrain: (id: PlanPeriodId, file: File) => Promise<void>;
   loadPeriodSample: (id: PlanPeriodId, asset: PlanSampleAsset) => Promise<void>;
+  /** Salida de un período que espera su terreno guardado: olvida la huella y deja el período «Sin terreno». */
+  discardPendingTerrain: (periodId: PlanPeriodId) => void;
+  /** Cierra el aviso no bloqueante; solo lo cierra el usuario o un plan nuevo, cerrado o abierto. */
+  dismissNotice: () => void;
   addRadarFromCurrent: () => void;
   replaceRadarParams: (id: PlanRadarId) => void;
   removeRadar: (id: PlanRadarId) => void;
@@ -258,6 +264,11 @@ const quote = (name: string): string => `«${name}»`;
 const SAME_RESOLUTION = "Todos los períodos deben tener la misma resolución.";
 const REBUILT = "El terreno se reconstruyó distinto que al guardar; las cifras se recalculan.";
 const notTheSaved = (name: string): string => `Este archivo no es el terreno guardado para ${quote(name)}.`;
+const sampleChanged = (name: string): string =>
+  `El terreno de ejemplo guardado para ${quote(name)} no coincide con el de esta versión; usa «Usar otro terreno».`;
+/** Un problema al abrir el plan, con el nombre del período al que pertenece. */
+const openProblem = (name: string, problem: string): string =>
+  problem === notTheSaved(name) ? sampleChanged(name) : `${name}: ${problem}`;
 
 export const usePlanStore = create<PlanState>((set, get) => {
   const fail = (message: string): void => {
@@ -574,19 +585,36 @@ export const usePlanStore = create<PlanState>((set, get) => {
     },
 
     loadPeriodTerrain: (id, file) => loadTerrain(id, async (resolution, instance) => {
+      // El tamaño se valida antes de la primera lectura; el archivo se lee una sola vez.
+      validateTerrainFileSize(file.size);
+      const bytes = await file.arrayBuffer();
       const state = get();
       const archived = state.pendingTerrains.includes(id) ? state.plan?.periods.find((p) => p.id === id) : undefined;
       // Rechazo barato antes de importar: el SHA debe ser el guardado (§6.4).
-      if (archived?.terrainRef && (await sha256Hex(await file.arrayBuffer())) !== archived.terrainRef.fileSha256) {
+      if (archived?.terrainRef && (await sha256Hex(bytes)) !== archived.terrainRef.fileSha256) {
         throw new Error(notTheSaved(archived.name));
       }
-      return loadPlanFileTerrain(file, resolution, instance, id);
+      return loadPlanFileTerrain(file, resolution, instance, id, bytes);
     }, useTerrainStore.getState().preferredResolution),
 
     loadPeriodSample: (id, asset) => loadTerrain(
       id, (resolution, instance) => loadPlanSampleTerrain(asset, resolution, instance, id),
       sampleTerrainResolution(useTerrainStore.getState().preferredResolution),
     ),
+
+    discardPendingTerrain: (periodId) => {
+      const state = get();
+      const plan = state.plan;
+      if (!plan) return fail("Primero crea un plan.");
+      if (!state.pendingTerrains.includes(periodId)) return fail("Este período no espera un terreno guardado.");
+      if (state.terrainLoading !== null) return fail("Espera a que termine la carga del terreno.");
+      const periods = plan.periods.map((p) => (p.id === periodId ? { ...p, terrainRef: null } : p));
+      commit({ ...plan, periods }, { pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId) });
+    },
+
+    dismissNotice: () => {
+      set({ notice: null });
+    },
 
     addRadarFromCurrent: () => {
       const plan = get().plan;
@@ -784,6 +812,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const instance = planInstance;
       const pending = plan.periods.filter((p) => p.terrainRef).map((p) => p.id);
       set({ ...empty(), plan: freezeDeep(plan), selectedPeriodId: plan.periods[0]!.id, pendingTerrains: pending });
+      // Los problemas se juntan y se publican al final: el `commit` de un período posterior no puede borrarlos.
+      const problems: string[] = [];
       for (const period of plan.periods) {
         const ref = period.terrainRef;
         if (!ref || ref.format !== "SAMPLE" || !ref.sampleAsset) continue;
@@ -793,12 +823,14 @@ export const usePlanStore = create<PlanState>((set, get) => {
           if (gen !== generation) return;
           const problem = adopt(period.id, terrain);
           set({ terrainLoading: null });
-          if (problem) fail(problem.replace("Este archivo", "El terreno de ejemplo"));
+          if (problem) problems.push(openProblem(period.name, problem));
         } catch (error) {
           if (gen !== generation) return;
-          set({ terrainLoading: null, error: error instanceof Error ? error.message : "No se pudo cargar el terreno." });
+          set({ terrainLoading: null });
+          problems.push(openProblem(period.name, error instanceof Error ? error.message : "No se pudo cargar el terreno."));
         }
       }
+      if (problems.length > 0) fail(problems.join(" "));
     },
 
     prepareSuggestionFor: (radarId) => {
@@ -819,9 +851,15 @@ export const usePlanStore = create<PlanState>((set, get) => {
         fail("Perfil no instalado en este equipo.");
         return false;
       }
+      // Mismo sector que usan el canal del plan y «Analizar en el visor»: el azimut de la colocación manda.
+      const placement = state.plan?.periods.find((p) => p.id === viewed.periodId)
+        ?.placements.find((entry) => entry.radarId === radar.id)?.placement;
+      const azimuth = placement ? planAzimuthInputs(radar, placement) : null;
+      const overrides = azimuth === null ? radar.params.overrides
+        : { ...radar.params.overrides, azCenter: azimuth.centerDeg, azWidth: azimuth.widthDeg };
       const analysis = useAnalysisStore.getState();
       analysis.selectRadar(radar.params.modelId);
-      analysis.setOverrides(radar.params.overrides);
+      analysis.setOverrides(overrides);
       analysis.setScanTimeOverride(radar.params.scan?.overridden ? radar.params.scan.timeMin : null);
       set({ error: null });
       return true;

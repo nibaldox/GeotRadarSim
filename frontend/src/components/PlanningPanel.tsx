@@ -31,6 +31,8 @@ const TEXT = {
   intro: "Planifica dónde va cada radar a medida que avanza la excavación.",
   honesty: "Ayuda geométrica: no simula señal ni detección, y la sugerencia no garantiza la mejor posición.",
   secureContext: "Guardar el plan necesita un contexto seguro (https o localhost).",
+  needsSecureContext: "El plan necesita un contexto seguro (https o localhost) para verificar los terrenos.",
+  discardTitle: "Confirmar descarte de la huella",
   tooBig: "El archivo es demasiado grande para ser un plan.",
   openReplace: "Abrir un plan reemplaza el plan actual.",
   noProfile: "Primero selecciona un perfil de radar.",
@@ -42,6 +44,9 @@ const TEXT = {
   exportFailed: "No se pudo generar el archivo del plan.",
   openFailed: "No se pudo leer el archivo.",
 } as const;
+
+/** La huella (SHA-256) de la muestra y de cada archivo exige `crypto.subtle`, que solo existe en un contexto seguro. */
+const hasSecureContext = (): boolean => typeof crypto !== "undefined" && !!crypto.subtle;
 
 const STATUS_TEXT: Record<PlanRadarStatus, string> = {
   OPERATIONAL: "Operativa",
@@ -194,6 +199,37 @@ function summaryText(plan: Plan | null, terrains: ReadonlyMap<PlanPeriodId, Plan
   return `${n} ${n === 1 ? "período" : "períodos"} · ${m} ${m === 1 ? "equipo" : "equipos"} · ${flagged.size} por reubicar`;
 }
 
+// ---- Período que espera su terreno guardado ----
+/** «Usar otro terreno»: salida del período pendiente, con confirmación en línea (sin `confirm()` nativo). */
+function PendingTerrain({ period }: { period: PlanPeriod }) {
+  const [asking, setAsking] = useState(false);
+  const loading = usePlanStore((s) => s.terrainLoading !== null);
+  if (!asking) {
+    return (
+      <div className="plan-pending field-row">
+        <button type="button" className="btn-compact" disabled={loading} onClick={() => setAsking(true)}>
+          Usar otro terreno
+        </button>
+      </div>
+    );
+  }
+  const discard = (): void => {
+    setAsking(false);
+    usePlanStore.getState().discardPendingTerrain(period.id);
+  };
+  return (
+    <div className="plan-confirm" role="group" aria-label={TEXT.discardTitle}>
+      <span className="plan-confirm-text">
+        {`Se descartará la huella guardada de «${period.name}»; las cifras se calcularán con el terreno que cargues.`}
+      </span>
+      <span className="plan-confirm-actions">
+        <button type="button" className="btn-compact primary" onClick={discard}>Descartar huella</button>
+        <button type="button" className="btn-compact" onClick={() => setAsking(false)}>Cancelar</button>
+      </span>
+    </div>
+  );
+}
+
 // ---- Detalle de un equipo ----
 function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terrains, hasArea }: {
   plan: Plan; period: PlanPeriod; periodIndex: number; radar: PlanRadar; radarIndex: number; view: PlanRadarView;
@@ -287,6 +323,7 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const terrainLoading = usePlanStore((s) => s.terrainLoading);
   const results = usePlanStore((s) => s.results);
+  const secure = hasSecureContext();
   const { pending, busy, request, confirm, cancel } = useViewPeriodRequest();
   const terrain = terrains.get(period.id);
   const ref = terrain?.ref ?? period.terrainRef;
@@ -325,7 +362,13 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
             if (file) void usePlanStore.getState().loadPeriodTerrain(period.id, file);
           }}
         />
-        <button type="button" className="btn-compact" disabled={terrainLoading !== null} onClick={() => fileRef.current?.click()}>
+        <button
+          type="button"
+          className="btn-compact"
+          disabled={terrainLoading !== null || !secure}
+          title={secure ? undefined : TEXT.needsSecureContext}
+          onClick={() => fileRef.current?.click()}
+        >
           Cargar STL / DXF
         </button>
         <button type="button" className="btn-compact" disabled={!terrain || busy} onClick={() => request(period.id)}>Ver en el visor</button>
@@ -386,7 +429,7 @@ export function PlanningPanel() {
     previousStatus.current = evaluation.status;
   }, [evaluation.status]);
 
-  const secure = typeof crypto !== "undefined" && !!crypto.subtle;
+  const secure = hasSecureContext();
   const saveLabel = secure ? "Guardar plan" : TEXT.secureContext;
   const running = evaluation.status === "running";
   const state = usePlanStore.getState;
@@ -466,7 +509,14 @@ export function PlanningPanel() {
       <span className="plan-icon-btn plan-info" role="img" tabIndex={0} aria-label={TEXT.honesty} title={TEXT.honesty}>
         <Icon><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" /></Icon>
       </span>
-      <button type="button" className="plan-icon-btn" aria-label="Abrir plan" title="Abrir plan" onClick={() => fileRef.current?.click()}>
+      <button
+        type="button"
+        className="plan-icon-btn"
+        aria-label="Abrir plan"
+        title={secure ? "Abrir plan" : TEXT.needsSecureContext}
+        disabled={!secure}
+        onClick={() => fileRef.current?.click()}
+      >
         <Icon><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></Icon>
       </button>
       <button type="button" className="plan-icon-btn" aria-label={saveLabel} title={saveLabel} disabled={!plan || !secure} onClick={save}>
@@ -506,6 +556,7 @@ export function PlanningPanel() {
       actions={actions}
     >
       <div className="plan-panel">
+        {!secure && <div className="plan-warning plan-secure-note">{TEXT.needsSecureContext}</div>}
         {replaceText !== null && (
           <div className="plan-confirm" role="group" aria-label="Confirmar apertura del plan">
             <span className="plan-confirm-text">{TEXT.openReplace}</span>
@@ -520,7 +571,8 @@ export function PlanningPanel() {
           <>
             <p className="plan-intro">{TEXT.intro}</p>
             <div className="plan-start field-row">
-              <button type="button" className="btn-compact primary" disabled={terrainLoading !== null}
+              <button type="button" className="btn-compact primary" disabled={terrainLoading !== null || !secure}
+                title={secure ? undefined : TEXT.needsSecureContext}
                 onClick={() => { setMessage(null); void state().loadExamplePlan(); }}>
                 {terrainLoading !== null ? "Cargando…" : "Plan de ejemplo"}
               </button>
@@ -553,6 +605,7 @@ export function PlanningPanel() {
                       <span className="plan-sep" aria-hidden="true">·</span>{" "}
                       <span className="plan-network" title={NETWORK_TITLE}>{network}</span>
                     </button>
+                    {waiting && <PendingTerrain period={period} />}
                     {open && <PeriodDetail plan={plan} period={period} terrains={terrains} onClose={() => setOpenPeriod(null)} onMessage={setMessage} />}
                   </div>
                 );
@@ -604,7 +657,15 @@ export function PlanningPanel() {
               />
             </div>
 
-            {notice && <div className="plan-note" role="status">{notice}</div>}
+            {notice && (
+              <div className="plan-note plan-notice" role="status">
+                <span className="plan-notice-text">{notice}</span>
+                <button type="button" className="plan-icon-btn" aria-label="Cerrar aviso" title="Cerrar aviso"
+                  onClick={() => state().dismissNotice()}>
+                  <Icon><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Icon>
+                </button>
+              </div>
+            )}
           </>
         )}
 

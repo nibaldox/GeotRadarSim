@@ -104,6 +104,14 @@
 .plan-fig-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
 .plan-fig-value { flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; color: var(--text-primary); }
 
+/* F1: salida del período pendiente y aviso cerrable. */
+.plan-pending { grid-template-columns: minmax(0, 1fr); padding: 2px 4px 4px 18px; }
+.plan-pending .btn-compact { padding-inline: 4px; font-size: 11px; }
+.plan-item > .plan-confirm { margin: 2px 4px 4px 18px; }
+.plan-notice { display: flex; align-items: flex-start; gap: 6px; }
+.plan-notice-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.plan-secure-note { overflow-wrap: anywhere; }
+
 .plan-error { font-size: 12px; color: var(--error, #e74c3c); overflow-wrap: anywhere; }
 
 /* Confirmaciones en línea (ver un período, abrir un plan). */
