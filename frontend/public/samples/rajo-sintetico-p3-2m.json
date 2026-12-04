@@ -1,0 +1,175 @@
+{
+  "format": "geotradar-sample-dem",
+  "version": 1,
+  "name": "Rajo sintético de ejemplo P3",
+  "encoding": "uint16le",
+  "nx": 680,
+  "ny": 536,
+  "resolution": 2,
+  "origin": {
+    "x": 1021.3394775390625,
+    "y": 1000
+  },
+  "bounds": {
+    "min_x": 1021.3394775390625,
+    "min_y": 1000,
+    "min_z": 760.1656143131302,
+    "max_x": 2379.3394775390625,
+    "max_y": 2070,
+    "max_z": 1061.022216796875
+  },
+  "source_extent": {
+    "minX": 1021.3394775390625,
+    "maxX": 2380.60009765625,
+    "minY": 1000,
+    "maxY": 2070.550048828125,
+    "minZ": 760,
+    "maxZ": 1061.022216796875
+  },
+  "z0": 760.1656143131302,
+  "scale": 0.01,
+  "nodata": 65535,
+  "nodata_semantics": "0xFFFF = nodo sin puntos del STL cerca (el importador lo deja en NaN); se decodifica como NaN.",
+  "valid_cells": 320705,
+  "data": {
+    "file": "rajo-sintetico-p3-2m.bin",
+    "bytes": 728960,
+    "sha256": "d8c4c52b4f1db4ec8011c9294615486fde0eaec8f2d350b202849eb6d558b5b6"
+  },
+  "source": {
+    "file": "topo-sintetica-rajo.stl",
+    "sha256": "c335f6902922fa515167f73803b9c3c913857c45ac6bd7ef35faf919938eb55b",
+    "bytes": 32388084,
+    "triangles": 647760,
+    "header": "GeotRadarSim synthetic open pit v1"
+  },
+  "quantization": {
+    "max_abs_error_m": 0.0049999999999954525
+  },
+  "derivation": {
+    "from": "rajo-sintetico-p2-2m.bin",
+    "script": "frontend/scripts/build-sample-periods.mjs",
+    "method": "pushback por traslación de pared: z_k = min(z_(k-1), max(z_P0(p - w(p)·T), L_k))",
+    "bank_m": 15,
+    "platforms_m": {
+      "A": 879.2,
+      "B": 894.2
+    },
+    "pushbacks": {
+      "A": {
+        "center": [
+          2040,
+          1270
+        ],
+        "shift": [
+          74,
+          -67
+        ],
+        "coreHalf": 230,
+        "lateral": 130,
+        "inner": 20,
+        "innerTaper": 155,
+        "outerTaper": 60,
+        "outer": [
+          [
+            -340,
+            30
+          ],
+          [
+            -300,
+            75
+          ],
+          [
+            -260,
+            115
+          ],
+          [
+            -220,
+            160
+          ],
+          [
+            -180,
+            184
+          ],
+          [
+            -100,
+            182
+          ],
+          [
+            0,
+            190
+          ],
+          [
+            100,
+            202
+          ],
+          [
+            140,
+            202
+          ],
+          [
+            220,
+            184
+          ],
+          [
+            260,
+            169
+          ],
+          [
+            300,
+            107
+          ],
+          [
+            340,
+            30
+          ]
+        ]
+      },
+      "B": {
+        "center": [
+          2070,
+          1740
+        ],
+        "shift": [
+          100,
+          4
+        ],
+        "coreHalf": 110,
+        "lateral": 130,
+        "inner": -70,
+        "innerTaper": 155,
+        "outerTaper": 25,
+        "outer": [
+          [
+            -260,
+            30
+          ],
+          [
+            -180,
+            55
+          ],
+          [
+            -140,
+            80
+          ],
+          [
+            -100,
+            95
+          ],
+          [
+            -60,
+            95
+          ],
+          [
+            0,
+            100
+          ],
+          [
+            260,
+            100
+          ]
+        ]
+      }
+    }
+  }
+}

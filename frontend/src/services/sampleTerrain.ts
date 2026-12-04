@@ -20,6 +20,11 @@ export const SAMPLE_TERRAIN_NODATA = 0xffff;
 export const SAMPLE_TERRAIN_SCALE = 0.01;
 export const SAMPLE_TERRAIN_MANIFEST_FILE = "rajo-sintetico-2m.json";
 export const SAMPLE_TERRAIN_DATA_FILE = "rajo-sintetico-2m.bin";
+export const SAMPLE_PERIOD_ASSETS = [
+  { manifest: "rajo-sintetico-p1-2m.json", data: "rajo-sintetico-p1-2m.bin" },
+  { manifest: "rajo-sintetico-p2-2m.json", data: "rajo-sintetico-p2-2m.bin" },
+  { manifest: "rajo-sintetico-p3-2m.json", data: "rajo-sintetico-p3-2m.bin" },
+] as const;
 export const SAMPLE_TERRAIN_DIR = "samples/";
 export const SAMPLE_TERRAIN_LOAD_ERROR = "No se pudo cargar el terreno de ejemplo.";
 /** Prefix of the terrain IDs of the sample (the importer uses `dtm`). */
@@ -128,6 +133,7 @@ export function buildSampleTerrainManifest(input: {
   sourceExtent: TerrainPointExtent;
   source: SampleTerrainSource;
   name?: string;
+  dataFile?: string;
 }): SampleTerrainManifest {
   const { metadata, encoded } = input;
   if (metadata.grid_rows !== encoded.rows || metadata.grid_cols !== encoded.cols) {
@@ -149,7 +155,7 @@ export function buildSampleTerrainManifest(input: {
     nodata: SAMPLE_TERRAIN_NODATA,
     nodata_semantics: NODATA_SEMANTICS,
     valid_cells: encoded.validCells,
-    data: { file: SAMPLE_TERRAIN_DATA_FILE, bytes: encoded.bytes.byteLength, sha256: input.dataSha256 },
+    data: { file: input.dataFile ?? SAMPLE_TERRAIN_DATA_FILE, bytes: encoded.bytes.byteLength, sha256: input.dataSha256 },
     source: { ...input.source },
     quantization: { max_abs_error_m: encoded.maxAbsError },
   };
@@ -166,7 +172,7 @@ function requireFinite(obj: Record<string, unknown>, keys: string[], label: stri
 }
 
 /** Validate an untrusted manifest (the fetched JSON) and return it typed. */
-export function parseSampleTerrainManifest(json: unknown): SampleTerrainManifest {
+export function parseSampleTerrainManifest(json: unknown, expectedDataFile: string = SAMPLE_TERRAIN_DATA_FILE): SampleTerrainManifest {
   const fail = (what: string): never => {
     throw new Error(`Manifiesto de ejemplo inválido: ${what}`);
   };
@@ -197,7 +203,7 @@ export function parseSampleTerrainManifest(json: unknown): SampleTerrainManifest
   requireFinite(bounds, ["min_x", "min_y", "min_z", "max_x", "max_y", "max_z"], "bounds");
   requireFinite(extent, ["minX", "maxX", "minY", "maxY", "minZ", "maxZ"], "source_extent");
   requireFinite(quantization, ["max_abs_error_m"], "quantization");
-  if (data.file !== SAMPLE_TERRAIN_DATA_FILE) fail("data.file");
+  if (data.file !== expectedDataFile) fail("data.file");
   if (data.bytes !== (nx as number) * (ny as number) * 2) fail("data.bytes");
   if (typeof data.sha256 !== "string" || !SHA256_PATTERN.test(data.sha256)) fail("data.sha256");
   if (typeof source.sha256 !== "string" || !SHA256_PATTERN.test(source.sha256)) fail("source.sha256");
