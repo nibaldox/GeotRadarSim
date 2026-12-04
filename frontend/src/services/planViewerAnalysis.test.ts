@@ -30,6 +30,7 @@ import { createPlanPeriodTerrain, planEvaluationKey, planGroundZ } from "../util
 import { losResponseFromWasm } from "../utils/planLos";
 import type { PlanWasmLos } from "../utils/planLos";
 import { computeQualitySummary } from "../utils/qualityMetrics";
+import { freezeRadarScan } from "../utils/scanTime";
 import type { PlanWorkerRequest } from "../workers/planWorker";
 
 // ---- Terreno y LOS falsos (deterministas, por posición) ----
@@ -131,7 +132,7 @@ function params(spec: TeamSpec): PlanRadar["params"] {
   const overrides = { ...NO_OVERRIDES, ...spec.overrides };
   return {
     modelId: profile.model_id, modelName: profile.display_name, overrides,
-    scan: spec.scan == null ? { timeMin: 4, overridden: false, factorySweepDeg: 150 } : { timeMin: spec.scan, overridden: true, factorySweepDeg: 360 },
+    scan: freezeRadarScan(profile, spec.scan ?? null),
     effective: effectiveRadar(profile, overrides),
   };
 }

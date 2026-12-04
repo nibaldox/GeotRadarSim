@@ -122,13 +122,14 @@ function sameEffective(a: Effective, b: Effective): boolean {
 }
 
 /**
- * El escaneo congelado del plan frente al del perfil vivo, por valor y con `Object.is` (arbitraje B-04);
- * `null` solo iguala a `null`. No compara `factorySweepDeg`: los fixtures de `planViewerAnalysis.test.ts`
- * lo fijan en 150 sin importar el perfil y el arbitraje prohíbe cambiarlos (ver REPORT-F2, desvío 1).
+ * El escaneo congelado del plan frente al del perfil vivo, campo a campo y con `Object.is` (arbitraje B-04);
+ * `null` solo iguala a `null`. `factorySweepDeg` sale del sector de fábrica del perfil, que `sameEffective` no ve
+ * cuando el equipo tiene `azWidth` anulado (anexo F2).
  */
 function sameScan(live: AnalysisRadarScan | null, frozen: AnalysisRadarScan | null): boolean {
   if (live === null || frozen === null) return live === frozen;
-  return Object.is(live.timeMin, frozen.timeMin) && Object.is(live.overridden, frozen.overridden);
+  return Object.is(live.timeMin, frozen.timeMin) && Object.is(live.overridden, frozen.overridden) &&
+    Object.is(live.factorySweepDeg, frozen.factorySweepDeg);
 }
 
 /** Firma de vigencia (§14.4): se compara antes de cada cambio del store, después de cada `await` y antes de seleccionar. */

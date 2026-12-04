@@ -122,7 +122,7 @@ function params(spec: TeamSpec): PlanRadar["params"] {
   const overrides = { ...NO_OVERRIDES, ...spec.overrides };
   return {
     modelId: profile.model_id, modelName: profile.display_name, overrides,
-    scan: spec.scan == null ? { timeMin: 4, overridden: false, factorySweepDeg: 150 } : { timeMin: spec.scan, overridden: true, factorySweepDeg: 360 },
+    scan: freezeRadarScan(profile, spec.scan ?? null),
     effective: effectiveRadar(profile, overrides),
   };
 }
@@ -248,6 +248,40 @@ describe("B-04 · el tiempo de escaneo del perfil vivo se compara con el congela
     const outcome = await run();
     expect(outcome.status).toBe("failed");
     expect(requests).toHaveLength(0);
+  });
+
+  it("segunda vuelta: equipo con azWidth anulado y sector de fábrica del perfil alterado de 150° a 120° → `profile`", async () => {
+    const saved = saveCustomRadar({ ...CUSTOM_INPUT, apertureDeg: 150 }, getBuiltinRadars());
+    if (!saved.ok) throw new Error("no se pudo guardar el perfil propio");
+    const modelId = saved.radar.model_id;
+    const plan = seed([{ ...SPECS[0]! }, { model: modelId, at: [1200, 2150], overrides: { azWidth: 100 } }]);
+    expect(plan.radars[1]!.params.scan!.factorySweepDeg).toBe(150);
+    expect(planViewerPreflight().ok).toBe(true);
+    const before = JSON.stringify([analysis().history, analysis().selectedRadarId, analysis().radarPosition]);
+    const stored = JSON.parse(localStorage.getItem(CUSTOM_RADARS_STORAGE_KEY)!) as Array<Record<string, unknown>>;
+    stored[0]!.apertureDeg = 120;
+    localStorage.setItem(CUSTOM_RADARS_STORAGE_KEY, JSON.stringify(stored));
+    expect(freezeRadarScan(resolveRadar(modelId)!, null)!.factorySweepDeg).toBe(120);
+    expect(planViewerPreflight()).toEqual({ ok: false, code: "profile", message: PROFILE_TEXT_2 });
+    const outcome = await run();
+    expect(outcome.status).toBe("failed");
+    expect(outcome.message).toBe(PROFILE_TEXT_2);
+    expect(requests).toHaveLength(0);
+    expect(JSON.stringify([analysis().history, analysis().selectedRadarId, analysis().radarPosition])).toBe(before);
+  });
+
+  it("segunda vuelta: `factorySweepDeg` del plan distinto del vivo con el resto igual → `profile`", async () => {
+    seedCustom();
+    const plan = usePlanStore.getState().plan!;
+    const second = plan.radars[1]!;
+    const scan = { ...second.params.scan!, factorySweepDeg: 90 };
+    const radars = [plan.radars[0]!, { ...second, params: { ...second.params, scan } }];
+    usePlanStore.setState({ plan: { ...plan, radars } });
+    expect(planViewerPreflight()).toEqual({ ok: false, code: "profile", message: PROFILE_TEXT_2 });
+    const outcome = await run();
+    expect(outcome.status).toBe("failed");
+    expect(requests).toHaveLength(0);
+    expect(analysis().history).toHaveLength(0);
   });
 
   it("un tiempo modificado fuera de rango en el plan (vivo nulo, plan no nulo) también es `profile`", () => {
