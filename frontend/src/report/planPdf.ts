@@ -146,15 +146,35 @@ function textWidth(doc: jsPDF, s: string, size: number, style: Style = "normal")
   return doc.getTextWidth(winAnsiText(s));
 }
 
-/** Mayor tamaño (nunca bajo `min` ≥ 8 pt) con el que el texto cabe en `maxW`. */
-function fitSize(doc: jsPDF, s: string, size: number, maxW: number, style: Style = "normal", min = 11): number {
+const ELLIPSIS = "…";
+
+/**
+ * Texto que cabe en `maxW`: el mayor tamaño (nunca bajo `min` ≥ 8 pt) con el que entra; si ni a `min` entra, se recorta con
+ * «…» (que está en WinAnsi). El ancho se mide con el texto ya pasado por `winAnsiText`, igual que lo que se dibuja, y el
+ * corte se hace por puntos de código del texto en NFC, para que un símbolo que se dibuja con dos caracteres («≥» sale «>=») no
+ * quede partido por la mitad.
+ */
+function fitText(
+  doc: jsPDF, s: string, size: number, maxW: number, style: Style = "normal", min = 11,
+): { size: number; text: string } {
   let current = size;
   while (current > min && textWidth(doc, s, current, style) > maxW) current -= 1;
-  return current;
+  if (textWidth(doc, s, current, style) <= maxW) return { size: current, text: s };
+  const chars = [...s.normalize("NFC")];
+  const clipped = (n: number): string => `${chars.slice(0, n).join("").trimEnd()}${ELLIPSIS}`;
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (textWidth(doc, clipped(mid), current, style) <= maxW) low = mid;
+    else high = mid - 1;
+  }
+  return { size: current, text: clipped(low) };
 }
 
 function drawHeading(doc: jsPDF, s: string): void {
-  drawText(doc, s, M, 19, fitSize(doc, s, 19, W - 2 * M, "bold"), INK, "bold");
+  const fit = fitText(doc, s, 19, W - 2 * M, "bold");
+  drawText(doc, fit.text, M, 19, fit.size, INK, "bold");
   doc.setDrawColor("#cbd2dd");
   doc.setLineWidth(0.2);
   doc.line(M, 23, W - M, 23);
@@ -427,7 +447,8 @@ function drawCover(ctx: PdfContext, model: PlanReportModel): void {
   doc.setFillColor("#f5f6f8");
   doc.rect(x, y, width, height, "F");
   drawMap(ctx, model.periods[0]!, { x, y, w: width, h: height - 3 });
-  drawText(doc, model.title, M, 137, fitSize(doc, model.title, 22, W - 2 * M, "bold", 14), INK, "bold");
+  const title = fitText(doc, model.title, 22, W - 2 * M, "bold", 14);
+  drawText(doc, title.text, M, 137, title.size, INK, "bold");
   doc.setDrawColor("#406b98");
   doc.setLineWidth(0.6);
   doc.line(M, 141, 75, 141);
