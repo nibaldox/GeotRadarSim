@@ -34,7 +34,9 @@ export function PlanMarkers() {
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const terrainLoading = useTerrainStore((s) => s.loading);
-  const hiddenRadars = usePlanViewerRelations().filter((relation) => relation.shown).map((relation) => relation.radarId).join(",");
+  const relations = usePlanViewerRelations();
+  // La clave de dependencia es una cadena porque `usePlanViewerRelations()` devuelve un arreglo nuevo en cada llamada.
+  const shownKey = relations.filter((relation) => relation.shown).map((relation) => relation.radarId).join(",");
 
   const active = !!viewed && !!metadata && !!terrainKey && !terrainLoading &&
     terrainKey.terrain_id === viewed.terrainKey.terrain_id && terrainKey.epoch === viewed.terrainKey.epoch &&
@@ -46,10 +48,12 @@ export function PlanMarkers() {
     const terrain = terrains.get(viewed.periodId);
     if (!period || !terrain) return [];
     const bounds = metadata.bounds;
+    const hiddenRadars = new Set(shownKey === "" ? [] : shownKey.split(","));
     const result: PlanPin[] = [];
     plan.radars.forEach((radar, index) => {
       const entry = period.placements[index];
-      if (!entry || entry.radarId !== radar.id || entry.placement.kind !== "installed" || hiddenRadars.split(",").includes(radar.id)) return;
+      if (!entry || entry.radarId !== radar.id || entry.placement.kind !== "installed") return;
+      if (hiddenRadars.has(radar.id)) return;
       const { placement } = entry;
       const geometry = planRadarStatus(placement, terrain, plan.minedThresholdM);
       const operational = geometry.status === "OPERATIONAL";
@@ -61,7 +65,7 @@ export function PlanMarkers() {
       result.push({ name: `plan-radar-${radar.id}`, color: radar.color, opacity: operational ? 1 : NON_OPERATIONAL_OPACITY, position });
     });
     return result;
-  }, [active, hiddenRadars, metadata, plan, terrains, viewed]);
+  }, [active, shownKey, metadata, plan, terrains, viewed]);
 
   if (!active || !metadata || pins.length === 0) return null;
   const { core } = radarMarkerRadii(metadata.bounds);

@@ -20,6 +20,7 @@ import { planEvaluationKey, planViewedPeriod, usePlanStore } from "../store/plan
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { useVectorStore } from "../store/vectorStore";
+import type { AnalysisRadarScan } from "../types/api";
 import type { PlanPeriodId, PlanPlacement, PlanRadar, PlanRadarId, PlanRadarStatus } from "../types/plan";
 import { HISTORY_LIMIT, entryIdentity } from "../utils/analysisIdentity";
 import { planAzimuthInputs, planRadarStatus } from "../utils/planCalc";
@@ -118,6 +119,16 @@ function sameEffective(a: Effective, b: Effective): boolean {
   return a.min_range_m === b.min_range_m && a.max_range_m === b.max_range_m && a.elevation_min_deg === b.elevation_min_deg &&
     a.elevation_max_deg === b.elevation_max_deg && a.h_beam_width_deg === b.h_beam_width_deg && a.scan_pattern === b.scan_pattern &&
     (ra === null ? rb === null : rb !== null && ra[0] === rb[0] && ra[1] === rb[1]);
+}
+
+/**
+ * El escaneo congelado del plan frente al del perfil vivo, por valor y con `Object.is` (arbitraje B-04);
+ * `null` solo iguala a `null`. No compara `factorySweepDeg`: los fixtures de `planViewerAnalysis.test.ts`
+ * lo fijan en 150 sin importar el perfil y el arbitraje prohíbe cambiarlos (ver REPORT-F2, desvío 1).
+ */
+function sameScan(live: AnalysisRadarScan | null, frozen: AnalysisRadarScan | null): boolean {
+  if (live === null || frozen === null) return live === frozen;
+  return Object.is(live.timeMin, frozen.timeMin) && Object.is(live.overridden, frozen.overridden);
 }
 
 /** Firma de vigencia (§14.4): se compara antes de cada cambio del store, después de cada `await` y antes de seleccionar. */
@@ -222,9 +233,12 @@ export function planViewerPreflight(): Preflight {
       return refuse("profile", profileText(radar.number));
     }
     if (!sameEffective(live, channel) || !sameEffective(frozen, radar.params.effective)) return refuse("profile", profileText(radar.number));
+    // El tiempo de escaneo también es un parámetro del plan (B-04): el perfil de hoy debe congelar el mismo.
+    const scanOverride = radar.params.scan?.overridden ? radar.params.scan.timeMin : null;
+    const liveScan = freezeRadarScan(profile, scanOverride);
+    if (!sameScan(liveScan, radar.params.scan)) return refuse("profile", profileText(radar.number));
     teams.push({
-      radarId: radar.id, number: radar.number, params: radar.params, overrides,
-      scanOverride: radar.params.scan?.overridden ? radar.params.scan.timeMin : null,
+      radarId: radar.id, number: radar.number, params: radar.params, overrides, scanOverride,
       position: { x: placement.x, y: placement.y, z: placement.installGroundZ + placement.heightAboveGroundM },
     });
   }
@@ -267,11 +281,41 @@ export function planViewerRelations(): readonly PlanViewerRelation[] {
 }
 
 // ---- La corrida ----
-const SAFE_TEXT = /dtm-|los-job-|import-|stl-|sample-pit|plan-|\.stl|\.dxf|\/|\\/iu;
-/** Texto genérico del store para un fallo; nunca el texto crudo de un archivo ni un identificador interno. */
+/**
+ * Lista cerrada de textos del store que el aviso `failed` puede repetir (arbitraje B-01/B-02, R12).
+ * Son mensajes fijos en español, sin identificadores, nombres de archivo ni rutas.
+ * Origen de cada uno, en `frontend/src`: `store/analysisStore.ts` (líneas 388, 400, 537 y 551),
+ * `services/api.ts` (169, 172, 192, 197, 447, 458, 462, 602 y 87-89) y `workers/losWorker.ts` (91-94 y 745).
+ * Cualquier otro texto, incluido «No se encontró el terreno '…'», no agrega nada.
+ */
+export const PLAN_VIEWER_PASSTHROUGH: readonly (string | RegExp)[] = [
+  "La posición y los ajustes del radar deben ser números finitos.",
+  "Elige un modelo de radar y ubícalo antes de calcular.",
+  "Error al consultar el estado del trabajo.",
+  "Error desconocido.",
+  "No hay terreno cargado.",
+  "No se encontró el modelo de radar.",
+  "No se encontró el trabajo.",
+  "Las dimensiones de la malla del terreno no coinciden con los metadatos.",
+  "Los límites de rango LOS deben ser finitos, no negativos y estar en orden.",
+  "Los límites de elevación LOS deben ser finitos, estar entre -90 y 90, y estar en orden.",
+  "El centro del azimut debe ser un número finito.",
+  "La apertura del azimut debe ser un número finito mayor que 0.",
+  "El motor WebAssembly se quedó sin memoria o falló internamente. Vuelva a intentarlo con un terreno más pequeño.",
+  // Presupuesto de tiempo de la línea de visión: el mensaje que pide aumentar el tamaño de celda (m).
+  new RegExp("^El análisis LOS superó el tiempo máximo de \\d{1,4} segundos y fue cancelado\\. " +
+    "Aumente el tamaño de celda \\(m\\), reduzca el área o disminuya el alcance del radar " +
+    "e intente nuevamente\\.$", "u"),
+  new RegExp("^El cálculo de visibilidad LOS excedió el tiempo máximo de ejecución \\(\\d{1,4} segundos\\)\\. " +
+    "Reduzca el área del terreno, aumente la resolución o disminuya el alcance del radar " +
+    "y vuelva a intentarlo\\.$", "u"),
+];
+const isPassthroughText = (text: string): boolean =>
+  PLAN_VIEWER_PASSTHROUGH.some((item) => (typeof item === "string" ? item === text : item.test(text)));
+/** Texto genérico del store para un fallo: solo si está en la lista cerrada; si no, nada. */
 function genericStoreText(): string {
   const text = useAnalysisStore.getState().error;
-  return typeof text === "string" && text.length > 0 && text.length <= 160 && !SAFE_TEXT.test(text) ? ` ${text}` : "";
+  return typeof text === "string" && isPassthroughText(text) ? ` ${text}` : "";
 }
 
 export async function analyzeViewedPeriod(opts: {
