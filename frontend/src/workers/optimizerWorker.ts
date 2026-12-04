@@ -58,6 +58,8 @@ export interface OptimizerJobRequest {
   readonly heightAboveGroundM: number;
   readonly timeBudgetS: number;
   readonly aoi?: { readonly polygon: AoiPolygon; readonly profile: OptimizerAoiProfile };
+  /** Plan de períodos (§5.2): máscara `rows·cols` de nodos que no pueden ser candidatos; se pasa tal cual a `optimizeCoarse`. */
+  readonly excludedNodes?: Uint8Array;
   /** Tests only: force the coarse factor. */
   readonly coarseFactor?: number;
   /** R8-FIX C4: echoed in every progress message so a listener can tell runs apart. */
@@ -242,6 +244,7 @@ function runOptimizerJobInner(request: OptimizerJobRequest, deps: OptimizerJobDe
     fixed: request.fixed.map((f) => f.position),
     sampleCoarseSurface,
     ...(request.aoi ? { aoi: { polygon: request.aoi.polygon, profile: request.aoi.profile } } : {}),
+    ...(request.excludedNodes !== undefined ? { excludedNodes: request.excludedNodes } : {}),
   };
 
   // 1. Calibration: the first LOS of the run (fixed radars come first), then stop.

@@ -17,6 +17,10 @@
  * after every `runAnalysisAndWait`; any difference is `SUPERSEDED`. Each `C#` keeps the signature
  * it was verified with. C2: a failure during the verification lists, as `left_in_history`, the
  * `[A#]` this call already inserted (they are valid analyses; the store has no remove-by-ID).
+ *
+ * Plan de períodos (DESIGN §5.2, §14.4): `options.exclusion` pasa una máscara de nodos que se minan
+ * después; su hash entra en la firma de la corrida (sin exclusión la firma queda igual). El candado de
+ * módulo es compartido con «Analizar en el visor» (`acquirePlacementRunLock` / `placementRunOwner`).
  */
 
 import { useAnalysisStore } from "../store/analysisStore";
@@ -37,6 +41,7 @@ import { normalizeAzimuthRangeForWorker } from "../workers/optimizerWorker";
 import type { CandidateSet, OptimizerObjective } from "../utils/optimizer/types";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import type { RadarConfig } from "../types/api";
+import type { PlanExclusion } from "../utils/planCalc";
 import type { ToolContext, ConfirmationRequest, ToolEnvelope } from "./toolEnvelope";
 import {
   activeTerrain,
@@ -171,10 +176,21 @@ const progressListeners = new Set<ProgressListener>();
 let runCounter = 0;
 
 // ---------------------------------------------------------------------------
-// R15b F2 · one suggestion at a time (every caller shares this module-level lock)
+// R15b F2 · one run at a time (every caller shares this module-level lock). §14.4: the lock is also
+// taken by «Analizar en el visor» (`"plan-viewer"`), so one owner that does not release blocks both.
 
 export const SUGGESTION_BUSY_MESSAGE = "Ya hay una sugerencia de ubicación en curso.";
-let activeSuggestion: symbol | null = null;
+export const PLAN_VIEWER_BUSY_MESSAGE = "Ya hay un análisis del plan en curso.";
+/** §5.2: the plan exclusion belongs to another terrain (or grid) than the active one. */
+export const EXCLUSION_STALE_MESSAGE = "La exclusión del plan pertenece a otro terreno; vuelve a ver el período.";
+/** §5.2: one sentence for the confirmation and for the panel («Se excluyen N posiciones que se minan…»). */
+export function exclusionSummary(count: number): string {
+  return count === 1
+    ? "Se excluye 1 posición que se mina en los períodos siguientes."
+    : `Se excluyen ${count} posiciones que se minan en los períodos siguientes.`;
+}
+export type PlacementRunOwner = "suggestion" | "plan-viewer";
+let activeLock: { token: symbol; owner: PlacementRunOwner } | null = null;
 const lockListeners = new Set<() => void>();
 const notifyLock = () => {
   for (const listener of [...lockListeners]) {
@@ -185,9 +201,28 @@ const notifyLock = () => {
     }
   }
 };
-/** True while a `suggest_radar_positions` run (from any caller) is active. */
+/**
+ * Takes the shared lock; null when someone holds it. The returned function releases it and is
+ * idempotent: a late second call never frees the lock of a later owner. Release it in a `finally`.
+ */
+export function acquirePlacementRunLock(owner: PlacementRunOwner): (() => void) | null {
+  if (activeLock !== null) return null;
+  const token = Symbol(owner);
+  activeLock = { token, owner };
+  notifyLock();
+  return () => {
+    if (activeLock?.token !== token) return;
+    activeLock = null;
+    notifyLock();
+  };
+}
+/** Who holds the lock (for the BUSY text), or null when it is free. */
+export function placementRunOwner(): PlacementRunOwner | null {
+  return activeLock?.owner ?? null;
+}
+/** True while the shared lock is taken: a `suggest_radar_positions` run or «Analizar en el visor». */
 export function isSuggestionRunning(): boolean {
-  return activeSuggestion !== null;
+  return activeLock !== null;
 }
 /** The panel re-renders on lock changes to disable «Calcular sugerencia» (`useSyncExternalStore`). */
 export function subscribeSuggestionLock(listener: () => void): () => void {
@@ -328,6 +363,8 @@ interface RunSnapshot {
   aoi: { terrainKey: { terrain_id: string; epoch: number } | null; vertices: Array<[number, number]>; hash: string } | null;
   /** WP15b: false when the caller chose not to use the drawn area; AOI changes are then ignored. */
   aoiUsed: boolean;
+  /** Plan exclusion frozen at the start (key + mask hash), or null without one (§5.2, R9). */
+  exclusion: { terrainKey: { terrain_id: string; epoch: number }; hash: string } | null;
 }
 
 /** FNV-1a 32-bit, hex; only used to make the AOI part of the signature compact and comparable. */
@@ -351,6 +388,9 @@ function aoiSignatureOf(aoi: { polygon: { vertices: readonly { x: number; y: num
   };
 }
 
+const exclusionSignatureOf = (exclusion: PlanExclusion | null): RunSnapshot["exclusion"] =>
+  exclusion ? { terrainKey: { terrain_id: exclusion.terrainKey.terrain_id, epoch: exclusion.terrainKey.epoch }, hash: exclusion.hash } : null;
+
 function snapshotSignature(run: RunSnapshot): string {
   const o = run.overrides;
   return JSON.stringify([
@@ -358,11 +398,13 @@ function snapshotSignature(run: RunSnapshot): string {
     o.rangeMin, o.rangeMax, o.elMin, o.elMax, o.azCenter, o.azWidth,
     run.policy.mediumMin, run.policy.highMin, run.metric, run.fixedIds,
     run.aoi ? [run.aoi.terrainKey?.terrain_id ?? null, run.aoi.terrainKey?.epoch ?? null, run.aoi.hash, run.aoi.vertices] : null,
+    // §5.2: the element exists only with an exclusion, so without one the signature is byte for byte the old one.
+    ...(run.exclusion ? [["excl", run.exclusion.terrainKey.terrain_id, run.exclusion.terrainKey.epoch, run.exclusion.hash]] : []),
   ]);
 }
 
 /** The same signature read from the live stores; fixed radars that left the history drop out. */
-function liveSignature(run: RunSnapshot): string {
+function liveSignature(run: RunSnapshot, exclusion: (() => PlanExclusion | null) | undefined): string {
   const terrain = activeTerrain();
   if (!terrain) return "no-terrain";
   const s = useAnalysisStore.getState();
@@ -378,6 +420,8 @@ function liveSignature(run: RunSnapshot): string {
     fixedIds: run.fixedIds.filter((id) => present.has(id)),
     aoi: run.aoiUsed ? aoiSignatureOf(aoi.polygon ? aoi : null) : null,
     aoiUsed: run.aoiUsed,
+    // The plan can change while the run is in flight: ask again and compare the hash (R9).
+    exclusion: run.exclusion ? exclusionSignatureOf(exclusion?.() ?? null) : null,
   });
 }
 
@@ -422,6 +466,11 @@ export interface SuggestToolImpl {
 export interface SuggestRadarPositionsOptions {
   /** Read at confirmation and at the start of each run; false ignores the drawn area. Default: true. */
   useAoi?: () => boolean;
+  /**
+   * Plan de períodos (§5.2): nodos que se minan en los períodos siguientes. Se lee UNA vez al empezar la
+   * corrida y se congela; después solo se vuelve a leer para comparar su hash (`SUPERSEDED` si cambió).
+   */
+  exclusion?: () => PlanExclusion | null;
 }
 
 export function createSuggestRadarPositions(
@@ -455,25 +504,25 @@ export function createSuggestRadarPositions(
       const base = `Buscaré hasta ${k} posiciones con el optimizador y verificaré cada una con una línea de visión a resolución completa; ` +
         `cada verificación se agrega al historial y cambia la posición del radar.`;
       const aoi = useAoi() && useAoiStore.getState().polygon ? " Con el área a monitorear, también se fija el centro del azimut del radar." : "";
-      if (displaced.length === 0) return { kind: "long_running", effect: base + aoi };
+      const excluded = options.exclusion?.() ?? null;
+      const exclusionText = excluded ? ` ${exclusionSummary(excluded.count)}` : "";
+      if (displaced.length === 0) return { kind: "long_running", effect: base + aoi + exclusionText };
       return {
         kind: "destructive",
-        effect: `${base}${aoi} El historial quedará lleno: se descartarán ${displaced.length} análisis antiguos (${displaced.map((r) => r.ref ?? "sin ref").join(", ")}).`,
+        effect: `${base}${aoi}${exclusionText} El historial quedará lleno: se descartarán ${displaced.length} análisis antiguos (${displaced.map((r) => r.ref ?? "sin ref").join(", ")}).`,
       };
     },
     execute: async (args, ctx) => {
       // F2: a second run while one is active is BUSY; the lock is released on every exit (finally).
-      if (activeSuggestion !== null) return failEnvelope(ctx.step, "BUSY", SUGGESTION_BUSY_MESSAGE, { retryable: true });
-      const token = Symbol("suggestion");
-      activeSuggestion = token;
-      notifyLock();
+      const release = acquirePlacementRunLock("suggestion");
+      if (release === null) {
+        const text = placementRunOwner() === "plan-viewer" ? PLAN_VIEWER_BUSY_MESSAGE : SUGGESTION_BUSY_MESSAGE;
+        return failEnvelope(ctx.step, "BUSY", text, { retryable: true });
+      }
       try {
         return await executeRun(args, ctx);
       } finally {
-        if (activeSuggestion === token) {
-          activeSuggestion = null;
-          notifyLock();
-        }
+        release();
       }
     },
   };
@@ -490,6 +539,12 @@ export function createSuggestRadarPositions(
       const plan = planOf(args);
       if (typeof plan === "string") return failEnvelope(ctx.step, "INVALID_ARGUMENT", plan);
       const terrain = activeTerrain()!;
+      // §5.2: read once and frozen; it must belong to the active terrain and to its grid.
+      const exclusion = options.exclusion?.() ?? null;
+      if (exclusion !== null && (!sameKey(exclusion.terrainKey, terrain.key) ||
+          !(exclusion.mask instanceof Uint8Array) || exclusion.mask.length !== terrain.metadata.grid_rows * terrain.metadata.grid_cols)) {
+        return failEnvelope(ctx.step, "STALE_REF", EXCLUSION_STALE_MESSAGE);
+      }
       const state = useAnalysisStore.getState();
       const profile = state.radars.find((r) => r.model_id === state.selectedRadarId) ?? null;
       if (!profile) return failEnvelope(ctx.step, "NO_PROFILE", "Primero selecciona un perfil de radar.");
@@ -565,6 +620,7 @@ export function createSuggestRadarPositions(
         fixedIds: fixedEntries.map((e) => e.snapshot!.analysisId!),
         aoi: aoiSignatureOf(aoiState.polygon ? aoiState : null),
         aoiUsed,
+        exclusion: exclusionSignatureOf(exclusion),
       };
       runCounter += 1;
       const runId = `optim-${runCounter}`;
@@ -588,10 +644,12 @@ export function createSuggestRadarPositions(
         heightAboveGroundM: plan.heightAboveGroundM,
         timeBudgetS: plan.timeBudgetS,
         ...(aoi ? { aoi } : {}),
+        // A copy: the frozen mask cannot change under the run even if the caller reuses its array.
+        ...(exclusion ? { excludedNodes: exclusion.mask.slice() } : {}),
       };
       /** The live app still matches the snapshot; `azCenter` is the value the tool itself expects now. */
       const current = (azCenter: number | null): boolean =>
-        liveSignature(run) === snapshotSignature({ ...run, overrides: { ...run.overrides, azCenter } });
+        liveSignature(run, options.exclusion) === snapshotSignature({ ...run, overrides: { ...run.overrides, azCenter } });
 
       const outcome = await runner(request, {
         signal: ctx.signal,
@@ -621,7 +679,11 @@ export function createSuggestRadarPositions(
       }
       const coarse = job.coarse!;
       if (job.status !== "OK" || !coarse.greedy || coarse.greedy.selected.length === 0) {
-        const message = coarse.aoi?.message ??
+        // With a plan exclusion, an empty pool is explained by the exclusion (its reason comes from the optimizer).
+        const noCandidates = exclusion && job.status === "NO_CANDIDATES"
+          ? coarse.candidateGeneration.fallbackReason ?? "Todas las posiciones candidatas se minan o quedan sin datos en los períodos siguientes."
+          : null;
+        const message = coarse.aoi?.message ?? noCandidates ??
           (job.status === "NO_CANDIDATES" ? "No hay posiciones candidatas en este terreno." : "Ninguna posición candidata agrega cobertura con la métrica elegida.");
         return failEnvelope(ctx.step, "ANALYSIS_FAILED", message);
       }

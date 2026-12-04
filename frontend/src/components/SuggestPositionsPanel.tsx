@@ -14,7 +14,12 @@ import { mergeResults, useAnalysisStore } from "../store/analysisStore";
 import type { HistoryEntry } from "../store/analysisStore";
 import { useAoiStore } from "../store/aoiStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
+import { usePlanStore } from "../store/planStore";
 import { useTerrainStore } from "../store/terrainStore";
+import { aoiMaskFingerprint } from "../utils/aoi/aoiMask";
+import { planExclusionMask } from "../utils/planCalc";
+import type { PlanExclusion } from "../utils/planCalc";
+import type { PlanPeriodTerrain } from "../types/plan";
 import { computeQualitySummary, metricLabel } from "../utils/qualityMetrics";
 import type { QualityMetric } from "../utils/qualityMetrics";
 import type { AnalysisSnapshot } from "../types/api";
@@ -23,9 +28,13 @@ import { currentTerrainKey, factoryAzimuth, historyFor } from "../placement/appS
 import { PlacementRefMap } from "../placement/refs";
 import { TOOL_SPECS } from "../placement/schemas";
 import {
+  EXCLUSION_STALE_MESSAGE,
+  PLAN_VIEWER_BUSY_MESSAGE,
   SUGGESTION_BUSY_MESSAGE,
   createSuggestRadarPositions,
+  exclusionSummary,
   isSuggestionRunning,
+  placementRunOwner,
   subscribeOptimizerProgress,
   subscribeSuggestionLock,
 } from "../placement/suggestPositions";
@@ -78,6 +87,51 @@ const sameKey = (a: TerrainKey | null | undefined, b: TerrainKey | null | undefi
   !!a && !!b && a.terrain_id === b.terrain_id && a.epoch === b.epoch;
 
 export const AREA_CHANGED_MESSAGE = "El área a monitorear cambió; revisa las opciones y vuelve a calcular.";
+export const PLAN_CHANGED_MESSAGE = "El plan cambió; revisa las opciones y vuelve a calcular.";
+export const EXCLUSION_LABEL = "No usar posiciones que se minan después";
+
+/** Inputs of the last exclusion mask: it is rebuilt only when the period in view, the later terrains or the threshold change. */
+interface ExclusionCache {
+  inputs: readonly PlanPeriodTerrain[];
+  thresholdM: number;
+  key: TerrainKey;
+  value: PlanExclusion;
+}
+
+/**
+ * DESIGN §5.2: the nodes of the period in view that stop being operational in a later period with a
+ * terrain. Null unless `planStore.viewed` is current (its key is the active terrain's and the period's
+ * grid is the one the viewer shows) and at least one later period has a terrain. The same object (and
+ * hash) comes back while nothing that feeds the mask changes, so the run signature can compare it cheaply.
+ */
+function planExclusionNow(cache: { current: ExclusionCache | null }): PlanExclusion | null {
+  const { plan, terrains, viewed } = usePlanStore.getState();
+  const terrain = useTerrainStore.getState();
+  if (!plan || !viewed || !terrain.terrainKey || terrain.loading || !sameKey(viewed.terrainKey, terrain.terrainKey)) return null;
+  const index = plan.periods.findIndex((p) => p.id === viewed.periodId);
+  const current = terrains.get(viewed.periodId);
+  if (index < 0 || !current || current.grid !== terrain.grid) return null;
+  const later = plan.periods.slice(index + 1).flatMap((p) => {
+    const t = terrains.get(p.id);
+    return t ? [t] : [];
+  });
+  if (later.length === 0) return null;
+  const inputs = [current, ...later];
+  const hit = cache.current;
+  if (hit && hit.thresholdM === plan.minedThresholdM && sameKey(hit.key, viewed.terrainKey) &&
+      hit.inputs.length === inputs.length && inputs.every((t, i) => t === hit.inputs[i])) return hit.value;
+  let mask: Uint8Array;
+  try {
+    mask = planExclusionMask(current, later, plan.minedThresholdM);
+  } catch {
+    return null;
+  }
+  let count = 0;
+  for (let i = 0; i < mask.length; i++) count += mask[i]!;
+  const value: PlanExclusion = { mask, terrainKey: { terrain_id: viewed.terrainKey.terrain_id, epoch: viewed.terrainKey.epoch }, hash: aoiMaskFingerprint(mask), count };
+  cache.current = { inputs, thresholdM: plan.minedThresholdM, key: { ...viewed.terrainKey }, value };
+  return value;
+}
 
 /** Parses `left_in_history: [A1, A2]` from the envelope hint. */
 export function leftInHistoryRefs(hint: string | undefined): string[] {
@@ -128,12 +182,14 @@ export function errorText(
     case "INVALID_ARGUMENT":
       return `Revisa las opciones: ${clean(message)}`;
     case "BUSY":
+      if (message === PLAN_VIEWER_BUSY_MESSAGE) return "Hay un análisis del plan en curso; espera a que termine y vuelve a intentarlo.";
       return message === SUGGESTION_BUSY_MESSAGE
         ? "Ya hay una sugerencia de ubicación en curso; espera a que termine."
         : "Hay un análisis en curso; espera a que termine y vuelve a intentarlo.";
     case "REF_EXHAUSTED":
       return `Se agotaron los identificadores de análisis de esta sesión; recarga la app para seguir.${leftNote}`;
     case "STALE_REF":
+      if (message === EXCLUSION_STALE_MESSAGE) return message;
       return "El terreno, el área o el historial cambiaron desde que pediste la sugerencia; vuelve a calcularla.";
     case "NO_TERRAIN":
     case "TERRAIN_TRANSITIONING":
@@ -169,10 +225,16 @@ export function SuggestPositionsPanel() {
   const aoiPolygon = useAoiStore((s) => s.polygon);
   const aoiKey = useAoiStore((s) => s.terrainKey);
   const policy = useQualityPolicyStore((s) => s.policy);
+  // Plan por períodos: la casilla de exclusión solo existe con un período a la vista (§5.2).
+  const planViewed = usePlanStore((s) => s.viewed);
+  usePlanStore((s) => s.plan);
+  usePlanStore((s) => s.terrains);
+  const exclusionCache = useRef<ExclusionCache | null>(null);
 
   const [k, setK] = useState(1);
   const [objective, setObjective] = useState<Objective>("USEFUL_INCIDENCE");
   const [aoiChoice, setAoiChoice] = useState<boolean | null>(null);
+  const [exclusionChoice, setExclusionChoice] = useState<boolean | null>(null);
   const [keepSelected, setKeepSelected] = useState(false);
   const [separation, setSeparation] = useState(String(SEPARATION_SCHEMA.default));
   const [status, setStatus] = useState<Status>("idle");
@@ -188,11 +250,17 @@ export function SuggestPositionsPanel() {
   const busy = loading || multiLoading;
   const areaOnTerrain = !!aoiPolygon && sameKey(aoiKey, terrainKey);
   const useArea = areaOnTerrain && (aoiChoice ?? true);
+  const exclusionNow = planViewed ? planExclusionNow(exclusionCache) : null;
+  const useExclusion = exclusionNow !== null && (exclusionChoice ?? true);
   // F1: the run reads the value frozen at «Calcular», never the live checkbox.
   const frozenUseAoi = useRef(false);
+  const frozenUseExclusion = useRef(false);
+  const frozenExclusionHash = useRef<string | null>(null);
   const frozenArea = useRef<string | null>(null);
   // F2: the module lock is shared by every caller; F5: no second run inside one render cycle.
   const lockHeld = useSyncExternalStore(subscribeSuggestionLock, isSuggestionRunning);
+  const lockOwner = useSyncExternalStore(subscribeSuggestionLock, placementRunOwner);
+  const busyMessage = lockOwner === "plan-viewer" ? PLAN_VIEWER_BUSY_MESSAGE : SUGGESTION_BUSY_MESSAGE;
   const runningRef = useRef(false);
   const statusRef = useRef<Status>("idle");
 
@@ -201,7 +269,11 @@ export function SuggestPositionsPanel() {
     candidateSignature,
     isLiveAnalysis: (key, analysisId) => historyFor(key).some((entry) => entry.snapshot?.analysisId === analysisId),
   }), []);
-  const tool = useMemo(() => createSuggestRadarPositions(refs, candidateSignature, { useAoi: () => frozenUseAoi.current }), [refs]);
+  const tool = useMemo(() => createSuggestRadarPositions(refs, candidateSignature, {
+    useAoi: () => frozenUseAoi.current,
+    // Frozen at «Calcular»; each read answers with the live plan so a change during the run is detected (R9).
+    exclusion: () => (frozenUseExclusion.current ? planExclusionNow(exclusionCache) : null),
+  }), [refs]);
 
   const generation = useRef(0);
   const controller = useRef<AbortController | null>(null);
@@ -230,6 +302,12 @@ export function SuggestPositionsPanel() {
     if (statusRef.current !== "idle" || runningRef.current) return;
     setAoiChoice(null);
   }, [aoiPolygon, aoiKey]);
+
+  // A different period in view resets the checkbox to its default (checked), unless a run or confirmation is open.
+  useEffect(() => {
+    if (statusRef.current !== "idle" || runningRef.current) return;
+    setExclusionChoice(null);
+  }, [planViewed]);
 
   // `history` (subscribed above) keeps the cards and the fixed-radar choice in step with the store.
   const selectedEntries = terrainKey ? historyFor(terrainKey).filter((e) => history.includes(e) && e.selected && e.snapshot?.analysisId) : [];
@@ -316,12 +394,14 @@ export function SuggestPositionsPanel() {
   const onCalculate = () => {
     if (runningRef.current || pendingArgs.current !== null || statusRef.current !== "idle") return; // F5
     if (isSuggestionRunning()) {
-      setError(errorText("BUSY", SUGGESTION_BUSY_MESSAGE));
+      setError(errorText("BUSY", busyMessage));
       return;
     }
     setError(null);
-    // F1: freeze every option of the form, including whether the area is used.
+    // F1: freeze every option of the form, including whether the area is used and the plan exclusion.
     frozenUseAoi.current = useArea;
+    frozenUseExclusion.current = useExclusion;
+    frozenExclusionHash.current = useExclusion ? exclusionNow!.hash : null;
     frozenArea.current = useArea ? areaSignature(aoiPolygon, aoiKey) : null;
     const args = buildArgs();
     if (typeof args === "string") {
@@ -353,6 +433,12 @@ export function SuggestPositionsPanel() {
     if (frozenUseAoi.current && areaSignature(live.polygon, live.terrainKey) !== frozenArea.current) {
       setStatus("idle");
       setError(AREA_CHANGED_MESSAGE);
+      return;
+    }
+    // The plan the user confirmed must still be the current one (same mask).
+    if (frozenUseExclusion.current && (planExclusionNow(exclusionCache)?.hash ?? null) !== frozenExclusionHash.current) {
+      setStatus("idle");
+      setError(PLAN_CHANGED_MESSAGE);
       return;
     }
     statusRef.current = "running";
@@ -496,7 +582,7 @@ export function SuggestPositionsPanel() {
         ) : status === "confirm" ? (
           <div className="suggest-confirm" role="alertdialog" aria-label="Confirmar la sugerencia">
             <div>{pendingEffect}</div>
-            {lockHeld && <div className="suggest-note">{SUGGESTION_BUSY_MESSAGE}</div>}
+            {lockHeld && <div className="suggest-note">{busyMessage}</div>}
             <div className="suggest-actions">
               <button type="button" className="btn-compact primary" onClick={onConfirm} disabled={lockHeld}>Continuar</button>
               <button type="button" className="btn-compact" onClick={() => { pendingArgs.current = null; setPendingEffect(null); setStatus("idle"); }}>Cancelar</button>
@@ -532,6 +618,17 @@ export function SuggestPositionsPanel() {
               />
               Usar el área a monitorear
             </label>
+            {exclusionNow && (
+              <>
+                <div className="suggest-exclusion field-row">
+                  <label className="suggest-check">
+                    <input type="checkbox" checked={useExclusion} onChange={(e) => setExclusionChoice(e.target.checked)} />
+                    {EXCLUSION_LABEL}
+                  </label>
+                </div>
+                {useExclusion && <div className="suggest-note">{exclusionSummary(exclusionNow.count)}</div>}
+              </>
+            )}
             <label className="suggest-check">
               <input type="checkbox" checked={keepSelected} onChange={(e) => setKeepSelected(e.target.checked)} />
               Conservar los radares seleccionados en el historial
@@ -548,7 +645,7 @@ export function SuggestPositionsPanel() {
               />
             </label>
             {!selectedRadarId && <div className="suggest-note">Selecciona un perfil de radar para calcular.</div>}
-            {lockHeld && <div className="suggest-note">{SUGGESTION_BUSY_MESSAGE}</div>}
+            {lockHeld && <div className="suggest-note">{busyMessage}</div>}
             <button type="submit" className="btn-compact primary" disabled={!selectedRadarId || lockHeld}>Calcular sugerencia</button>
           </form>
         )}

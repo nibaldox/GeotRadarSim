@@ -96,6 +96,12 @@ export interface CoarseOptimizationInput {
   readonly isCancelled?: () => boolean;
   /** WP14: area to monitor (fine mask on `source` plus the effective profile limits). */
   readonly aoi?: OptimizerAoiInput;
+  /**
+   * Plan de períodos (DESIGN §5.2): máscara de nodos de `source` que no pueden ser candidatos
+   * (`rows·cols`, fila mayor, 1 = excluido). Se descarta antes del adelgazamiento y antes del filtro
+   * del área. Sin ella, la salida es idéntica a la de siempre.
+   */
+  readonly excludedNodes?: Uint8Array;
 }
 
 /**
@@ -159,6 +165,10 @@ const AOI_MESSAGES: Readonly<Record<AoiNoCandidatesReason | "AOI_TOO_SMALL", str
   AOI_OUT_OF_RANGE: "Ninguna posición candidata fuera del área queda dentro del alcance mínimo y máximo del perfil respecto del área.",
   AOI_TOO_SMALL: "El área a monitorear es más chica que la grilla gruesa del optimizador: no contiene ningún nodo de esa grilla.",
 };
+const EXCLUSION_FALLBACK_REASON =
+  "Ninguna berma ni borde se conserva en los períodos siguientes; se usa una grilla regular de nodos que se conservan.";
+const EXCLUSION_EMPTY_REASON = "Todas las posiciones candidatas se minan o quedan sin datos en los períodos siguientes.";
+const EXCLUSION_AOI_SUFFIX = " y que se conserven en los períodos siguientes";
 const NO_COVERAGE_MESSAGE = "Ninguna ubicación candidata ve el área con la métrica elegida.";
 const NO_COVERAGE_WITH_FIXED_MESSAGE =
   "Ninguna ubicación candidata agrega cobertura del área a la de los radares fijos con la métrica elegida.";
@@ -177,6 +187,19 @@ function checkOutputSize(output: LosCellOutput, coarse: CoarseGrid, subject: Los
   }
 }
 
+/** `excludedNodes`: Uint8Array de `rows·cols` con solo 0 y 1; si no, RangeError antes de cualquier LOS. */
+function validateExcludedNodes(mask: unknown, rows: number, cols: number): Uint8Array {
+  if (!(mask instanceof Uint8Array)) throw new RangeError("Excluded nodes must be a Uint8Array");
+  if (mask.length !== rows * cols) {
+    throw new RangeError(`Excluded nodes must have ${rows * cols} entries (rows × cols), got ${mask.length}`);
+  }
+  for (let idx = 0; idx < mask.length; idx++) {
+    const value = mask[idx]!;
+    if (value !== 0 && value !== 1) throw new RangeError(`Excluded nodes value ${value} at node ${idx} is not 0 or 1`);
+  }
+  return mask;
+}
+
 export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizationResult {
   const objective = input.objective ?? DEFAULT_OPTIMIZER_OBJECTIVE;
   const heightAboveGroundM = input.heightAboveGroundM ?? DEFAULT_HEIGHT_ABOVE_GROUND_M;
@@ -187,6 +210,7 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
   });
   const [rows, cols] = validateOptimizerGrid(input.source, "Optimizer DEM");
   if (typeof input.los !== "function") throw new TypeError("An LOS scorer must be injected");
+  const excluded = input.excludedNodes === undefined ? null : validateExcludedNodes(input.excludedNodes, rows, cols);
   const fixed = input.fixed ?? [];
   for (const position of fixed) {
     if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) {
@@ -222,7 +246,7 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
   const tested = aoiInput ? new Uint8Array(rows * cols) : null;
   const { min_x: originX, min_y: originY } = input.source.bounds;
   const resolution = input.source.resolution;
-  const nodeFilter = aoiMask && inRange ? (idx: number): boolean => {
+  const aoiFilter = aoiMask && inRange ? (idx: number): boolean => {
     if (aoiMask[idx] === 1) {
       tested![idx] = 1;
       return false;
@@ -232,6 +256,16 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
     tested![idx] = Math.max(tested![idx]!, ok ? 3 : 2);
     return ok;
   } : undefined;
+  // Plan exclusion first (DESIGN §5.2), then the AOI filter; `exclusionHits` tells the AOI reason apart.
+  let exclusionHits = 0;
+  const nodeFilter = excluded || aoiFilter ? (idx: number): boolean => {
+    if (excluded && excluded[idx] === 1) {
+      exclusionHits++;
+      return false;
+    }
+    return aoiFilter ? aoiFilter(idx) : true;
+  } : undefined;
+  const suffix = excluded ? EXCLUSION_AOI_SUFFIX : "";
   const generation = generateCandidates(input.source, {
     candidateSet: input.candidateSet,
     minSeparationM,
@@ -239,14 +273,18 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
     params: input.candidateParams,
     // Last coarse node is the last multiple of f: nothing beyond it is represented.
     extentNodes: { rows: (coarse.rows - 1) * factor + 1, cols: (coarse.cols - 1) * factor + 1 },
-    ...(nodeFilter ? {
+    ...(nodeFilter ? (aoiFilter ? {
       nodeFilter,
       openGround: true,
-      nodeFilterFallbackReason: "Ninguna berma ni borde queda fuera del área a monitorear y dentro del alcance del perfil; " +
+      nodeFilterFallbackReason: "Ninguna berma ni borde queda fuera del área a monitorear y dentro del alcance del perfil" + suffix + "; " +
         "se usa una grilla regular de nodos con esa misma condición.",
       nodeFilterEmptyReason: "Ninguna berma, borde ni nodo de terreno abierto queda fuera del área a monitorear y dentro " +
-        "del alcance del perfil.",
-    } : {}),
+        "del alcance del perfil" + suffix + ".",
+    } : {
+      nodeFilter,
+      nodeFilterFallbackReason: EXCLUSION_FALLBACK_REASON,
+      nodeFilterEmptyReason: EXCLUSION_EMPTY_REASON,
+    }) : {}),
   });
   const { candidates, ...candidateGeneration } = generation;
   const coarseInfo = { factor: coarse.factor, rows: coarse.rows, cols: coarse.cols, resolution: coarse.resolution };
@@ -287,7 +325,9 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
       },
       filter: { tested: testedCount, outsideAoi: outside, outsideAndInRange: outsideInRange },
       noCandidatesReason,
-      message: coarseCellCount === 0 ? AOI_MESSAGES.AOI_TOO_SMALL : noCandidatesReason ? AOI_MESSAGES[noCandidatesReason] : null,
+      message: coarseCellCount === 0 ? AOI_MESSAGES.AOI_TOO_SMALL
+        : noCandidatesReason === "NO_ELIGIBLE_NODES" && exclusionHits > 0 ? EXCLUSION_EMPTY_REASON
+          : noCandidatesReason ? AOI_MESSAGES[noCandidatesReason] : null,
       pctLabel: aoiPctLabel(objective),
     };
     if (coarseCellCount > 0 && candidates.length > 0) {
