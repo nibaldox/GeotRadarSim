@@ -19,6 +19,7 @@ import { useVectorStore } from "../store/vectorStore";
 import { PLAN_MAX_RADARS } from "../types/plan";
 import type { Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanRadar, PlanRadarId, PlanRadarStatus, PlanRadarView } from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
+import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
 import { ViewConfirm, useViewPeriodRequest } from "./PlanPeriodBar";
 import { Section } from "./ui/Section";
 import "./PlanningPanel.css";
@@ -197,6 +198,7 @@ function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terra
   terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>; hasArea: boolean;
 }) {
   const viewed = usePlanStore((s) => planViewedPeriod(s));
+  const inViewer = usePlanViewerRelations().find((relation) => relation.radarId === radar.id);
   const [needView, setNeedView] = useState(false);
   const placement = period.placements[radarIndex]!.placement;
   const hasTerrain = terrains.has(period.id);
@@ -235,6 +237,7 @@ function RadarDetail({ plan, period, periodIndex, radar, radarIndex, view, terra
   return (
     <div className="plan-detail">
       <div className="plan-detail-line"><span className="plan-status" data-status={view.status}>{status}</span></div>
+      {inViewer && <div className="plan-detail-line">{relationText(inViewer.number)}</div>}
       {warning && <div className="plan-warning">{warning}</div>}
       {profileNotice === "profile_changed" && <div className="plan-note">El perfil cambió desde que se guardó el plan</div>}
       {profileNotice === "profile_missing" && <div className="plan-note">Perfil no instalado en este equipo</div>}
@@ -321,6 +324,7 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: {
         <button type="button" className="btn-compact" disabled={!terrain || busy} onClick={() => request(period.id)}>Ver en el visor</button>
       </div>
       {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
+      <PlanAnalyzeInViewer periodId={period.id} />
       {area && <div className="plan-detail-line">{`Área a monitorear: ${fmtFixed(polygonAreaHa(area.vertices), 2)} ha`}</div>}
       {area && union && union.areaUsefulPct === null && <div className="plan-note">El área no tiene datos en este período.</div>}
       <div className="plan-detail-actions field-row">
@@ -477,6 +481,7 @@ export function PlanningPanel() {
   const shown = message ?? storeError;
   const selected = plan?.periods.find((p) => p.id === selectedPeriodId) ?? null;
   const selectedIndex = selected && plan ? plan.periods.indexOf(selected) : -1;
+  const inViewerNumber = new Map(usePlanViewerRelations().map((relation) => [relation.radarId, relation.number]));
   const views = plan && selected ? planPeriodViews(selected.id, { plan, terrains, results }) : [];
   const several = expectedPeriods.current > 1;
   const progress = several
@@ -554,6 +559,7 @@ export function PlanningPanel() {
                   return (
                     <div className="plan-item" key={radar.id}>
                       <button type="button" className="plan-row plan-radar-row" aria-expanded={open}
+                        title={inViewerNumber.has(radar.id) ? relationText(inViewerNumber.get(radar.id)!) : undefined}
                         onClick={() => { setMessage(null); setOpenRadar(open ? null : radar.id); }}>
                         <span className="plan-swatch" style={{ background: radar.color }} aria-hidden="true" />
                         <span className="plan-name">{`Equipo ${radar.number}`}</span>{" "}

@@ -6,12 +6,16 @@
  * tamaño de los marcadores del visor. Los grupos se llaman `plan-radar-R#` (no empiezan con `radar-`, así los
  * selectores existentes no los cuentan). Una posición que ya no es operativa va con opacidad 0,45 a la cota de
  * instalación, para que se vea dónde estaba. Sin halos ni etiquetas DOM.
+ *
+ * §14.6 («Analizar en el visor»): mientras las entradas de una corrida completa de un equipo estén seleccionadas, su pin se
+ * oculta, porque el visor ya muestra el marcador del análisis con el color de su «R n».
  */
 import { useMemo } from "react";
 import { planViewedPeriod, usePlanStore } from "../store/planStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { planRadarStatus } from "../utils/planCalc";
 import { radarMarkerRadii } from "./TerrainViewer";
+import { usePlanViewerRelations } from "./PlanAnalyzeInViewer";
 
 const NON_OPERATIONAL_OPACITY = 0.45;
 
@@ -30,6 +34,7 @@ export function PlanMarkers() {
   const metadata = useTerrainStore((s) => s.metadata);
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const terrainLoading = useTerrainStore((s) => s.loading);
+  const hiddenRadars = usePlanViewerRelations().filter((relation) => relation.shown).map((relation) => relation.radarId).join(",");
 
   const active = !!viewed && !!metadata && !!terrainKey && !terrainLoading &&
     terrainKey.terrain_id === viewed.terrainKey.terrain_id && terrainKey.epoch === viewed.terrainKey.epoch &&
@@ -44,7 +49,7 @@ export function PlanMarkers() {
     const result: PlanPin[] = [];
     plan.radars.forEach((radar, index) => {
       const entry = period.placements[index];
-      if (!entry || entry.radarId !== radar.id || entry.placement.kind !== "installed") return;
+      if (!entry || entry.radarId !== radar.id || entry.placement.kind !== "installed" || hiddenRadars.split(",").includes(radar.id)) return;
       const { placement } = entry;
       const geometry = planRadarStatus(placement, terrain, plan.minedThresholdM);
       const operational = geometry.status === "OPERATIONAL";
@@ -56,7 +61,7 @@ export function PlanMarkers() {
       result.push({ name: `plan-radar-${radar.id}`, color: radar.color, opacity: operational ? 1 : NON_OPERATIONAL_OPACITY, position });
     });
     return result;
-  }, [active, metadata, plan, terrains, viewed]);
+  }, [active, hiddenRadars, metadata, plan, terrains, viewed]);
 
   if (!active || !metadata || pins.length === 0) return null;
   const { core } = radarMarkerRadii(metadata.bounds);

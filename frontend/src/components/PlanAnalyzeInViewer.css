@@ -1,0 +1,34 @@
+/* «Analizar en el visor» (DESIGN §14.8): filas compactas, sin tarjetas; la confirmación es una fila en línea. */
+.plan-analyze { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.plan-analyze-row { grid-template-columns: minmax(0, 1fr); }
+.plan-analyze-row .btn-compact { padding-inline: 4px; font-size: 11px; }
+.plan-analyze-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+.plan-analyze-confirm-text { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+/* La lista de equipos omitidos se corta con elipsis; el texto completo va en `title`. */
+.plan-analyze-confirm-skipped {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+.plan-analyze-confirm-actions { display: flex; gap: 5px; flex: none; }
+.plan-analyze-confirm-actions .btn-compact { width: auto; min-height: 26px; padding-inline: 10px; font-size: 11.5px; }
+.plan-analyze-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.plan-analyze-progress-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-analyze-progress .btn-compact { width: auto; flex: none; min-height: 26px; padding-inline: 10px; }
+.plan-analyze-notice { font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
+.plan-analyze-error { color: var(--error, #e74c3c); }
