@@ -26,6 +26,7 @@ import type { TerrainKey } from "../store/analysisStore";
 import { entryIdentity, radarColor } from "../utils/analysisIdentity";
 import { LOCAL_NORTH, VIEWER_AXIS_LABELS } from "../utils/localFrame";
 import { CameraPresetCoordinator, type PresetControls } from "./cameraPreset";
+import { PlanMarkers } from "./PlanMarkers";
 
 interface TerrainMeshProps {
   grid: number[][];
@@ -455,6 +456,7 @@ function Scene({
       />
       {hasAoiVertices && <AoiOverlay active={activeTool === "AOI"} />}
       <RadarMarkers />
+      <PlanMarkers />
       <OrbitControls ref={controlsRef} makeDefault enabled={activeTool !== "AOI"} />
       
       <GizmoHelper

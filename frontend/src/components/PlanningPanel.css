@@ -1,0 +1,179 @@
+/*
+ * Planificación (B1): sección «Planificación» de la consola, barra de períodos sobre el visor y sus filas de
+ * confirmación. Un solo archivo para el paquete; usa los tokens de compact.css (ambos temas, --radius-control).
+ * Texto ≥ 11 px y etiquetas ≥ 10,5 px.
+ */
+
+/* ── Iconos de la cabecera de la sección: 24 × 24, como los de la cabecera de la consola ─────────────── */
+.plan-icon-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.plan-icon-btn:hover:not(:disabled) { background: var(--cs-hover); color: var(--text-primary); }
+.plan-icon-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.plan-icon-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.plan-icon-btn svg { display: block; flex: none; }
+.plan-info { cursor: help; }
+
+/* ── Cuerpo de la sección ────────────────────────────────────────────────────────────────────────── */
+.plan-panel { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 12px; }
+.plan-intro { margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); }
+.plan-start { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+.plan-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+.plan-threshold { grid-template-columns: minmax(0, 1fr); }
+
+.plan-list { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.plan-list + .plan-list { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--cs-divider); }
+.plan-item { display: flex; flex-direction: column; min-width: 0; }
+
+/* Una línea por período y por equipo. */
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.plan-row:hover { background: var(--cs-hover); }
+.plan-row:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.plan-row[aria-expanded="true"] { background: var(--cs-hover); }
+.plan-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.plan-period-row .plan-name { max-width: 55%; }
+.plan-date { flex: none; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.plan-counts { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 11px; color: var(--text-secondary); }
+.plan-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary); }
+.plan-dot[data-tone="ok"] { background: var(--success); }
+.plan-dot[data-tone="warn"] { background: var(--warning); }
+.plan-dot[data-tone="none"] { background: transparent; border: 1px solid var(--text-secondary); box-sizing: border-box; }
+.plan-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.plan-model { display: none; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--text-secondary); }
+.plan-status-text { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--text-secondary); }
+.plan-cover { flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; color: var(--text-primary); }
+@container sidebar (min-width: 400px) {
+  .plan-model { display: block; }
+  .plan-status-text { flex: 0 1 auto; max-width: 50%; }
+}
+
+/* Detalle al hacer clic. */
+.plan-detail { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 8px 18px; min-width: 0; font-size: 12px; }
+.plan-detail-line { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; }
+.plan-terrain { min-width: 0; overflow-wrap: anywhere; color: var(--text-secondary); }
+.plan-status { font-weight: 600; }
+.plan-status[data-status="OPERATIONAL"] { color: var(--success); }
+.plan-status[data-status="MINED"], .plan-status[data-status="FILLED"], .plan-status[data-status="NO_DATA"], .plan-status[data-status="OUTSIDE"] { color: var(--warning); }
+.plan-warning { font-size: 11.5px; color: var(--warning); }
+.plan-note { font-size: 11px; line-height: 1.35; color: var(--text-secondary); }
+.plan-detail-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.plan-detail-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+.plan-detail-actions .btn-compact { padding-inline: 4px; font-size: 11px; }
+.plan-detail-actions:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+@container sidebar (max-width: 300px) {
+  .plan-detail-actions, .plan-detail-pair { grid-template-columns: minmax(0, 1fr); }
+}
+.plan-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.plan-field-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-field input { width: 100%; }
+.plan-figs { display: flex; flex-direction: column; gap: 2px; }
+.plan-fig { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; font-size: 11.5px; }
+.plan-fig-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
+.plan-fig-value { flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; color: var(--text-primary); }
+
+.plan-error { font-size: 12px; color: var(--error, #e74c3c); overflow-wrap: anywhere; }
+
+/* Confirmaciones en línea (ver un período, abrir un plan). */
+.plan-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--cs-hover);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.plan-confirm-text { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.plan-confirm-actions { display: flex; gap: 5px; flex: none; }
+.plan-confirm-actions .btn-compact { width: auto; min-height: 26px; padding-inline: 10px; font-size: 11.5px; }
+
+/* Pie: cálculo, progreso y exportaciones. */
+.plan-footer { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; padding-top: 7px; border-top: 1px solid var(--cs-divider); }
+.plan-footer-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.plan-footer-row .btn-compact { padding-inline: 3px; font-size: 11px; }
+@container sidebar (max-width: 300px) {
+  .plan-footer-row { grid-template-columns: minmax(0, 1fr); }
+}
+.plan-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.plan-progress-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-progress .btn-compact { width: auto; flex: none; min-height: 26px; padding-inline: 10px; }
+
+/* ── Barra de períodos sobre el visor (DESIGN §8.1) ──────────────────────────────────────────────────
+   Centrada abajo, entre la leyenda (izquierda, hasta 344 px) y el gizmo de ejes (derecha). Queda fuera de la
+   caja de `.kpi-bar` (arriba), de `.autocad-toolbar` (derecha, al centro) y de `.aoi-help` (arriba a la derecha). */
+.plan-period-bar {
+  position: absolute;
+  left: 352px;
+  right: 148px;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.plan-period-segments {
+  display: flex;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--kpi-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.plan-period-btn {
+  flex: 0 1 auto;
+  min-width: 44px;
+  max-width: 170px;
+  padding: 7px 12px;
+  border: 0;
+  border-right: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.plan-period-btn:last-child { border-right: 0; }
+.plan-period-btn:hover:not(:disabled) { background: var(--cs-hover); }
+.plan-period-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.plan-period-btn:disabled { cursor: not-allowed; color: var(--text-secondary); opacity: 0.6; }
+.plan-period-btn[aria-pressed="true"] { background: var(--accent-color); color: #fff; font-weight: 600; }
+.plan-period-btn-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-period-bar .plan-confirm { max-width: 100%; background: var(--kpi-bg); pointer-events: auto; }

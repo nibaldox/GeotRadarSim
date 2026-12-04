@@ -17,6 +17,8 @@ import { QualityPolicyControl } from "./components/QualityPolicyControl";
 import { ExportPanel } from "./components/ExportPanel";
 import { UploadTerrainDialog } from "./components/UploadTerrainDialog";
 import { SuggestPositionsPanel } from "./components/SuggestPositionsPanel";
+import { PlanningPanel } from "./components/PlanningPanel";
+import { PlanPeriodBar } from "./components/PlanPeriodBar";
 import { KpiBar, formatKpiPercent } from "./components/KpiBar";
 import { Section } from "./components/ui/Section";
 import { useGlobalSummary } from "./hooks/useGlobalQuality";
@@ -296,6 +298,8 @@ function App() {
 
         <SuggestPositionsPanel />
 
+        <PlanningPanel />
+
         <Section
           id="settings"
           title="Ajustes"
@@ -367,6 +371,7 @@ function App() {
           onTerrainClick={handleTerrainClick}
         />
         <KpiBar />
+        <PlanPeriodBar />
       </main>
 
       <UploadTerrainDialog />
