@@ -46,7 +46,7 @@ function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
 function seedPending(notice: string | null = null, format: "SAMPLE" | "STL" = "SAMPLE"): void {
   const second = tiny("P2", 2);
   const ref = format === "SAMPLE"
-    ? { ...second.ref, sampleAsset: "p1" as const, fileSha256: "0".repeat(64) }
+    ? { ...second.ref, sampleAsset: "t1" as const, fileSha256: "0".repeat(64) }
     : { ...second.ref, format, sampleAsset: null, fileSha256: "0".repeat(64) };
   const radar: PlanRadar = { id: "R1", number: 1, color: "#ff4444", params: PARAMS };
   const plan: Plan = {

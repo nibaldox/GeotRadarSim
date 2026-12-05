@@ -8,7 +8,7 @@ import { createPlanPeriodTerrain, planEvaluationKey } from "../utils/planCalc";
 import type { Plan } from "../types/plan";
 
 describe("assets reales del plan", () => {
-  it("verifica y carga los cuatro assets, con identidad y revisión independientes", async () => {
+  it("verifica y carga los nueve assets, con identidad y revisión independientes", async () => {
     const fsName = "node:fs";
     const fs = await import(/* @vite-ignore */ fsName) as { readFileSync(path: string): Uint8Array };
     const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
@@ -20,11 +20,12 @@ describe("assets reales del plan", () => {
     });
     try {
       const instance = nextPlanInstance();
-      const terrains = await Promise.all((["base", "p1", "p2", "p3"] as const).map((asset, index) =>
-        loadPlanSampleTerrain(asset, 2, instance, `P${index + 1}`)));
-      expect(new Set(terrains.map((terrain) => terrain.key.terrain_id)).size).toBe(4);
-      expect(new Set(terrains.map((terrain) => terrain.key.epoch)).size).toBe(4);
-      expect(terrains.map((terrain) => [terrain.ref.rows, terrain.ref.cols])).toEqual(Array(4).fill([536, 680]));
+      const terrains = await Promise.all((["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"] as const).map((asset, index) =>
+        loadPlanSampleTerrain(asset as Parameters<typeof loadPlanSampleTerrain>[0], 2, instance, `P${index + 1}`)));
+      await expect(loadPlanSampleTerrain("desconocido" as Parameters<typeof loadPlanSampleTerrain>[0], 2, instance, "P1")).rejects.toThrow("Terreno de ejemplo desconocido.");
+      expect(new Set(terrains.map((terrain) => terrain.key.terrain_id)).size).toBe(9);
+      expect(new Set(terrains.map((terrain) => terrain.key.epoch)).size).toBe(9);
+      expect(terrains.map((terrain) => [terrain.ref.rows, terrain.ref.cols])).toEqual(Array(9).fill([536, 680]));
       const reloaded = await loadPlanSampleTerrain("base", 2, instance, "P1");
       expect(reloaded.key.epoch).toBeGreaterThan(terrains[0]!.key.epoch);
       expect(reloaded.ref.gridSha256).toBe(terrains[0]!.ref.gridSha256);

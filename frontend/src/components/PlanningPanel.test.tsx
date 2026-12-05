@@ -729,14 +729,14 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
   afterAll(() => { keepPlan = false; vi.unstubAllGlobals(); store().clearPlan(); });
 
   const planOf = () => store().plan!;
-  it("muestra los 4 períodos con sus nombres, fechas y conteos", () => {
+  it("muestra los 9 períodos con sus nombres, fechas y conteos", () => {
     renderPanel();
     const names = Array.from(section().querySelectorAll(".plan-period-row .plan-name")).map((n) => n.textContent);
-    expect(names).toEqual(["Actual", "+6 meses", "+12 meses", "+18 meses"]);
+    expect(names).toEqual(["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]);
     for (const name of names) expect(periodRow(name!)).toHaveTextContent("2 operativos · 0 por reubicar");
   });
 
-  it("Equipo 1 operativo en «Actual» y «+6 meses» y reubicado en «+12 meses»; Equipo 2 operativo y fijo en los cuatro", () => {
+  it("Equipo 1 reubicado en Año 1; Equipo 2 operativo y fijo en los nueve", () => {
     renderPanel();
     const east = (): string => field("Este (m)").value;
     const north = (): string => field("Norte (m)").value;
@@ -747,27 +747,27 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
       fireEvent.click(radarRow(n));
       return result;
     };
-    const r1 = ["Actual", "+6 meses", "+12 meses", "+18 meses"].map((p) => where(p, 1));
-    expect(r1).toEqual([["2093,3", "1732,0"], ["2093,3", "1732,0"], ["1591,3", "1200,0"], ["1591,3", "1200,0"]]);
-    const r2 = ["Actual", "+6 meses", "+12 meses", "+18 meses"].map((p) => where(p, 2));
-    expect(r2).toEqual(Array(4).fill(["1321,3", "1250,0"]));
-    for (const period of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) {
+    const r1 = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"].map((p) => where(p, 1));
+    expect(r1).toEqual([...Array(4).fill(["2093,3", "1732,0"]), ...Array(5).fill(["1591,3", "1200,0"])]);
+    const r2 = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"].map((p) => where(p, 2));
+    expect(r2).toEqual(Array(9).fill(["1321,3", "1250,0"]));
+    for (const period of ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]) {
       fireEvent.click(periodRow(period));
       expect(radarRow(1)).toHaveTextContent("Operativa");
       expect(radarRow(2)).toHaveTextContent("Operativa");
     }
   });
 
-  it("el aviso del Equipo 1 en «Actual» es «Se mina en +12 meses»; en «+12 meses» y el Equipo 2 no traen aviso", () => {
+  it("el aviso del Equipo 1 en «Actual» es «Se mina en Año 1»; en «Año 1» y el Equipo 2 no traen aviso", () => {
     renderPanel();
     fireEvent.click(periodRow("Actual"));
     fireEvent.click(radarRow(1));
-    expect(panel().getByText("Se mina en +12 meses")).toBeInTheDocument();
+    expect(panel().getByText("Se mina en Año 1")).toBeInTheDocument();
     fireEvent.click(radarRow(1));
     fireEvent.click(radarRow(2));
     expect(panel().queryByText(/Se mina en|Queda|Se cubre|Sin terreno de/u)).toBeNull();
     fireEvent.click(radarRow(2));
-    fireEvent.click(periodRow("+12 meses"));
+    fireEvent.click(periodRow("Año 1"));
     fireEvent.click(radarRow(1));
     expect(panel().queryByText(/Se mina en|Queda|Se cubre|Sin terreno de/u)).toBeNull();
   });
@@ -775,7 +775,7 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
   it("las coberturas de cada fila y del detalle son las que da el store (misma cifra, coma decimal)", () => {
     renderPanel();
     const periods = planOf().periods;
-    expect(periods).toHaveLength(4);
+    expect(periods).toHaveLength(9);
     for (const period of periods) {
       fireEvent.click(periodRow(period.name));
       const views = planPeriodViews(period.id);
@@ -803,7 +803,7 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
 
   it("la fila de cada período termina en «· red x %» con la unión vigente; el fragmento lleva su title", () => {
     renderPanel();
-    for (const name of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) {
+    for (const name of ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]) {
       const text = periodRow(name).textContent ?? "";
       expect(text.endsWith(` · ${unionRow(name)}`), text).toBe(true);
       const fragment = Array.from(periodRow(name).querySelectorAll("[title]"))
@@ -821,7 +821,7 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
   // B1c: la cifra de la red no se recorta: va en un span fijo, hermano del tramo de conteos con elipsis.
   it("la cifra «red x %» es un span fijo, hermano (no hijo) del tramo de conteos que lleva la elipsis", () => {
     renderPanel();
-    for (const name of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) {
+    for (const name of ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]) {
       const row = periodRow(name);
       const counts = row.querySelector(".plan-counts") as HTMLElement;
       const network = row.querySelector(".plan-network") as HTMLElement;
@@ -840,7 +840,7 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
 
   it("el detalle del período trae «Red (unión): cobertura útil x % · área útil y ha», iguales a planPeriodUnion", () => {
     renderPanel();
-    for (const name of ["Actual", "+12 meses"]) {
+    for (const name of ["Actual", "Año 1"]) {
       fireEvent.click(periodRow(name));
       const union = planPeriodUnion(planOf().periods.find((p) => p.name === name)!.id)!;
       const line = panel().getByText(/^Red \(unión\):/u);
@@ -857,9 +857,9 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     fireEvent.click(radarRow(2));
     expect(figure("Cambio desde la instalación")).toBe("0,0 pts");
     fireEvent.click(radarRow(2));
-    fireEvent.click(periodRow("+12 meses"));
+    fireEvent.click(periodRow("Año 1"));
     fireEvent.click(radarRow(2));
-    const loss = planPeriodViews(planOf().periods[2]!.id)[1]!.usefulLossPts!;
+    const loss = planPeriodViews(planOf().periods[4]!.id)[1]!.usefulLossPts!;
     expect(loss).toBeLessThan(0);
     expect(figure("Cambio desde la instalación")).toBe(`−${Math.abs(loss).toFixed(1).replace(".", ",")} pts`);
   });
@@ -914,7 +914,7 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     act(() => store().setMinedThreshold(2));
   }, 120_000);
 
-  it("«Plan de ejemplo» se carga con un clic: 4 períodos, 2 equipos y resumen", async () => {
+  it("«Plan de ejemplo» se carga con un clic: 9 períodos, 2 equipos y resumen", async () => {
     store().clearPlan();
     render(<PlanningPanel />);
     openSection();
@@ -922,6 +922,6 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     await act(async () => { fireEvent.click(panel().getByRole("button", { name: "Plan de ejemplo" })); });
     await waitFor(() => expect(store().plan?.name).toBe("Plan de ejemplo"), { timeout: 60_000 });
     await waitFor(() => expect(store().evaluation.status).toBe("idle"), { timeout: 60_000 });
-    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("4 períodos · 2 equipos · 0 por reubicar");
+    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("9 períodos · 2 equipos · 0 por reubicar");
   }, 120_000);
 });

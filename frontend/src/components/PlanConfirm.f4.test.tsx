@@ -46,7 +46,7 @@ function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
 /** «Período 1» espera su terreno guardado (pendiente); «Período 2» tiene terreno. */
 function seedPending(): void {
   const second = tiny("P2", 2);
-  const ref = { ...second.ref, sampleAsset: "p1" as const, fileSha256: "0".repeat(64) };
+  const ref = { ...second.ref, sampleAsset: "t1" as const, fileSha256: "0".repeat(64) };
   const radar: PlanRadar = { id: "R1", number: 1, color: "#ff4444", params: PARAMS };
   const plan: Plan = {
     name: "Semilla", minedThresholdM: 2, radars: [radar], nextRadarNumber: 2, nextPeriodNumber: 3,

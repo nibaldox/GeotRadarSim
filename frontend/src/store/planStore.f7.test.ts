@@ -23,7 +23,7 @@ const RADAR: PlanRadar = {
 };
 const BOUNDS = { min_x: 0, min_y: 0, max_x: 1, max_y: 1, min_z: 0, max_z: 1 };
 const SAMPLE_REF: PlanTerrainRef = {
-  format: "SAMPLE", sampleAsset: "p1", fileSha256: "0".repeat(64), fileBytes: 8, resolution: 2, rows: 536, cols: 680,
+  format: "SAMPLE", sampleAsset: "t1", fileSha256: "0".repeat(64), fileBytes: 8, resolution: 2, rows: 536, cols: 680,
   bounds: BOUNDS, gridSha256: "1".repeat(64),
 };
 const STL_REF: PlanTerrainRef = { ...SAMPLE_REF, format: "STL", sampleAsset: null, fileSha256: "e".repeat(64) };
@@ -99,6 +99,6 @@ describe("F7 CL-03 · discardPendingTerrain sin contexto seguro", () => {
     expect(store().error).toBeNull();
     expect(store().pendingTerrains).toEqual([]);
     expect(store().plan!.periods[0]!.terrainRef).toBeNull();
-    expect(load).toHaveBeenCalledWith("P1", "p1");
+    expect(load).toHaveBeenCalledWith("P1", "t1");
   });
 });

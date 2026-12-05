@@ -4,7 +4,7 @@ import { createPlanPeriodTerrain } from "../utils/planCalc";
 import { getTerrainGrid, releaseTerrain, uploadDXF, uploadSTL } from "./api";
 import {
   decodeSampleTerrain, parseSampleTerrainManifest, resampleSampleTerrain, sha256Hex,
-  SAMPLE_PERIOD_ASSETS, SAMPLE_TERRAIN_DATA_FILE, SAMPLE_TERRAIN_MANIFEST_FILE, SAMPLE_TERRAIN_DIR,
+  SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_DATA_FILE, SAMPLE_TERRAIN_MANIFEST_FILE, SAMPLE_TERRAIN_DIR,
 } from "./sampleTerrain";
 
 let revision = 0;
@@ -54,7 +54,7 @@ export async function loadPlanSampleTerrain(
   asset: NonNullable<PlanTerrainRef["sampleAsset"]>, resolution: number, planInstance: number, periodId: PlanPeriodId,
 ): Promise<PlanPeriodTerrain> {
   const names = asset === "base" ? { manifest: SAMPLE_TERRAIN_MANIFEST_FILE, data: SAMPLE_TERRAIN_DATA_FILE }
-    : SAMPLE_PERIOD_ASSETS[Number(asset.slice(1)) - 1];
+    : SAMPLE_QUINQUENNIUM_ASSETS.find((entry) => entry.key === asset);
   if (!names) throw new RangeError("Terreno de ejemplo desconocido.");
   const root = `${import.meta.env.BASE_URL}${SAMPLE_TERRAIN_DIR}`;
   const manifestResponse = await fetch(root + names.manifest);

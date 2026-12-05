@@ -5,7 +5,7 @@
 //
 // Método (terrazas por retroceso parcial de la pared; por fase X ∈ {A, B}, siempre desde P0):
 // 1. Casco final por traslación de pared: H(p) = W_1(p), con W_α(p) = z_P0(p − α·w(p)·T) (interpolación bilineal, w
-//    suave: 1 en el núcleo, 0 fuera), igual que build-sample-periods.mjs. La región de la fase es
+//    suave: 1 en el núcleo, 0 fuera). La región de la fase es
 //    R = { p : H(p) < z_P0(p) − 0,05 }. Marco local (u, v): u a lo largo del rumbo, v sobre T (v > 0 hacia afuera).
 // 2. Niveles e_j: cotas de banco de P0 (cada 15 m): …, 984,2, 969,2, 954,2, 939,2, 924,3, 909,3, 894,3, 879,4, …
 //    `top` es el primer nivel bajo el máximo de z_P0 dentro de R.
@@ -60,7 +60,7 @@ const LEVELS = [];
 for (let j = 7; j >= 1; j--) LEVELS.push(969.2 + 15 * j);
 LEVELS.push(969.2, 954.2, 939.2, 924.3, 909.3, 894.3, 879.4, 864.4, 849.4, 834.4, 819.4, 804.4, 789.4, 774.4);
 
-// Sectores de pared (ver build-sample-periods.mjs). center: origen del marco local; shift: T (x este, y norte).
+// Sectores de pared: center es el origen del marco local; shift es T (x este, y norte).
 // coreHalf/lateral: núcleo y transición lateral; inner/innerTaper: borde interior del núcleo y su transición;
 // outer: borde exterior del núcleo como polilínea [u, v]; outerTaper: transición hacia el terreno natural.
 const PHASES = {

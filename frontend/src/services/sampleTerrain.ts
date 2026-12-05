@@ -20,11 +20,6 @@ export const SAMPLE_TERRAIN_NODATA = 0xffff;
 export const SAMPLE_TERRAIN_SCALE = 0.01;
 export const SAMPLE_TERRAIN_MANIFEST_FILE = "rajo-sintetico-2m.json";
 export const SAMPLE_TERRAIN_DATA_FILE = "rajo-sintetico-2m.bin";
-export const SAMPLE_PERIOD_ASSETS = [
-  { manifest: "rajo-sintetico-p1-2m.json", data: "rajo-sintetico-p1-2m.bin" },
-  { manifest: "rajo-sintetico-p2-2m.json", data: "rajo-sintetico-p2-2m.bin" },
-  { manifest: "rajo-sintetico-p3-2m.json", data: "rajo-sintetico-p3-2m.bin" },
-] as const;
 export const SAMPLE_QUINQUENNIUM_ASSETS = [
   { key: "t1", label: "T1", months: 3, manifest: "rajo-sintetico-t1-2m.json", data: "rajo-sintetico-t1-2m.bin" },
   { key: "t2", label: "T2", months: 6, manifest: "rajo-sintetico-t2-2m.json", data: "rajo-sintetico-t2-2m.bin" },

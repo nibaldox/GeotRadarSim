@@ -157,7 +157,7 @@ export interface PlanReportRow {
   readonly usefulAreaM2: number | null;
   readonly areaUsefulPct: number | null;
   readonly lossPts: number | null;
-  /** «Se mina en «+12 meses»», solo para un equipo que hoy está operativo. */
+  /** «Se mina en «Año 1»», solo para un equipo que hoy está operativo. */
   readonly warning: string | null;
 }
 export interface PlanReportPin {

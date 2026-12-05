@@ -5,6 +5,7 @@ import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
 import { validateTerrainGridDimensions, validateTerrainResolution } from "../utils/terrainLimits";
 import { validateAoiPolygon } from "../utils/aoi/aoiPolygon";
 import { isValidScanTimeMin } from "../utils/scanTime";
+import { SAMPLE_QUINQUENNIUM_ASSETS } from "./sampleTerrain";
 
 export class PlanDocumentError extends Error {
   constructor(message = "El archivo no es un plan válido de GeotRadarSim.") {
@@ -79,9 +80,12 @@ function terrain(v: unknown): PlanTerrainRef | null {
     "bounds",
     "gridSha256",
   ]);
+  if (o.format === "SAMPLE" && ["p1", "p2", "p3"].includes(o.sampleAsset)) {
+    throw new PlanDocumentError("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Abre «Plan de ejemplo» para cargar el ejemplo nuevo.");
+  }
   if (
     !["STL", "DXF", "SAMPLE"].includes(o.format) ||
-    (o.format === "SAMPLE" ? !["base", "p1", "p2", "p3"].includes(o.sampleAsset) : o.sampleAsset !== null)
+    (o.format === "SAMPLE" ? !["base", ...SAMPLE_QUINQUENNIUM_ASSETS.map((a) => a.key)].includes(o.sampleAsset) : o.sampleAsset !== null)
   )
     return fail();
   for (const h of [o.fileSha256, o.gridSha256])

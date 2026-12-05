@@ -262,24 +262,24 @@ describe("PDF del plan de ejemplo (assets y WASM reales)", () => {
   }, 600_000);
   afterAll(() => { vi.unstubAllGlobals(); usePlanStore.getState().clearPlan(); });
 
-  it("tiene 8 páginas: portada, línea de tiempo, 4 períodos, cifras y anexo (§9.1: 4 + 4)", () => {
-    expect(pages).toBe(8);
-    for (let i = 1; i <= 8; i++) expect(text).toContain(`Página ${i} de 8`);
-    expect(usePlanStore.getState().plan!.periods).toHaveLength(4);
+  it("tiene 13 páginas: portada, línea de tiempo, 9 períodos, cifras y anexo", () => {
+    expect(pages).toBe(13);
+    for (let i = 1; i <= 13; i++) expect(text).toContain(`Página ${i} de 13`);
+    expect(usePlanStore.getState().plan!.periods).toHaveLength(9);
   });
   it("ninguna fuente queda por debajo de 8 pt", () => {
     expect(Math.min(...fontSizes(text))).toBeGreaterThanOrEqual(8);
   });
   it("hay un mapa por período con los equipos y una tabla con estado y cobertura útil", () => {
     expect(text.match(/\/I\d+ Do/g)?.length).toBeGreaterThanOrEqual(5);
-    for (const name of ["Actual", "+6 meses", "+12 meses", "+18 meses"]) expect(text).toContain(name);
+    for (const name of ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]) expect(text).toContain(name);
     expect(text).toContain("Equipo 1");
     expect(text).toContain("Equipo 2");
     expect(text).toContain("Operativa");
-    expect(text).toContain("Se mina en «+12 meses»");
+    expect(text).toContain("Se mina en «Año 1»");
   });
-  it("la reubicación del Equipo 1 aparece en «+12 meses»", () => {
-    expect(text).toContain(esc("Equipo 1: reubicar antes de «+12 meses» (la posición se mina)"));
+  it("la reubicación del Equipo 1 aparece en «Año 1»", () => {
+    expect(text).toContain(esc("Equipo 1: reubicar antes de «Año 1» (la posición se mina)"));
     expect(text).toContain(`Este ${formatPlanCoord(1591.3)}, Norte ${formatPlanCoord(1200)}`);
     expect(text).toMatch(/\(Reubicar\)/);
   });

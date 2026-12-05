@@ -133,7 +133,7 @@ describe("F6: el plan de ejemplo muestra «Actual» si el historial está vacío
 
   it("una entrada que aparece en el historial durante la carga: no se ve nada", async () => {
     const history = [ENTRY()];
-    hooks.onSample = (asset) => { if (asset === "p2") useAnalysisStore.setState({ history }); };
+    hooks.onSample = (asset) => { if (asset === "t2") useAnalysisStore.setState({ history }); };
     const before = useTerrainStore.getState().terrainKey;
     const { calls } = spyActivate();
     await store().loadExamplePlan();
@@ -145,7 +145,7 @@ describe("F6: el plan de ejemplo muestra «Actual» si el historial está vacío
   }, 120_000);
 
   it.each([["clearPlan"], ["newPlan"]] as const)("%s() durante la carga: no se ve nada y no hay error", async (action) => {
-    hooks.onSample = (asset) => { if (asset === "p2") store()[action](); };
+    hooks.onSample = (asset) => { if (asset === "t2") store()[action](); };
     const before = useTerrainStore.getState().terrainKey;
     const { calls } = spyActivate();
     await store().loadExamplePlan();

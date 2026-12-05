@@ -128,7 +128,7 @@ let runQueue: {
 
 /**
  * Posiciones fijas del plan de ejemplo, medidas sobre los assets reales (las fija `planStore.test.ts`).
- * R1 parte de la cresta sugerida del ejemplo y, en «+12 meses», donde esa cresta queda minada, pasa a otra cresta.
+ * R1 parte de la pared este y se reubica al oeste en Año 1; R2 permanece al oeste.
  */
 export const EXAMPLE_POSITIONS = Object.freeze({
   r1Initial: [2093.3, 1732.0] as const,
@@ -490,8 +490,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       planInstance = nextPlanInstance();
       const instance = planInstance;
       set({ ...empty(), terrainLoading: "P1" });
-      const assets = ["base", "p1", "p2", "p3"] as const;
-      const names = ["Actual", "+6 meses", "+12 meses", "+18 meses"];
+      const assets = ["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"] as const;
+      const names = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
       const terrains = new Map<PlanPeriodId, PlanPeriodTerrain>();
       try {
         for (const [i, asset] of assets.entries()) {
@@ -519,19 +519,20 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const copy = (placement: PlanPlacement): PlanPlacement =>
         placement.kind === "installed" ? { ...placement, source: "copied" } : placement;
       const r1First = install("P1", ...EXAMPLE_POSITIONS.r1Initial, "suggested");
-      const r1Moved = install("P3", ...EXAMPLE_POSITIONS.r1Relocated, "manual");
-      const r2 = install("P1", ...EXAMPLE_POSITIONS.r2, "manual");
-      const r1ByPeriod = [r1First, copy(r1First), r1Moved, copy(r1Moved)];
+      const r1Moved = install("P5", ...EXAMPLE_POSITIONS.r1Relocated, "manual");
+      const r2First = install("P1", ...EXAMPLE_POSITIONS.r2, "manual");
+      const r1ByPeriod = [r1First, copy(r1First), copy(r1First), copy(r1First), r1Moved, copy(r1Moved), copy(r1Moved), copy(r1Moved), copy(r1Moved)];
+      const r2ByPeriod = names.map((_, i) => i === 0 ? r2First : copy(r2First));
       const periods: PlanPeriod[] = names.map((name, i) => {
         const id: PlanPeriodId = `P${i + 1}`;
         return { id, name, date: null, terrainRef: terrains.get(id)!.ref, areas: [], placements: [
           { radarId: "R1", placement: r1ByPeriod[i]! },
-          { radarId: "R2", placement: i === 0 ? r2 : copy(r2) },
+          { radarId: "R2", placement: r2ByPeriod[i]! },
         ] };
       });
       commit(
         { name: "Plan de ejemplo", minedThresholdM: DEFAULT_MINED_THRESHOLD_M, radars, periods,
-          nextPeriodNumber: 5, nextRadarNumber: 3 },
+          nextPeriodNumber: 10, nextRadarNumber: 3 },
         { terrains, results: new Map(), selectedPeriodId: "P1", viewed: null, evaluation: IDLE, pendingTerrains: [],
           notice: null, terrainLoading: null },
       );

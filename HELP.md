@@ -129,7 +129,7 @@ This is a geometric aid for placement, **not a mine plan**. It does not schedule
 
 ### Start with the example plan
 
-Open **Planificación** and click **Plan de ejemplo**. The app loads four synthetic periods (**Actual**, **+6 meses**, **+12 meses**, **+18 meses**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the crest suggested for the example. The ground under that position is mined in **+12 meses**, so the app warns about it in the earlier periods ("Se mina en +12 meses") and **Equipo 1** is placed at a new position in **+12 meses**. **Equipo 2** stays operational in all four periods. If the analysis history is empty, the viewer opens on **Actual**. Click **Nuevo plan** to start with an empty plan.
+Open **Planificación** and click **Plan de ejemplo**. The app loads nine synthetic periods (**Actual**, **T1**, **T2**, **T3**, **Año 1**, **Año 2**, **Año 3**, **Año 4**, **Año 5**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the suggested crest; that position is mined in **Año 1**, so earlier periods warn "Se mina en Año 1" and the radar is relocated in **Año 1**. **Equipo 2** stays operational at its position throughout the plan. If the analysis history is empty, the viewer opens on **Actual**. Click **Nuevo plan** to start with an empty plan.
 
 ### Load a terrain for each period
 
@@ -151,7 +151,7 @@ Each radar has one state per period. The **Umbral de minado (m)** (default 2 m, 
 | Not installed | **Sin instalar** | The radar is not placed in this period. |
 | No terrain | **Sin terreno** | The period has no terrain loaded yet. |
 
-The comparison is strict: a change exactly equal to the threshold is still **Operativa**. A radar's detail also warns about later periods where the same position stops working, for example "Se mina en +12 meses", so you know when to relocate it.
+The comparison is strict: a change exactly equal to the threshold is still **Operativa**. A radar's detail also warns about later periods where the same position stops working, for example "Se mina en Año 1", so you know when to relocate it.
 
 ### How to read the figures
 

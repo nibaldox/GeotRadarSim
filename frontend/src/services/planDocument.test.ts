@@ -22,6 +22,11 @@ describe("documento del plan", () => {
     const radar={id:"R1",number:1,params:{modelId:"m",modelName:"Modelo",overrides:{rangeMin:null,rangeMax:null,elMin:null,elMax:null,azCenter:null,azWidth:null},scan:{timeMin:4,overridden:false,factorySweepDeg:150},effective:{min_range_m:0,max_range_m:100,elevation_min_deg:-90,elevation_max_deg:90,h_beam_width_deg:150,scan_pattern:"RAR",azimuth_range_deg:[-75,75]}}};
     const doc={format:"geotradar-radar-plan",version:1,savedAt:"2026-12-04T15:30:00",plan:{name:"Plan",minedThresholdM:2,nextPeriodNumber:2,nextRadarNumber:2,radars:[radar],periods:[{id:"P1",name:"Actual",date:null,terrain,areas:[],placements:[{radarId:"R1",kind:"installed",x:0,y:0,heightAboveGroundM:2,installGroundZ:0,installedInPeriodId:"P1",azCenterDeg:null,source:"manual"}]}]}};
     const parsed = parsePlanDocument(JSON.stringify(doc));
+    for (const old of ["p1", "p2", "p3"]) {
+      const legacy = JSON.parse(JSON.stringify(doc));
+      legacy.plan.periods[0].terrain.sampleAsset = old;
+      expect(() => parsePlanDocument(JSON.stringify(legacy))).toThrow("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Abre «Plan de ejemplo» para cargar el ejemplo nuevo.");
+    }
     expect(parsed.radars[0]!.params.effective.max_range_m).toBe(100);
     const bidi = JSON.parse(JSON.stringify(doc));
     bidi.plan.name = "a\u202eb";

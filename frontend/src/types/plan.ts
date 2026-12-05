@@ -19,8 +19,8 @@ export type PlanRadarId = `R${number}`;
 /** Procedencia ARCHIVADA de un terreno (va al JSON). Nunca lleva nombre de archivo ni terrain_id. */
 export interface PlanTerrainRef {
   readonly format: "STL" | "DXF" | "SAMPLE";
-  /** Solo SAMPLE: qué asset público ("base" = rajo-sintetico-2m, "p1".."p3" = SAMPLE_PERIOD_ASSETS). */
-  readonly sampleAsset: "base" | "p1" | "p2" | "p3" | null;
+  /** Solo SAMPLE: base o clave de los terrenos sintéticos del quinquenio. */
+  readonly sampleAsset: "base" | (typeof import("../services/sampleTerrain").SAMPLE_QUINQUENNIUM_ASSETS)[number]["key"] | null;
   /** SHA-256 (hex minúsculas) de los bytes que el usuario entrega (STL/DXF) o del `.bin` del ejemplo. */
   readonly fileSha256: string;
   readonly fileBytes: number;

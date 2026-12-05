@@ -36,7 +36,7 @@ entre el remuestreo de la app y una importación del STL a esas resoluciones.
 
 Ocho topografías sintéticas más, `rajo-sintetico-{t1,t2,t3,a1,a2,a3,a4,a5}-2m.{bin,json}`, que con la base (P0, «Actual»)
 forman un ejemplo de cinco años: T1, T2 y T3 (3, 6 y 9 meses), Año 1 (12 meses), Año 2 (24), Año 3 (36), Año 4 (48) y
-Año 5 (60). Se registran en `SAMPLE_QUINQUENNIUM_ASSETS` (`src/services/sampleTerrain.ts`). Los períodos `p1`–`p3` no cambian.
+Año 5 (60). Se registran en `SAMPLE_QUINQUENNIUM_ASSETS` (`src/services/sampleTerrain.ts`). El botón «Plan de ejemplo» utiliza esta secuencia completa.
 
 **Procedencia.** Derivan solo del asset público `rajo-sintetico-2m.{bin,json}`; no usan datos ni medidas de un rajo
 real. La grilla, el origen, la resolución y la máscara de datos son idénticos a los de P0; cada período trae su propio `z0`
@@ -45,7 +45,7 @@ y su `derivation` (período, fases activas con sus parámetros, niveles, `phases
 **Método** (`scripts/build-sample-quinquenio.mjs`, determinista: sin aleatoriedad, fechas ni trigonometría). Por cada fase
 activa (A: pared SE; B: pared E, donde queda el radar sugerido), siempre desde P0:
 
-1. Casco final por traslación de pared, `H(p) = z_P0(p − w(p)·T)`, con la misma función de peso que los períodos `p1`–`p3`.
+1. Casco final por traslación de pared, `H(p) = z_P0(p − w(p)·T)`, con una función de peso suave que vale 1 en el núcleo y 0 fuera.
    La región de la fase es `R = {H < z_P0 − 0,05}`.
 2. Terrazas por retroceso parcial de la pared: con el avance `β_k` y el retraso `δ = 0,35` entre bancos, el nivel `j`
    retrocede una fracción `α_j = clamp(β_k − j·δ, 0, 1)` de su tramo de pared; `G_k = min_j max(W_(α_j), e_(j+1))`, con

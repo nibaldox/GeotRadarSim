@@ -483,7 +483,7 @@ describe("de punta a punta: «Plan de ejemplo», «Actual», prepareSuggestionFo
     const first = planGroundZ(terrains.get("P1")!, x, y);
     if (first.kind !== "ok") return ["SIN_DATOS_EN_ACTUAL"];
     const placement: PlanPlacement = { kind: "installed", x, y, heightAboveGroundM: 2, installGroundZ: first.z, installedInPeriodId: "P1", azCenterDeg: null, source: "suggested" };
-    return ["P2", "P3", "P4"].map((id) => planRadarStatus(placement, terrains.get(id as PlanPeriodId)!, plan!.minedThresholdM).status);
+    return ["P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"].map((id) => planRadarStatus(placement, terrains.get(id as PlanPeriodId)!, plan!.minedThresholdM).status);
   }
   const suggested = () => useAnalysisStore.getState().history.map((e) => ({ x: e.position.x, y: e.position.y, statuses: statusesAt(e.position.x, e.position.y) }));
 
@@ -544,7 +544,7 @@ describe("de punta a punta: «Plan de ejemplo», «Actual», prepareSuggestionFo
     resetAll();
   });
 
-  it("el período visto es «Actual», con 4 períodos y R1 preparado con el perfil del plan", () => {
+  it("el período visto es «Actual», con 9 períodos y R1 preparado con el perfil del plan", () => {
     const state = usePlanStore.getState();
     expect(state.plan!.name).toBe("Plan de ejemplo");
     expect(state.viewed!.periodId).toBe("P1");
@@ -553,7 +553,7 @@ describe("de punta a punta: «Plan de ejemplo», «Actual», prepareSuggestionFo
 
   it("la petición lleva la máscara de planExclusionMask del núcleo con el umbral del plan", () => {
     const { plan, terrains } = usePlanStore.getState();
-    const mask = planExclusionMask(terrains.get("P1")!, ["P2", "P3", "P4"].map((id) => terrains.get(id as PlanPeriodId)!), plan!.minedThresholdM);
+    const mask = planExclusionMask(terrains.get("P1")!, ["P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"].map((id) => terrains.get(id as PlanPeriodId)!), plan!.minedThresholdM);
     expect(maskRequest).not.toBeNull();
     expect(aoiMaskFingerprint(maskRequest!)).toBe(aoiMaskFingerprint(mask));
     expect(maskCount).toBeGreaterThan(0);
@@ -562,7 +562,7 @@ describe("de punta a punta: «Plan de ejemplo», «Actual», prepareSuggestionFo
 
   it("con la exclusión activa, ninguna posición sugerida queda MINED ni FILLED en los períodos siguientes", () => {
     expect(withMask.length).toBe(2);
-    for (const entry of withMask) expect(entry.statuses, `(${entry.x}, ${entry.y})`).toEqual(["OPERATIONAL", "OPERATIONAL", "OPERATIONAL"]);
+    for (const entry of withMask) expect(entry.statuses, `(${entry.x}, ${entry.y})`).toEqual(Array(8).fill("OPERATIONAL"));
   });
 
   it("el mismo caso sin exclusión propone al menos una posición que se mina o se rellena en los períodos siguientes", () => {

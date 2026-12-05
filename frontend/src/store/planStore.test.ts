@@ -5,7 +5,7 @@ import {
   EXAMPLE_POSITIONS, planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice,
   planViewedPeriod, usePlanStore,
 } from "./planStore";
-import { createPlanPeriodTerrain, planEvaluationKey as pureKey, planPeriodResult, planRadarStatus }
+import { createPlanPeriodTerrain, planEvaluationKey as pureKey, planPeriodResult, planRadarStatus, unusableFromPeriodId }
   from "../utils/planCalc";
 import { normalizeAzimuthRange, resolveRadar } from "../services/api";
 import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } from "../types/plan";
@@ -798,11 +798,38 @@ describe("plan de ejemplo con assets y WASM reales", () => {
   }, 600_000);
   afterAll(() => { vi.unstubAllGlobals(); store().clearPlan(); });
 
-  it("carga 4 períodos con sus assets y 2 equipos SSR-FX sin overrides y, con el historial vacío, muestra «Actual» en el visor", () => {
+  it("quinquenio: nueve períodos, posiciones, fuentes y estados", () => {
+    const plan = store().plan!;
+    expect(plan.periods.map(p => [p.id, p.name, p.terrainRef?.sampleAsset, p.date])).toEqual(
+      ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"].map((name, i) =>
+        [`P${i + 1}`, name, ["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"][i], null]));
+    expect([plan.nextPeriodNumber, plan.nextRadarNumber]).toEqual([10, 3]);
+    for (const [i, p] of plan.periods.entries()) {
+      for (let r = 0; r < 2; r++) {
+        const moved = r === 0 && i >= 4;
+        const [x, y] = r === 0 ? moved ? [1591.3, 1200] : [2093.3, 1732] : [1321.3, 1250];
+        const installIndex = moved ? 4 : 0;
+        expect(p.placements[r]!.placement).toMatchObject({ kind: "installed", x, y, installedInPeriodId: `P${installIndex + 1}`,
+          source: i === installIndex ? (r === 0 && i === 0 ? "suggested" : "manual") : "copied" });
+        expect(planRadarStatus(p.placements[r]!.placement, store().terrains.get(p.id)!, plan.minedThresholdM).status).toBe("OPERATIONAL");
+      }
+    }
+    const initial = plan.periods[0]!.placements[0]!.placement;
+    for (let i = 0; i < 4; i++) expect(planRadarStatus(initial, store().terrains.get(plan.periods[i]!.id)!, plan.minedThresholdM).status).toBe("OPERATIONAL");
+    expect(planRadarStatus(initial, store().terrains.get("P5")!, plan.minedThresholdM).status).toBe("MINED");
+    const r2 = plan.periods[0]!.placements[1]!.placement;
+    for (const p of plan.periods) expect(planRadarStatus(r2, store().terrains.get(p.id)!, plan.minedThresholdM).status).toBe("OPERATIONAL");
+    const all = plan.periods.map(p => ({ id: p.id, terrain: store().terrains.get(p.id)! }));
+    expect(unusableFromPeriodId(initial, all.slice(1), plan.minedThresholdM)).toEqual({ kind: "from", periodId: "P5" });
+    expect(unusableFromPeriodId(r2, all, plan.minedThresholdM)).toEqual({ kind: "never" });
+    expect(unusableFromPeriodId(plan.periods[4]!.placements[0]!.placement, all.slice(4), plan.minedThresholdM)).toEqual({ kind: "never" });
+  });
+
+  it("carga 9 períodos con sus assets y 2 equipos SSR-FX sin overrides y, con el historial vacío, muestra «Actual» en el visor", () => {
     expect(store().error).toBeNull();
     const plan = store().plan!;
-    expect(plan.periods.map((p) => p.name)).toEqual(["Actual", "+6 meses", "+12 meses", "+18 meses"]);
-    expect(plan.periods.map((p) => p.terrainRef?.sampleAsset)).toEqual(["base", "p1", "p2", "p3"]);
+    expect(plan.periods.map((p) => p.name)).toEqual(["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]);
+    expect(plan.periods.map((p) => p.terrainRef?.sampleAsset)).toEqual(["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"]);
     expect(plan.periods.every((p) => p.areas.length === 0)).toBe(true);
     expect(plan.radars.map((r) => [r.id, r.params.modelId, r.params.overrides])).toEqual([
       ["R1", "groundprobe-ssr-fx", OVERRIDES], ["R2", "groundprobe-ssr-fx", OVERRIDES]]);
@@ -810,31 +837,24 @@ describe("plan de ejemplo con assets y WASM reales", () => {
     expect(store().pendingTerrains).toEqual([]);
     expect(store().viewed?.periodId).toBe("P1");
     expect(useTerrainStore.getState().terrainKey).toEqual(store().viewed!.terrainKey); expect(useTerrainStore.getState().terrainKey).not.toBe(activeBefore);
-    expect(new Set([...store().terrains.values()].map((t) => t.key.terrain_id)).size).toBe(4);
+    expect(new Set([...store().terrains.values()].map((t) => t.key.terrain_id)).size).toBe(9);
   });
 
-  it("R1 en la cresta sugerida: operativo en «Actual» y «+6 meses», minado en «+12»; con la reubicación, operativo en «+12» y «+18»; R2 en los 4", () => {
+  it("la posición inicial de R1 se mina al reubicarse", () => {
     const plan = store().plan!;
-    const status = (i: number, r: number, placement?: PlanPlacement) =>
-      planRadarStatus(placement ?? plan.periods[i]!.placements[r]!.placement, store().terrains.get(plan.periods[i]!.id)!, plan.minedThresholdM).status;
-    const first = plan.periods[0]!.placements[0]!.placement;
-    expect(first).toMatchObject({ kind: "installed", x: 2093.3, y: 1732.0, source: "suggested" });
-    expect(plan.periods[1]!.placements[0]!.placement).toMatchObject({ x: 2093.3, y: 1732.0, source: "copied", installedInPeriodId: "P1" });
-    expect([0, 1].map((i) => status(i, 0))).toEqual(["OPERATIONAL", "OPERATIONAL"]);
-    expect(status(2, 0, first)).toBe("MINED");
-    expect(status(3, 0, first)).toBe("MINED");
-    expect(plan.periods[2]!.placements[0]!.placement).toMatchObject({
-      x: EXAMPLE_POSITIONS.r1Relocated[0], y: EXAMPLE_POSITIONS.r1Relocated[1], source: "manual", installedInPeriodId: "P3" });
-    expect([2, 3].map((i) => status(i, 0))).toEqual(["OPERATIONAL", "OPERATIONAL"]);
-    expect([0, 1, 2, 3].map((i) => status(i, 1))).toEqual(Array(4).fill("OPERATIONAL"));
-    for (const id of ["P1", "P2", "P3", "P4"] as const) expect(planPeriodStatuses(id)).toEqual(["OPERATIONAL", "OPERATIONAL"]);
+    for (const [r, index] of [[0, 4]] as const) {
+      const initial = plan.periods[0]!.placements[r]!.placement;
+      for (let i = 0; i < index; i++) expect(planRadarStatus(initial, store().terrains.get(plan.periods[i]!.id)!, plan.minedThresholdM).status).toBe("OPERATIONAL");
+      expect(planRadarStatus(initial, store().terrains.get(plan.periods[index]!.id)!, plan.minedThresholdM).status).toBe("MINED");
+    }
+    for (const p of plan.periods) expect(planPeriodStatuses(p.id)).toEqual(["OPERATIONAL", "OPERATIONAL"]);
   });
 
   it("las posiciones son cresta o berma, estables, lejos de los pushbacks y con cobertura útil razonable", () => {
-    const terrains = ["P1", "P2", "P3", "P4"].map((id) => store().terrains.get(id as PlanPeriodId)!);
+    const terrains = store().plan!.periods.map((p) => store().terrains.get(p.id)!);
     const { rows, cols, resolution: res, bounds } = terrains[0]!.ref;
     const node = (x: number, y: number): [number, number] => [Math.round((y - bounds.min_y) / res), Math.round((x - bounds.min_x) / res)];
-    const changed = (r: number, c: number) => Math.abs(terrains[0]!.grid[r]![c]! - terrains[3]!.grid[r]![c]!) > 0.05;
+    const changed = (r: number, c: number) => terrains.some(t => Math.abs(terrains[0]!.grid[r]![c]! - t.grid[r]![c]!) > 0.05);
     for (const [name, pos] of [["R1 reubicado", EXAMPLE_POSITIONS.r1Relocated], ["R2", EXAMPLE_POSITIONS.r2]] as const) {
       const [r, c] = node(pos[0], pos[1]);
       const z = terrains[0]!.grid[r]![c]!;
@@ -857,10 +877,10 @@ describe("plan de ejemplo con assets y WASM reales", () => {
       for (const t of terrains) expect(Math.abs(t.grid[r]![c]! - z), name).toBeLessThanOrEqual(0.05);
     }
     // Cobertura útil de las posiciones elegidas (INCIDENCE): > 10 % de las celdas candidatas en cada período.
-    // La cresta sugerida de R1 en «Actual» y «+6 meses» viene fijada por el diseño (4,9 %) y no se mide aquí.
-    for (const id of ["P1", "P2", "P3", "P4"] as const) {
+    // La cresta sugerida de R1 en «Actual», T1, T2 y T3 viene fijada por el diseño (4,9 %) y no se mide aquí.
+    for (const { id } of store().plan!.periods) {
       const views = planPeriodViews(id);
-      const chosen = id === "P1" || id === "P2" ? [views[1]!] : views;
+      const chosen = Number(id.slice(1)) < 5 ? [views[1]!] : views;
       for (const view of chosen) expect(view.coverage!.usefulPct!, `${view.radarId} ${id}`).toBeGreaterThan(10);
     }
   });
@@ -953,9 +973,9 @@ describe("plan de ejemplo con assets y WASM reales", () => {
     expect(store().pendingTerrains).toEqual(["P1"]);
     expect(store().terrains.size).toBe(0);
     expect(planPeriodStatuses("P1")).toEqual([]);
-    const bytes = await readSample("rajo-sintetico-p1-2m.bin");
+    const bytes = await readSample("rajo-sintetico-t1-2m.bin");
     const deliver = (content: Uint8Array = bytes) => store().loadPeriodTerrain("P1", new File([content as BlobPart], "p1.stl"));
-    fileLoader.impl = (_file, resolution, instance, id) => loadPlanSampleTerrain("p1", resolution as number, instance as number, id as PlanPeriodId);
+    fileLoader.impl = (_file, resolution, instance, id) => loadPlanSampleTerrain("t1", resolution as number, instance as number, id as PlanPeriodId);
     try {
       // SHA distinto → se rechaza antes de importar y el período sigue pendiente.
       await deliver(new Uint8Array([1, 2, 3]));

@@ -192,6 +192,9 @@ terrain. Cancelling MUST leave the active terrain unchanged. The plan, its state
 #### Scenario: Example plan opens on the current period
 
 - GIVEN the user loads the example plan
+- AND it MUST contain nine periods: Actual, T1, T2, T3, Año 1, Año 2, Año 3, Año 4 and Año 5
+- AND Equipo 1 MUST start at the suggested crest and relocate in Año 1, with mining warnings in earlier periods
+- AND Equipo 2 MUST remain operational at its initial position throughout the plan
 - WHEN the load ends and the analysis history is empty at that moment
 - THEN the viewer MUST show the "Actual" period, as if the user had chosen to view it, without asking for confirmation
 - AND the figures of "Actual" MUST be calculated afterwards

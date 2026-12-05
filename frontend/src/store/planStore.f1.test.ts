@@ -27,8 +27,8 @@ const RADAR: PlanRadar = {
   },
 };
 type Json = Record<string, unknown>;
-type Asset = "base" | "p1" | "p2" | "p3";
-const ASSETS: readonly Asset[] = ["base", "p1", "p2", "p3"];
+type Asset = "base" | "t1" | "t2" | "t3";
+const ASSETS: readonly Asset[] = ["base", "t1", "t2", "t3"];
 const FORBIDDEN = /terrain_id|\bR\d+\b|\bP\d+\b|sample-pit|plan-|\.(stl|dxf)\b|rajo-sintetico|\bdtm-|los-job|import-/iu;
 const BAD_SHA = "0".repeat(64);
 const ARCHIVED_SAMPLE_CHANGED = (name: string): string =>
@@ -101,7 +101,7 @@ describe("F1 L2-01: un período que no se pudo cargar al abrir no se pierde", ()
     expect(store().terrainLoading).toBeNull();
   });
 
-  it("R3: cuatro períodos y solo P1 alterado → un solo error, y los demás cargados", async () => {
+  it("R3: 4 períodos y solo P1 alterado → un solo error, y los demás cargados", async () => {
     await openSamples([{ fileSha256: BAD_SHA }, {}, {}, {}]);
     expect(store().error).toBe(ARCHIVED_SAMPLE_CHANGED("Período 1"));
     expect(store().pendingTerrains).toEqual(["P1"]);
@@ -196,7 +196,7 @@ describe("F1 L2-01: discardPendingTerrain", () => {
     expect(store().plan!.periods[0]!.terrainRef).toBeNull();
     expect(store().terrains.size).toBe(0);
     expect(store().error).toBeNull();
-    await store().loadPeriodSample("P1", "p1");
+    await store().loadPeriodSample("P1", "t1");
     expect(store().error).toBeNull();
     expect(store().terrains.has("P1")).toBe(true);
   });
@@ -468,7 +468,7 @@ describe("F1 L2-06: el aviso se cierra solo cuando el usuario lo cierra", () => 
     await openWithNotice();
     store().renamePeriod("P1", "Actual");
     store().setMinedThreshold(3);
-    await store().loadPeriodSample("P2", "p1");
+    await store().loadPeriodSample("P2", "t1");
     expect(store().notice).not.toBeNull();
     store().dismissNotice();
     expect(store().notice).toBeNull();

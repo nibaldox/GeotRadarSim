@@ -26,7 +26,7 @@ const RADAR: PlanRadar = {
   },
 };
 const REF = {
-  format: "SAMPLE" as const, sampleAsset: "p1" as const, fileSha256: "0".repeat(64), fileBytes: 8, resolution: 2, rows: 536,
+  format: "SAMPLE" as const, sampleAsset: "t1" as const, fileSha256: "0".repeat(64), fileBytes: 8, resolution: 2, rows: 536,
   cols: 680, bounds: { min_x: 0, min_y: 0, max_x: 1, max_y: 1, min_z: 0, max_z: 1 }, gridSha256: "1".repeat(64),
 };
 /** «Período 1» espera su terreno guardado (pendiente); «Período 2» no tiene terreno. */
