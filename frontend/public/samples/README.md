@@ -31,3 +31,44 @@ GEOT_SAMPLE_STL=/ruta/a/topo-sintetica-rajo.stl node scripts/build-sample-terrai
 El script verifica el SHA-256 del STL, ejecuta el Worker de importación real y escribe los dos archivos. La salida es
 determinista: regenerarlo da los mismos SHA-256. Con `GEOT_SAMPLE_COMPARE=4,8` no escribe nada y mide la diferencia
 entre el remuestreo de la app y una importación del STL a esas resoluciones.
+
+## Períodos del plan de ejemplo (quinquenio)
+
+Ocho topografías sintéticas más, `rajo-sintetico-{t1,t2,t3,a1,a2,a3,a4,a5}-2m.{bin,json}`, que con la base (P0, «Actual»)
+forman un ejemplo de cinco años: T1, T2 y T3 (3, 6 y 9 meses), Año 1 (12 meses), Año 2 (24), Año 3 (36), Año 4 (48) y
+Año 5 (60). Se registran en `SAMPLE_QUINQUENNIUM_ASSETS` (`src/services/sampleTerrain.ts`). Los períodos `p1`–`p3` no cambian.
+
+**Procedencia.** Derivan solo del asset público `rajo-sintetico-2m.{bin,json}`; no usan datos ni medidas de un rajo
+real. La grilla, el origen, la resolución y la máscara de datos son idénticos a los de P0; cada período trae su propio `z0`
+y su `derivation` (período, fases activas con sus parámetros, niveles, `phases` y `ramps[]`).
+
+**Método** (`scripts/build-sample-quinquenio.mjs`, determinista: sin aleatoriedad, fechas ni trigonometría). Por cada fase
+activa (A: pared SE; B: pared E, donde queda el radar sugerido), siempre desde P0:
+
+1. Casco final por traslación de pared, `H(p) = z_P0(p − w(p)·T)`, con la misma función de peso que los períodos `p1`–`p3`.
+   La región de la fase es `R = {H < z_P0 − 0,05}`.
+2. Terrazas por retroceso parcial de la pared: con el avance `β_k` y el retraso `δ = 0,35` entre bancos, el nivel `j`
+   retrocede una fracción `α_j = clamp(β_k − j·δ, 0, 1)` de su tramo de pared; `G_k = min_j max(W_(α_j), e_(j+1))`, con
+   `W_α(p) = z_P0(p − α·w(p)·T)` y `e_j` las cotas de banco de P0 (969,2 / 954,2 / 939,2 / 924,3 / … cada 15 m). Entre niveles
+   quedan bancos de trabajo de unos 50 m de ancho, paralelos a la pared.
+3. Rampa excavada por fase: eje fijo (polilínea en el marco de la fase), perfil `z_r(s) = max(e_hondo_k, z_ini − 0,10·s)`,
+   corredor de 30 m con paredes a 70° y plataforma de 30 m al pie. El eje se eligió con una búsqueda determinista
+   (`evidence/t1/busca-eje.mjs`, fuera del repositorio).
+4. Cada período: `z_k = min(z_(k−1), max(H, G_k), max(H, D_k))` dentro de `R`; nunca por debajo del casco ni sobre el período anterior.
+
+**Regenerarlos.** Desde `frontend/`, con `npm ci` hecho: `node scripts/build-sample-quinquenio.mjs` (opcional `--out <directorio>`
+para no tocar `public/samples/`). Dos corridas dan los mismos SHA-256. La prueba `src/services/sampleQuinquennium.test.ts`
+comprueba formato, máscara, monotonía, casco, volúmenes, corte máximo, radar sugerido, bancos de trabajo y rampas.
+
+**Tamaños.**
+
+| Período | Datos | Bytes | Manifiesto | Bytes |
+|---|---|---:|---|---:|
+| T1 (3 m) | `rajo-sintetico-t1-2m.bin` | 728 960 | `rajo-sintetico-t1-2m.json` | 16 373 |
+| T2 (6 m) | `rajo-sintetico-t2-2m.bin` | 728 960 | `rajo-sintetico-t2-2m.json` | 16 453 |
+| T3 (9 m) | `rajo-sintetico-t3-2m.bin` | 728 960 | `rajo-sintetico-t3-2m.json` | 16 603 |
+| Año 1 (12 m) | `rajo-sintetico-a1-2m.bin` | 728 960 | `rajo-sintetico-a1-2m.json` | 32 838 |
+| Año 2 (24 m) | `rajo-sintetico-a2-2m.bin` | 728 960 | `rajo-sintetico-a2-2m.json` | 32 972 |
+| Año 3 (36 m) | `rajo-sintetico-a3-2m.bin` | 728 960 | `rajo-sintetico-a3-2m.json` | 31 108 |
+| Año 4 (48 m) | `rajo-sintetico-a4-2m.bin` | 728 960 | `rajo-sintetico-a4-2m.json` | 32 112 |
+| Año 5 (60 m) | `rajo-sintetico-a5-2m.bin` | 728 960 | `rajo-sintetico-a5-2m.json` | 31 049 |

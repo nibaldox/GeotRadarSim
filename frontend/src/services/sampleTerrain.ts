@@ -25,6 +25,16 @@ export const SAMPLE_PERIOD_ASSETS = [
   { manifest: "rajo-sintetico-p2-2m.json", data: "rajo-sintetico-p2-2m.bin" },
   { manifest: "rajo-sintetico-p3-2m.json", data: "rajo-sintetico-p3-2m.bin" },
 ] as const;
+export const SAMPLE_QUINQUENNIUM_ASSETS = [
+  { key: "t1", label: "T1", months: 3, manifest: "rajo-sintetico-t1-2m.json", data: "rajo-sintetico-t1-2m.bin" },
+  { key: "t2", label: "T2", months: 6, manifest: "rajo-sintetico-t2-2m.json", data: "rajo-sintetico-t2-2m.bin" },
+  { key: "t3", label: "T3", months: 9, manifest: "rajo-sintetico-t3-2m.json", data: "rajo-sintetico-t3-2m.bin" },
+  { key: "a1", label: "Año 1", months: 12, manifest: "rajo-sintetico-a1-2m.json", data: "rajo-sintetico-a1-2m.bin" },
+  { key: "a2", label: "Año 2", months: 24, manifest: "rajo-sintetico-a2-2m.json", data: "rajo-sintetico-a2-2m.bin" },
+  { key: "a3", label: "Año 3", months: 36, manifest: "rajo-sintetico-a3-2m.json", data: "rajo-sintetico-a3-2m.bin" },
+  { key: "a4", label: "Año 4", months: 48, manifest: "rajo-sintetico-a4-2m.json", data: "rajo-sintetico-a4-2m.bin" },
+  { key: "a5", label: "Año 5", months: 60, manifest: "rajo-sintetico-a5-2m.json", data: "rajo-sintetico-a5-2m.bin" },
+] as const;
 export const SAMPLE_TERRAIN_DIR = "samples/";
 export const SAMPLE_TERRAIN_LOAD_ERROR = "No se pudo cargar el terreno de ejemplo.";
 /** Prefix of the terrain IDs of the sample (the importer uses `dtm`). */
