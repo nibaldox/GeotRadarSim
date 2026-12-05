@@ -2,7 +2,7 @@ import type { AnalysisRadarOverrides, AnalysisRadarScan } from "./api";
 
 export const PLAN_SCHEMA = "geotradar-radar-plan" as const;
 export const PLAN_SCHEMA_VERSION = 1 as const;
-export const PLAN_MAX_PERIODS = 6;
+export const PLAN_MAX_PERIODS = 10;
 export const PLAN_MAX_RADARS = 8;            // = RADAR_COLORS.length y MAX_REPORT_RADARS
 export const PLAN_MAX_AREAS_PER_PERIOD = 1;  // D12 v1
 export const PLAN_NAME_MAX = 60;             // nombre del plan y de cada período (caracteres)

@@ -128,6 +128,7 @@ export function ViewConfirm({ periodId, onConfirm, onCancel }: {
 }
 
 export function PlanPeriodBar() {
+  const segmentsRef = useRef<HTMLDivElement>(null);
   const plan = usePlanStore((s) => s.plan);
   const terrains = usePlanStore((s) => s.terrains);
   const viewed = usePlanStore((s) => planViewedPeriod(s));
@@ -138,10 +139,15 @@ export function PlanPeriodBar() {
   const progressTotal = Math.max(total, 1);
   const progressDone = Math.min(done + 1, progressTotal);
 
+  useEffect(() => {
+    segmentsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [viewed?.periodId, plan, terrains]);
+
   if (!plan || !plan.periods.some((p) => terrains.has(p.id))) return null;
   return (
     <div className="plan-period-bar" role="group" aria-label="Períodos del plan">
-      <div className="plan-period-segments">
+      <div className="plan-period-segments" ref={segmentsRef}>
         {plan.periods.map((period) => {
           const hasTerrain = terrains.has(period.id);
           return (
@@ -152,6 +158,7 @@ export function PlanPeriodBar() {
               aria-pressed={viewed?.periodId === period.id}
               disabled={!hasTerrain || busy}
               title={hasTerrain ? period.name : `${period.name} · Sin terreno`}
+              onFocus={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
               onClick={(event) => request(period.id, event.currentTarget)}
             >
               <span className="plan-period-btn-name">{period.name}</span>

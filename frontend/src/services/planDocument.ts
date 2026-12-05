@@ -1,4 +1,4 @@
-import { PLAN_SCHEMA, PLAN_SCHEMA_VERSION, PLAN_MIN_THRESHOLD_M, PLAN_MAX_THRESHOLD_M } from "../types/plan";
+import { PLAN_SCHEMA, PLAN_SCHEMA_VERSION, PLAN_MAX_PERIODS, PLAN_MIN_THRESHOLD_M, PLAN_MAX_THRESHOLD_M } from "../types/plan";
 import { validatePlanTerrainRef } from "../utils/planCalc";
 import type { Plan, PlanPlacement, PlanRadar, PlanPeriod, PlanTerrainRef } from "../types/plan";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
@@ -264,7 +264,7 @@ function parsePlan(v: unknown): Plan {
   const radars = list(p.radars, 0, 8).map(radar),
     periods: PlanPeriod[] = [];
   if (new Set(radars.map((r) => r.id)).size !== radars.length) return fail();
-  for (const raw of list(p.periods, 1, 6)) {
+  for (const raw of list(p.periods, 1, PLAN_MAX_PERIODS)) {
     const o = object(raw, ["id", "name", "date", "terrain", "areas", "placements"]),
       pid = id(o.id, /^P[1-9][0-9]?$/) as `P${number}`;
     const areas = list(o.areas, 0, 1).map((a) => {

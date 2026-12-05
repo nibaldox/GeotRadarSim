@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 - **Placement suggestion.** «Sugerir ubicación» (suggest location) proposes 1–4 radar positions and checks each one
   with the full line-of-sight calculation.
 - **Several radars.** Combine analyses from the history to see the joint coverage.
-- **Radar plan by pit periods.** Plans where each radar goes across up to six pit topographies: flags positions that get mined or covered by fill, suggests relocations, and produces a PDF, a CSV and an editable JSON plan.
+- **Radar plan by pit periods.** Plans where each radar goes across up to ten pit topographies: flags positions that get mined or covered by fill, suggests relocations, and produces a PDF, a CSV and an editable JSON plan.
 - **Meeting report and exports.** «Informe para reunión» (meeting report) builds a PDF with a 3D cover, a radar table
   and maps; a technical PDF, CSV and PNG are also available.
 

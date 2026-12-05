@@ -123,7 +123,7 @@ The layer-mode labels refer to the two geometric indices and their one-/multi-vi
 
 ## Plan by pit periods
 
-The collapsible **Planificación** section plans where each radar goes as the pit is excavated. It compares up to six topographies of the same pit (periods) and, for each radar and period, shows whether its position is still usable.
+The collapsible **Planificación** section plans where each radar goes as the pit is excavated. It compares up to ten topographies of the same pit (periods) and, for each radar and period, shows whether its position is still usable.
 
 This is a geometric aid for placement, **not a mine plan**. It does not schedule excavation, model benches or slope stability, and it does not calculate signal, SNR or detection probability. The topographies of future periods are assumptions made by whoever prepares them.
 

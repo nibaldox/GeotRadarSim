@@ -553,7 +553,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const plan = get().plan;
       if (!plan) return fail("Primero crea un plan.");
       if (plan.periods.length >= PLAN_MAX_PERIODS || plan.nextPeriodNumber > 99) {
-        return fail("Un plan admite hasta 6 períodos.");
+        return fail(`Un plan admite hasta ${PLAN_MAX_PERIODS} períodos.`);
       }
       const last = plan.periods[plan.periods.length - 1]!;
       const id: PlanPeriodId = `P${plan.nextPeriodNumber}`;

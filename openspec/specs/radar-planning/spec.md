@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Radar planning by pit periods: a plan compares up to six topographies of the same pit, keeps a stable identity for each
+Radar planning by pit periods: a plan compares up to ten topographies of the same pit, keeps a stable identity for each
 radar across them, flags positions that stop being usable (mined, covered by fill, without data or outside the terrain),
 calculates the figures of each operational radar on a channel of its own, and exports a PDF, a CSV and an editable JSON
 document. It is a geometric aid for placement. It does not calculate signal, SNR or detection probability, and it is not
@@ -12,16 +12,16 @@ a mine plan.
 
 ### Requirement: Periods and Terrains
 
-The plan MUST contain between 1 and 6 periods. Each period MUST have a name of 1 to 60 characters, an optional date in
+The plan MUST contain between 1 and 10 periods. Each period MUST have a name of 1 to 60 characters, an optional date in
 `YYYY-MM-DD` form, and at most one terrain reference. All terrains of a plan MUST share one grid resolution, and the app
 MUST NOT reproject them: all periods use one local coordinate frame.
 
 #### Scenario: Period limit
 
-- GIVEN a plan with 6 periods
+- GIVEN a plan with 10 periods
 - WHEN the user adds another period
-- THEN the plan MUST NOT create a seventh period
-- AND the app MUST report that a plan admits up to 6 periods
+- THEN the plan MUST NOT create an eleventh period
+- AND the app MUST report that a plan admits up to 10 periods
 
 #### Scenario: Terrain with a different resolution
 

@@ -479,11 +479,13 @@ function drawTimelineTable(doc: jsPDF, model: PlanReportModel): void {
     (_, i) => [i + 1, { cellWidth: periodWidth, halign: "center" as const }] as const,
   );
   autoTable(doc, {
-    ...tableStyle(10, 2.2),
+    ...tableStyle(model.periods.length > 6 ? 8 : 10, model.periods.length > 6 ? 0.7 : 2.2),
     startY: 29,
     head: [model.timeline.head.map(winAnsiText)],
     body: model.timeline.rows.map((row) => row.cells.map(winAnsiText)),
-    columnStyles: { 0: { cellWidth: labelWidth, fontStyle: "bold" }, ...Object.fromEntries(periodColumns) },
+    columnStyles: { 0: { cellWidth: labelWidth, fontStyle: "bold",
+      ...(model.periods.length > 6 ? { cellPadding: { top: 0.7, bottom: 0.7, left: 2.3, right: 0.7 } } : {}) },
+      ...Object.fromEntries(periodColumns) },
     didParseCell: (data) => {
       if (data.section !== "body" || data.column.index === 0) return;
       const fill = TIMELINE_FILLS[String(data.cell.raw)];

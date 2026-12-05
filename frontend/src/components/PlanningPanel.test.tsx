@@ -275,10 +275,10 @@ describe("PlanningPanel: períodos", () => {
   });
 
   it("«Agregar período» agrega uno y, en el máximo, muestra el error del contrato", () => {
-    seed({ heights: [100, 100, 100, 100, 100, 100] });
+    seed({ heights: Array(10).fill(100) });
     renderPanel();
     fireEvent.click(panel().getByRole("button", { name: "Agregar período" }));
-    expect(panel().getByRole("alert")).toHaveTextContent("Un plan admite hasta 6 períodos.");
+    expect(panel().getByRole("alert")).toHaveTextContent("Un plan admite hasta 10 períodos.");
     cleanup();
     seed({ heights: [100] });
     renderPanel();
