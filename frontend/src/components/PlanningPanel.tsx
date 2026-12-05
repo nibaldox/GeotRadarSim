@@ -828,26 +828,35 @@ function usePlanFile(setMessage: (message: string | null) => void, onAdopt: () =
     setReplaceText(null);
     cancelPlanAutoCoverage();
     onAdopt();
-    void usePlanStore.getState().openPlanDocument(text);
+    void (async () => {
+      await usePlanStore.getState().openPlanDocument(text);
+      // Una apertura que termina bien deja sin efecto el aviso de un intento anterior; si falla, el error es el del store.
+      if (!usePlanStore.getState().error) setMessage(null);
+    })();
+  };
+  /** Un archivo que no sirve muestra su motivo y cierra cualquier confirmación abierta: no queda nada que «Abrir». */
+  const reject = (reason: string): void => {
+    setMessage(reason);
+    setReplaceText(null);
   };
   const onFile = async (file: File | undefined): Promise<void> => {
     if (!file) return;
     setMessage(null);
     if (file.size > MAX_PLAN_FILE_BYTES) {
-      setMessage(TEXT.tooBig);
+      reject(TEXT.tooBig);
       return;
     }
     let text: string;
     try {
       text = await readText(file);
     } catch {
-      setMessage(TEXT.openFailed);
+      reject(TEXT.openFailed);
       return;
     }
     try {
       parsePlanDocument(text);
     } catch (error) {
-      setMessage(error instanceof PlanDocumentError ? error.message : new PlanDocumentError().message);
+      reject(error instanceof PlanDocumentError ? error.message : new PlanDocumentError().message);
       return;
     }
     if (usePlanStore.getState().plan) setReplaceText(text);

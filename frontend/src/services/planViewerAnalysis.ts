@@ -4,10 +4,11 @@
  * la barra de cifras muestran su unión. Sin React. Solo usa acciones públicas existentes: no toca `analysisStore`,
  * `terrainStore`, `analysisIdentity` ni los componentes del visor.
  *
- * Orden: los equipos se corren de número DESCENDENTE; el historial pone lo más nuevo primero, así que al terminar queda
- * Equipo 1, Equipo 2, … de arriba hacia abajo y la unión del historial se acumula en el mismo orden que el canal del plan
- * (§14.7). La corrida toma el candado compartido de la sugerencia (`acquirePlacementRunLock("plan-viewer")`) y lo suelta en
- * un `finally` en toda salida. La selección final ocurre solo en `published`.
+ * Orden: los equipos se corren de número ASCENDENTE (Equipo n = R n con el historial limpio); el historial pone lo más
+ * nuevo primero, así que al terminar queda Equipo N, …, Equipo 2, Equipo 1 de arriba hacia abajo, y la unión del historial
+ * se acumula en el mismo orden que el canal del plan (§14.7). La corrida toma el candado compartido de la sugerencia
+ * (`acquirePlacementRunLock("plan-viewer")`) y lo suelta en un `finally` en toda salida. La selección final ocurre solo
+ * en `published`.
  */
 import { create } from "zustand";
 import type { StoreApi, UseBoundStore } from "zustand";

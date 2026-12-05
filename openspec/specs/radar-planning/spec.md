@@ -45,7 +45,7 @@ When a period is shown in the viewer, its operational radars' coverage MUST be c
 - GIVEN a period with a loaded terrain and operational radars
 - WHEN the user shows it in the viewer, confirming history removal when needed
 - THEN the viewer MUST display the union of its operational radars without another action
-- AND the Radar section MUST retain Equipo 1 after the run
+- AND the Radar section MUST retain the last team that was run (Equipo 2 in the example) after the run
 
 ### Requirement: Radar Identity and Placements
 

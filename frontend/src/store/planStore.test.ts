@@ -959,7 +959,7 @@ describe("plan de ejemplo con assets y WASM reales", () => {
 
   it("§6.4: un terreno no SAMPLE queda pendiente y se acepta, avisa o rechaza según su huella", async () => {
     const base = JSON.parse(store().exportPlanDocument()!.text) as { plan: { periods: Array<{ terrain: Record<string, unknown> | null }> } };
-    const p1 = base.plan.periods[1]!.terrain!;                      // asset p1: sus bytes son los del archivo «guardado»
+    const p1 = base.plan.periods[1]!.terrain!;                      // asset t1: sus bytes son los del archivo «guardado»
     const open = async (patch: Record<string, unknown>) => {
       const doc = structuredClone(base);
       doc.plan.periods = doc.plan.periods.slice(0, 1).map((p) => ({ ...p, terrain: { ...p1, format: "STL", sampleAsset: null, ...patch } }));

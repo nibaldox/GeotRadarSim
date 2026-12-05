@@ -177,7 +177,7 @@ The period bar above the viewer lists the periods that have a terrain. Clicking 
 Switching periods does not ask for confirmation while every history entry matches an operational radar of the viewed period, including during calculation.
 
 When the period is shown, its operational radars' coverage is calculated and painted automatically. The Radar section
-is left with Equipo 1. The progress and Cancelar control appear in the period bar; **Analizar en el visor** remains
+is left with the last team that was run (Equipo 2 in the example). The progress and Cancelar control appear in the period bar; **Analizar en el visor** remains
 available to repeat the analysis.
 
 Viewing a period is required for **Sugerir ubicación**, **Analizar en el visor** and **Usar el área dibujada**.
@@ -198,7 +198,7 @@ When the run completes, the app reports "Cobertura de «<período>» en el visor
 
 The figures match the plan's figures for the same period (same terrain, positions, radar settings and calculation engine) when the app uses its default engine. If the TypeScript engine is forced (`?engine=ts`), the two can differ.
 
-Afterwards, the **Radar** section keeps the last radar that was run (**Equipo 1**); the app does not restore your previous settings. If the run is cancelled or fails halfway, the entries already added stay in the **History**, and the viewer does not show a partial union as the period's coverage.
+Afterwards, the **Radar** section keeps the last radar that was run (**Equipo 2** in the example); the app does not restore your previous settings. If the run is cancelled or fails halfway, the entries already added stay in the **History**, and the viewer does not show a partial union as the period's coverage.
 
 ### Exports and saving: PDF, CSV and JSON
 
