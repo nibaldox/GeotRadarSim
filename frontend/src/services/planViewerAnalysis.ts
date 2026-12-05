@@ -184,12 +184,12 @@ export function entryMatches(entry: HistoryEntry, team: PlanViewerTeam): boolean
     entry.position.x === p.x && entry.position.y === p.y && entry.position.z === p.z;
 }
 
-/** Entradas ya existentes de los equipos (en número ascendente) con índices del historial estrictamente crecientes. */
+/** Busca en el orden inverso del historial y devuelve los identificadores alineados con los equipos ascendentes. */
 function shownEntries(teams: readonly PlanViewerTeam[], key: TerrainKey): string[] | null {
   const history = historyFor(key);
   const ids: string[] = [];
   let from = 0;
-  for (const team of teams) {
+  for (const team of [...teams].reverse()) {
     let found = -1;
     for (let i = from; i < history.length; i++) {
       if (entryMatches(history[i]!, team)) { found = i; break; }
@@ -198,7 +198,7 @@ function shownEntries(teams: readonly PlanViewerTeam[], key: TerrainKey): string
     ids.push(idOf(history[found]!)!);
     from = found + 1;
   }
-  return ids;
+  return ids.reverse();
 }
 
 type Preflight = { ok: true; plan: PlanViewerPreflight } | { ok: false; message: string; code: PlanViewerPreflightCode };
@@ -269,13 +269,12 @@ export function planViewerPreflight(): Preflight {
   const discard = Math.max(0, historyFor(key).length + teams.length - HISTORY_LIMIT);
   // 8. «Ya mostrado».
   const shown = shownEntries(teams, key);
-  const order = useAnalysisStore.getState().history.map(idOf);
   return {
     ok: true,
     plan: {
       periodId: viewed.periodId, periodName: period.name, terrainKey: { ...key }, evaluationKey: planEvaluationKey(viewed.periodId)!,
       teams, skipped, discard, alreadyShown: shown !== null,
-      shownIds: shown ? [...shown].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : null,
+      shownIds: shown,
     },
   };
 }
@@ -400,7 +399,7 @@ export async function analyzeViewedPeriod(opts: {
     }
 
     let done = 0;
-    for (const team of [...plan.teams].reverse()) {
+    for (const team of plan.teams) {
       if (signal.aborted) return stop("cancelled", PLAN_VIEWER_TEXT.cancelled);
       if (liveSignature() !== signature) return superseded();
       usePlanViewerRun.setState({ done, currentNumber: team.number });

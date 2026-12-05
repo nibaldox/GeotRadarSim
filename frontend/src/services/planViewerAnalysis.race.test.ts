@@ -238,7 +238,7 @@ describe("V1 · el Radar, la posición o el historial cambian durante la corrida
     ["setAzimuthOverrides", () => analysis().setAzimuthOverrides(10, 20)],
     ["setScanTimeOverride", () => analysis().setScanTimeOverride(9)],
   ];
-  it.each(actions)("%s durante el LOS del Equipo 3 → superseded, sin selección", async (_name, act) => {
+  it.each(actions)("%s durante el LOS del Equipo 1 → superseded, sin selección", async (_name, act) => {
     seed();
     const log = spyOnAnalysis();
     behavior.at.set(1, act);
@@ -305,9 +305,9 @@ describe("V2 · cambia el plan, la política o la métrica durante la corrida", 
     const outcome = await run();
     expect(outcome.status).toBe("superseded");
     expect(outcome.message).toContain(SUPERSEDED);
-    // el LOS del Equipo 3 terminó (el plan no lo sabe): su entrada se registra y se informa
-    expect(outcome.leftInHistory).toEqual([expect.objectContaining({ radarId: "R3" })]);
-    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 3; el análisis del período quedó incompleto.");
+    // el LOS del Equipo 1 terminó (el plan no lo sabe): su entrada se registra y se informa
+    expect(outcome.leftInHistory).toEqual([expect.objectContaining({ radarId: "R1" })]);
+    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 1; el análisis del período quedó incompleto.");
     expect(outcome.run).toMatchObject({ complete: false });
     expect(requests).toHaveLength(1);
     expectNoPartialUnion(log);
@@ -454,22 +454,22 @@ describe("V6 · cambio dentro de la publicación (R8C-2)", () => {
     expect(injected).toBe(true);
     expect(outcome.status).toBe("superseded");
     const inserted = analysis().history[0]!;
-    expect(outcome.leftInHistory).toEqual([{ radarId: "R3", analysisId: inserted.snapshot!.analysisId }]);
-    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 3");
+    expect(outcome.leftInHistory).toEqual([{ radarId: "R1", analysisId: inserted.snapshot!.analysisId }]);
+    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 1");
     expectNoPartialUnion(log);
   });
 });
 
 describe("V8 · falla o corte a mitad de la corrida (§14.5)", () => {
-  it("el LOS del Equipo 2 falla: aviso partial, run incompleta con la entrada del Equipo 3 y sin selección", async () => {
+  it("el LOS del Equipo 2 falla: aviso partial, run incompleta con la entrada del Equipo 1 y sin selección", async () => {
     seed();
     const log = spyOnAnalysis();
     behavior.failAt = 2;
     const outcome = await run();
     expect(outcome.status).toBe("failed");
     expect(outcome.message).toContain("El análisis del Equipo 2 falló.");
-    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 3; el análisis del período quedó incompleto.");
-    expect(outcome.run).toMatchObject({ complete: false, entries: [{ radarId: "R3" }] });
+    expect(outcome.message).toContain("Quedaron en el historial los análisis de Equipo 1; el análisis del período quedó incompleto.");
+    expect(outcome.run).toMatchObject({ complete: false, entries: [{ radarId: "R1" }] });
     expect(usePlanViewerRun.getState().run).toEqual(outcome.run);
     expect(analysis().history).toHaveLength(1);
     expect(outcome.message).not.toMatch(/dtm-|los-job-|import-|stl-|sample-pit|plan-|\.stl|\.dxf/iu);
@@ -483,8 +483,8 @@ describe("V8 · falla o corte a mitad de la corrida (§14.5)", () => {
     behavior.at.set(3, () => controller.abort());
     const outcome = await run(controller.signal);
     expect(outcome.status).toBe("cancelled");
-    expect(outcome.message).toBe("Análisis del período cancelado. Quedaron en el historial los análisis de Equipo 3 y Equipo 2; el análisis del período quedó incompleto.");
-    expect(outcome.leftInHistory.map((e) => e.radarId)).toEqual(["R3", "R2"]);
+    expect(outcome.message).toBe("Análisis del período cancelado. Quedaron en el historial los análisis de Equipo 1 y Equipo 2; el análisis del período quedó incompleto.");
+    expect(outcome.leftInHistory.map((e) => e.radarId)).toEqual(["R1", "R2"]);
     expect(outcome.run).toMatchObject({ complete: false });
     expect(analysis().history).toHaveLength(2);
     expectNoPartialUnion(log);

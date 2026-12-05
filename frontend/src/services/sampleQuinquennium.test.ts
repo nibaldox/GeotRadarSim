@@ -38,7 +38,7 @@ type Ramp = { phase: string; width_m: number; centerline: [number, number][] };
 type Grid = number[][];
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const ramp = (x: number, a: number, b: number) => smooth((x - a) / (b - a));
+const taper = (x: number, a: number, b: number) => smooth((x - a) / (b - a));
 function polyline(points: [number, number][], u: number): number {
   if (u <= points[0]![0]) return points[0]![1];
   for (let i = 1; i < points.length; i++) {
@@ -64,9 +64,9 @@ function hullGrid(spec: Spec, base: Grid, ox: number, oy: number, res: number): 
     if (Number.isNaN(z0)) return Infinity;
     const x = ox + c * res, y = oy + r * res, dx = x - spec.center[0], dy = y - spec.center[1];
     const u = dx * b - dy * a, v = dx * a + dy * b;
-    const w = (1 - ramp(Math.abs(u), spec.coreHalf, spec.coreHalf + spec.lateral))
-      * ramp(v, spec.inner - spec.innerTaper, spec.inner)
-      * (1 - ramp(v, polyline(spec.outer, u), polyline(spec.outer, u) + spec.outerTaper));
+    const w = (1 - taper(Math.abs(u), spec.coreHalf, spec.coreHalf + spec.lateral))
+      * taper(v, spec.inner - spec.innerTaper, spec.inner)
+      * (1 - taper(v, polyline(spec.outer, u), polyline(spec.outer, u) + spec.outerTaper));
     if (w <= 0) return Infinity;
     const z = bilinear(base, ox, oy, res, x - w * tx, y - w * ty);
     return Number.isFinite(z) ? z : Infinity;
@@ -122,7 +122,8 @@ describe("topografías sintéticas del quinquenio", () => {
         expect(spec, `${asset.key}: parámetros de ${p} constantes`).toEqual(specs[p]);
       }
       for (const p of phases) everActive.add(p);
-      // Casco: z_k ≥ min(H_X) − 0,01 en la unión de las regiones de las fases ya iniciadas; fuera de las activas nada cambia.
+      // Casco = unión de los cascos de las fases (min); en el solape manda la fase más profunda.
+      // z_k ≥ min(H_X) − 0,01; fuera de las regiones activas nada cambia.
       let volume = 0, maxCut = 0, rises = 0, maskMismatch = 0, belowHull = 0, outside = 0;
       for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
         const old = previous[r]![c]!, z = terrain.grid[r]![c]!;
@@ -242,6 +243,7 @@ describe("topografías sintéticas del quinquenio", () => {
 
   it("comprueba continuidad, pendiente, sección y extremos de cada rampa declarada", async () => {
     const bad: string[] = [], summary: string[] = [];
+    const base = await load("rajo-sintetico-2m.json", "rajo-sintetico-2m.bin");
     for (const asset of sample.SAMPLE_QUINQUENNIUM_ASSETS) {
       const { raw, manifest: m, terrain } = await load(asset.manifest, asset.data);
       const height = (x: number, y: number) => bilinear(terrain.grid, m.origin.x, m.origin.y, m.resolution, x, y);
@@ -259,15 +261,37 @@ describe("topografías sintéticas del quinquenio", () => {
         }
         const length = chain[chain.length - 1]!;
         if (length < 150) bad.push(`${asset.key} ${ramp.phase}: tramo declarado ${length.toFixed(0)} m`);
+        const spec = raw.derivation.pushbacks[ramp.phase] as Spec;
+        const phase = raw.derivation.phases[ramp.phase] as { top_level_m: number; e_hondo_m: number; ramp_axis_uv: [number, number][] };
+        const [sx, sy] = spec.shift, sl = Math.hypot(sx, sy), fa = sx / sl, fb = sy / sl;
+        const axis = phase.ramp_axis_uv;
+        const axisChain = [0];
+        for (let i = 1; i < axis.length; i++) axisChain.push(axisChain[i - 1]! + Math.hypot(axis[i]![0] - axis[i - 1]![0], axis[i]![1] - axis[i - 1]![1]));
         const heights: number[] = [];
         let maxSlope = 0, maxSection = 0;
-        for (let distance = 0; distance <= length - 1e-8; distance += 2) {
+        for (const distance of [...Array.from({ length: Math.ceil(length / 2) }, (_, i) => i * 2), length]) {
           let i = 1;
           while (i < chain.length - 1 && chain[i]! < distance) i++;
           const a = ramp.centerline[i - 1]!, b = ramp.centerline[i]!, segment = chain[i]! - chain[i - 1]!;
           const t = (distance - chain[i - 1]!) / segment;
           const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
           const h = height(x, y), offset = ramp.width_m / 2 - 2;
+          const qx = x - spec.center[0], qy = y - spec.center[1];
+          const u = qx * fb - qy * fa, v = qx * fa + qy * fb;
+          const w = (1 - taper(Math.abs(u), spec.coreHalf, spec.coreHalf + spec.lateral)) *
+            taper(v, spec.inner - spec.innerTaper, spec.inner) *
+            (1 - taper(v, polyline(spec.outer, u), polyline(spec.outer, u) + spec.outerTaper));
+          const hull = w > 0 ? bilinear(base.terrain.grid, m.origin.x, m.origin.y, m.resolution, x - w * sx, y - w * sy) : Infinity;
+          let nearest = Infinity, along = 0;
+          for (let k = 1; k < axis.length; k++) {
+            const a0 = axis[k - 1]!, b0 = axis[k]!, du = b0[0] - a0[0], dv = b0[1] - a0[1];
+            const t0 = Math.max(0, Math.min(1, ((u - a0[0]) * du + (v - a0[1]) * dv) / (du * du + dv * dv)));
+            const d = Math.hypot(u - a0[0] - t0 * du, v - a0[1] - t0 * dv);
+            if (d < nearest) { nearest = d; along = axisChain[k - 1]! + t0 * Math.hypot(du, dv); }
+          }
+          const zr = Math.max(phase.e_hondo_m, phase.top_level_m - 0.1 * along);
+          if (!(h > hull + 0.3)) bad.push(`${asset.key} ${ramp.phase}: fuera de la zanja a ${distance} m`);
+          if (!(Math.abs(h - zr) <= 0.15)) bad.push(`${asset.key} ${ramp.phase}: perfil a ${distance} m (${Math.abs(h - zr)})`);
           const dx = (-(b[1] - a[1]) / segment) * offset, dy = ((b[0] - a[0]) / segment) * offset;
           const dev = Math.max(Math.abs(height(x + dx, y + dy) - h), Math.abs(height(x - dx, y - dy) - h));
           if (!Number.isFinite(h) || !(dev <= 0.6)) bad.push(`${asset.key} ${ramp.phase}: sección a ${distance} m (${dev})`);
@@ -317,7 +341,7 @@ describe("topografías sintéticas del quinquenio", () => {
         }
       }
       expect(holes, `${asset.data}: depresiones aisladas nuevas >0,5 m`).toBe(0);
-      expect(cliffs, `${asset.data}: escalones nuevos de más de 15 m`).toBe(0);
+      expect(cliffs, `${asset.data}: escalones nuevos de más de 18 m`).toBe(0);
       for (let r = 0; r < m.ny; r++) for (let c = 0; c < m.nx; c++) {
         if (!changed[r]![c]) continue;
         let neighbor = false;

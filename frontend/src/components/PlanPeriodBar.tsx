@@ -142,7 +142,7 @@ export function PlanPeriodBar() {
   useEffect(() => {
     segmentsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [viewed?.periodId, plan, terrains]);
+  }, [viewed?.periodId]);
 
   if (!plan || !plan.periods.some((p) => terrains.has(p.id))) return null;
   return (

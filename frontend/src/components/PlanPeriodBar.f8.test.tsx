@@ -53,6 +53,28 @@ afterEach(() => {
 });
 
 describe("cobertura automática al ver un período", () => {
+  it("rechaza p2 sin confirmación ni interrumpir una cobertura activa", async () => {
+    const { serializePlanDocument } = await import("../services/planDocument");
+    const doc = JSON.parse(serializePlanDocument(usePlanStore.getState().plan!, "2026-12-04T10:00:00"));
+    doc.plan.periods[0].terrain.sampleAsset = "p2";
+    let signal: AbortSignal | undefined;
+    let finish!: () => void;
+    vi.mocked(viewer.analyzeViewedPeriod).mockImplementationOnce((options) => {
+      signal = options.signal;
+      return new Promise((resolve) => { finish = () => resolve({ status: "published", message: null, run: null, leftInHistory: [] }); });
+    });
+    render(<><PlanPeriodBar /><PlanningPanel /></>);
+    fireEvent.click(screen.getByRole("button", { name: /Planificación/u }));
+    fireEvent.click(screen.getByRole("button", { name: "Actual" }));
+    await waitFor(() => expect(signal).toBeDefined());
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="json"]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify(doc)], "old.json", { type: "application/json" })] } }); });
+    expect(await screen.findByRole("alert")).toHaveTextContent("terrenos del ejemplo anterior");
+    expect(screen.queryByRole("group", { name: "Confirmar apertura del plan" })).toBeNull();
+    expect(signal!.aborted).toBe(false);
+    await act(async () => finish());
+    expect(signal!.aborted).toBe(false);
+  });
   it.each(["visto", "confirmación cancelada"])("no aborta por una petición %s", async (caso) => {
     let signal: AbortSignal | undefined;
     vi.mocked(viewer.analyzeViewedPeriod).mockImplementationOnce((options) => {

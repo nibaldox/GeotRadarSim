@@ -192,15 +192,23 @@ terrain. Cancelling MUST leave the active terrain unchanged. The plan, its state
 #### Scenario: Example plan opens on the current period
 
 - GIVEN the user loads the example plan
-- AND it MUST contain nine periods: Actual, T1, T2, T3, Año 1, Año 2, Año 3, Año 4 and Año 5
+- WHEN the load ends and the analysis history is empty at that moment
+- THEN it MUST contain nine periods: Actual, T1, T2, T3, Año 1, Año 2, Año 3, Año 4 and Año 5
 - AND Equipo 1 MUST start at the suggested crest and relocate in Año 1, with mining warnings in earlier periods
 - AND Equipo 2 MUST remain operational at its initial position throughout the plan
-- WHEN the load ends and the analysis history is empty at that moment
-- THEN the viewer MUST show the "Actual" period, as if the user had chosen to view it, without asking for confirmation
+- AND the viewer MUST show the "Actual" period, as if the user had chosen to view it, without asking for confirmation
 - AND the figures of "Actual" MUST be calculated afterwards
 - AND, when the history has entries at that moment, the viewer, the active terrain and the history MUST stay as they were
 - AND the history MUST NOT be cleared by the load
 - AND a plan replaced during the load MUST NOT be shown
+
+#### Scenario: Plan saved with the previous example
+
+- GIVEN a saved plan refers to an example terrain with `sampleAsset` `p1`, `p2` or `p3`
+- WHEN the user opens it
+- THEN it MUST be rejected before confirmation with «Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Para ver el ejemplo nuevo, recarga la página y elige «Plan de ejemplo».»
+- AND the current plan and its automatic coverage MUST remain unchanged
+- AND the terrain MUST NOT be migrated or substituted
 
 ### Requirement: Suggestion Exclusion
 
@@ -233,7 +241,7 @@ another terrain, the suggestion MUST fail with "La exclusión del plan pertenece
 ### Requirement: Analyze Viewed Period in the Viewer
 
 "Analizar en el visor" MUST run only for the period in view and only when at least one radar is OPERATIONAL in that
-period. It MUST run the normal analysis of each operational radar, in descending order of radar number, and the normal
+period. It MUST run the normal analysis of each operational radar, in ascending order of radar number, and the normal
 analysis MUST add one history entry per radar labelled "R n". Non-operational radars MUST be skipped and listed in the
 confirmation. The entries MUST be selected together only when every radar completes. The figures of the run MUST equal
 the figures of the plan for the same period (same terrain grid, same radar effective parameters, same position and same

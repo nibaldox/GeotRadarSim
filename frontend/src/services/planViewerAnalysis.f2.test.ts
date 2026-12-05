@@ -323,7 +323,7 @@ describe("B-01/B-02 · el aviso `failed` solo agrega texto del store si está en
     jobError = storeError;
     const outcome = await run();
     expect(outcome.status).toBe("failed");
-    expect(outcome.message).toBe("El análisis del Equipo 3 falló.");
+    expect(outcome.message).toBe("El análisis del Equipo 1 falló.");
     expect(analysis().error).toBe(storeError);
   });
 
@@ -349,7 +349,7 @@ describe("B-01/B-02 · el aviso `failed` solo agrega texto del store si está en
     jobError = storeError;
     const outcome = await run();
     expect(outcome.status).toBe("failed");
-    expect(outcome.message).toBe(`El análisis del Equipo 3 falló. ${storeError}`);
+    expect(outcome.message).toBe(`El análisis del Equipo 1 falló. ${storeError}`);
   });
 
   it("la lista cerrada no contiene identificadores, nombres ni rutas (higiene de PlanningPanel.test.tsx)", () => {

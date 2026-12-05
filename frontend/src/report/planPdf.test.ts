@@ -271,7 +271,7 @@ describe("PDF del plan de ejemplo (assets y WASM reales)", () => {
     expect(Math.min(...fontSizes(text))).toBeGreaterThanOrEqual(8);
   });
   it("hay un mapa por período con los equipos y una tabla con estado y cobertura útil", () => {
-    expect(text.match(/\/I\d+ Do/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(text.match(/\/I\d+ Do/g)?.length).toBe(usePlanStore.getState().plan!.periods.length + 1);
     for (const name of ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"]) expect(text).toContain(name);
     expect(text).toContain("Equipo 1");
     expect(text).toContain("Equipo 2");

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PlanningPanel } from "./PlanningPanel";
+import { serializePlanDocument } from "../services/planDocument";
 import { PlanPeriodBar } from "./PlanPeriodBar";
 import { PlanAnalyzeInViewer } from "./PlanAnalyzeInViewer";
 import { resolveRadar } from "../services/api";
@@ -228,6 +229,7 @@ describe("F4 B-L2-03 · «Ver período»", () => {
 });
 
 describe("F4 B-L2-03 · abrir un archivo con un plan abierto", () => {
+  const valid = serializePlanDocument({ name: "Otro", minedThresholdM: 2, radars: [], nextRadarNumber: 1, nextPeriodNumber: 2, periods: [{ id: "P1", name: "Actual", date: null, terrainRef: null, areas: [], placements: [] }] }, "2026-12-04T10:00:00");
   const planFile = (text: string): File => new File([text], "mi-plan.json", { type: "application/json" });
   const fileInput = (): HTMLInputElement => section().querySelector('input[type="file"][accept*="json"]') as HTMLInputElement;
   const choose = async (file: File) => { await act(async () => { fireEvent.change(fileInput(), { target: { files: [file] } }); }); };
@@ -238,7 +240,7 @@ describe("F4 B-L2-03 · abrir un archivo con un plan abierto", () => {
     seedPending();
     usePlanStore.setState({ openPlanDocument: open });
     renderPanel();
-    await choose(planFile("{\"y\":2}"));
+    await choose(planFile(valid));
     expect(await panel().findByRole("group", { name: "Confirmar apertura del plan" })).toBeInTheDocument();
     expect(active()).toBe(panel().getByRole("button", { name: "Abrir" }));
     const watch = watchWindowKeys();
@@ -256,7 +258,7 @@ describe("F4 B-L2-03 · abrir un archivo con un plan abierto", () => {
     seedPending();
     usePlanStore.setState({ openPlanDocument: open });
     renderPanel();
-    await choose(planFile("{\"y\":2}"));
+    await choose(planFile(valid));
     await panel().findByRole("group", { name: "Confirmar apertura del plan" });
     await user.tab();
     expect(active()).toBe(panel().getByRole("button", { name: "Cancelar" }));

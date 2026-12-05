@@ -246,7 +246,7 @@ describe("confirmación en línea", () => {
     mount();
     fireEvent.click(startButton());
     const group = screen.getByRole("group", { name: "Confirmar análisis del período" });
-    expect(group).toHaveTextContent("Se calcularán 2 equipos con el análisis normal; quedarán en el historial y la sección Radar quedará con el Equipo 2.");
+    expect(group).toHaveTextContent("Se calcularán 2 equipos con el análisis normal; quedarán en el historial y la sección Radar quedará con el Equipo 3.");
     const skipped = within(group).getByText(/^No se analiza:/u);
     expect(skipped).toHaveTextContent("No se analiza: Equipo 1: Minada: reubicar");
     expect(skipped).toHaveAttribute("title", "No se analiza: Equipo 1: Minada: reubicar");
@@ -263,7 +263,7 @@ describe("confirmación en línea", () => {
     mount();
     fireEvent.click(startButton());
     const group = screen.getByRole("group", { name: "Confirmar análisis del período" });
-    expect(group).toHaveTextContent("Se calcularán 3 equipos con el análisis normal; quedarán en el historial y la sección Radar quedará con el Equipo 1.");
+    expect(group).toHaveTextContent("Se calcularán 3 equipos con el análisis normal; quedarán en el historial y la sección Radar quedará con el Equipo 3.");
     expect(group).not.toHaveTextContent("No se analiza");
     expect(group).not.toHaveTextContent("descart");
   });
@@ -292,7 +292,7 @@ describe("corrida: progreso, aviso final y cancelación", () => {
     mount();
     fireEvent.click(startButton());
     fireEvent.click(button("Analizar"));
-    expect(screen.getByRole("status")).toHaveTextContent("Analizando Equipo 3 (1 de 3)…");
+    expect(screen.getByRole("status")).toHaveTextContent("Analizando Equipo 1 (1 de 3)…");
     expect(startButton()).toBeDisabled();
     await tick(1100);
     expect(screen.getByRole("status")).toHaveTextContent("Analizando Equipo 2 (2 de 3)…");
@@ -308,11 +308,11 @@ describe("corrida: progreso, aviso final y cancelación", () => {
     mount();
     fireEvent.click(startButton());
     fireEvent.click(button("Analizar"));
-    await tick(1100); // Equipo 3 publicado, Equipo 2 en vuelo
+    await tick(1100); // Equipo 1 publicado, Equipo 2 en vuelo
     fireEvent.click(within(section()).getByRole("button", { name: "Cancelar" }));
     await tick(50);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Análisis del período cancelado. Quedaron en el historial los análisis de Equipo 3; el análisis del período quedó incompleto.");
+      "Análisis del período cancelado. Quedaron en el historial los análisis de Equipo 1; el análisis del período quedó incompleto.");
     expect(analysis().history.filter((e) => e.selected)).toHaveLength(0);
     expect(isSuggestionRunning()).toBe(false);
     expect(startButton()).toBeEnabled();
@@ -342,7 +342,7 @@ describe("corrida: progreso, aviso final y cancelación", () => {
     fireEvent.click(startButton());
     fireEvent.click(button("Analizar"));
     await settleAll();
-    expect(screen.getByRole("alert")).toHaveTextContent("El análisis del Equipo 3 falló.");
+    expect(screen.getByRole("alert")).toHaveTextContent("El análisis del Equipo 1 falló.");
   });
 });
 
@@ -415,9 +415,9 @@ describe("§14.6 · relación «Equipo n» ↔ «R n» y pines", () => {
     render(<Probe />);
     expect(screen.getByTestId("rel")).toHaveTextContent("");
     await runIt();
-    expect(screen.getByTestId("rel")).toHaveTextContent("R1=3*,R2=2*,R3=1*");
-    act(() => { analysis().toggleHistoryEntrySelection(0); }); // el usuario deselecciona la de arriba (Equipo 1)
-    expect(screen.getByTestId("rel")).toHaveTextContent("R1=3,R2=2*,R3=1*");
+    expect(screen.getByTestId("rel")).toHaveTextContent("R1=1*,R2=2*,R3=3*");
+    act(() => { analysis().toggleHistoryEntrySelection(0); }); // el usuario deselecciona la de arriba (Equipo 3)
+    expect(screen.getByTestId("rel")).toHaveTextContent("R1=1*,R2=2*,R3=3");
     act(() => { usePlanStore.getState().setMinedThreshold(3); }); // el plan cambia: la relación ya no vale
     expect(screen.getByTestId("rel")).toHaveTextContent("");
   });
@@ -437,10 +437,10 @@ describe("§14.6 · relación «Equipo n» ↔ «R n» y pines", () => {
     await settleAll();
     expect(panel.getByRole("status")).toHaveTextContent("Cobertura de «Actual» en el visor: 3 equipos.");
     const row1 = panel.getByRole("button", { name: /^Equipo 1\b/u });
-    expect(row1).toHaveAttribute("title", "En el visor: R 3");
-    expect(panel.getByRole("button", { name: /^Equipo 3\b/u })).toHaveAttribute("title", "En el visor: R 1");
+    expect(row1).toHaveAttribute("title", "En el visor: R 1");
+    expect(panel.getByRole("button", { name: /^Equipo 3\b/u })).toHaveAttribute("title", "En el visor: R 3");
     fireEvent.click(row1);
-    expect(row1.parentElement).toHaveTextContent("En el visor: R 3");
+    expect(row1.parentElement).toHaveTextContent("En el visor: R 1");
     // el panel no filtra identificadores internos: «R 3» lleva espacio; nada de «R3»
     expect(document.querySelector('[data-section="planning"]')!.textContent).not.toMatch(/\bR\d+\b/u);
     usePlanStore.setState({ selectPeriod: originalSelect });

@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 - **Sugerencia de ubicación.** «Sugerir ubicación» propone de 1 a 4 posiciones de radar y comprueba cada una con el
   cálculo completo de línea de visión.
 - **Varios radares.** Combinas análisis del historial para ver la cobertura conjunta.
-- **Plan de radares por períodos.** Planifica dónde va cada radar en hasta seis topografías del rajo: marca las posiciones que se minan o quedan cubiertas por relleno, sugiere reubicaciones y genera un PDF, un CSV y un plan JSON editable.
+- **Plan de radares por períodos.** Planifica dónde va cada radar en hasta diez topografías del rajo: marca las posiciones que se minan o quedan cubiertas por relleno, sugiere reubicaciones y genera un PDF, un CSV y un plan JSON editable.
 - **Informe y exportes.** «Informe para reunión» genera un PDF con portada 3D, tabla de radares y mapas; también hay
   PDF técnico, CSV y PNG.
 

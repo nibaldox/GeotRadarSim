@@ -35,7 +35,7 @@ const count = (n: number, one: string, many: string): string => (n === 1 ? one :
 function confirmText(plan: PlanViewerPreflight): string {
   if (plan.alreadyShown) return TEXT.shownNow;
   const n = plan.teams.length;
-  const last = plan.teams[0]!.number;
+  const last = plan.teams[n - 1]!.number;
   return n === 1
     ? `Se calculará 1 equipo con el análisis normal; quedará en el historial y la sección Radar quedará con el Equipo ${last}.`
     : `Se calcularán ${n} equipos con el análisis normal; quedarán en el historial y la sección Radar quedará con el Equipo ${last}.`;

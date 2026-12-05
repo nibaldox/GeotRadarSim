@@ -12,7 +12,7 @@ import { PlanDocumentError, parsePlanDocument, serializePlanDocument } from "../
 import { loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "../services/planTerrains";
 import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
 import { resolveRadar } from "../services/api";
-import { SAMPLE_TERRAIN_BASE_RESOLUTION, sampleTerrainResolution, sha256Hex } from "../services/sampleTerrain";
+import { SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleTerrainResolution, sha256Hex } from "../services/sampleTerrain";
 import { effectiveRadar } from "../placement/suggestPositions";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
 import { freezeRadarScan } from "../utils/scanTime";
@@ -490,8 +490,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       planInstance = nextPlanInstance();
       const instance = planInstance;
       set({ ...empty(), terrainLoading: "P1" });
-      const assets = ["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"] as const;
-      const names = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
+      const assets = ["base" as const, ...SAMPLE_QUINQUENNIUM_ASSETS.map((a) => a.key)];
+      const names = ["Actual", ...SAMPLE_QUINQUENNIUM_ASSETS.map((a) => a.label)];
       const terrains = new Map<PlanPeriodId, PlanPeriodTerrain>();
       try {
         for (const [i, asset] of assets.entries()) {

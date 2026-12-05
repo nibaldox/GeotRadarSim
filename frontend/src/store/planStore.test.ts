@@ -845,7 +845,7 @@ describe("plan de ejemplo con assets y WASM reales", () => {
     for (const [r, index] of [[0, 4]] as const) {
       const initial = plan.periods[0]!.placements[r]!.placement;
       for (let i = 0; i < index; i++) expect(planRadarStatus(initial, store().terrains.get(plan.periods[i]!.id)!, plan.minedThresholdM).status).toBe("OPERATIONAL");
-      expect(planRadarStatus(initial, store().terrains.get(plan.periods[index]!.id)!, plan.minedThresholdM).status).toBe("MINED");
+      for (let i = index; i < plan.periods.length; i++) expect(planRadarStatus(initial, store().terrains.get(plan.periods[i]!.id)!, plan.minedThresholdM).status, `P${i + 1}`).toBe("MINED");
     }
     for (const p of plan.periods) expect(planPeriodStatuses(p.id)).toEqual(["OPERATIONAL", "OPERATIONAL"]);
   });

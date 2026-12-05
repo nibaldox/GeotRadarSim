@@ -53,12 +53,12 @@ activa (A: pared SE; B: pared E, donde queda el radar sugerido), siempre desde P
    quedan bancos de trabajo de unos 50 m de ancho, paralelos a la pared.
 3. Rampa excavada por fase: eje fijo (polilínea en el marco de la fase), perfil `z_r(s) = max(e_hondo_k, z_ini − 0,10·s)`,
    corredor de 30 m con paredes a 70° y plataforma de 30 m al pie. El eje se eligió con una búsqueda determinista
-   (`evidence/t1/busca-eje.mjs`, fuera del repositorio).
-4. Cada período: `z_k = min(z_(k−1), max(H, G_k), max(H, D_k))` dentro de `R`; nunca por debajo del casco ni sobre el período anterior.
+   (`scripts/build-sample-quinquenio-eje.mjs`; ejecutar `node scripts/build-sample-quinquenio.mjs --search A` o `--search B`). Con los parámetros predeterminados actuales la búsqueda no encuentra un camino completo (A se detiene a 880 m y B a 930 m), por lo que no reproduce los ejes fijos `AXES`. `AXES` es la referencia normativa; la búsqueda es solo una herramienta de exploración.
+4. Cada período: `z_k = min(z_(k−1), max(H, G_k), max(H, D_k))` dentro de `R`; nunca por debajo del casco ni sobre el período anterior. El casco es la unión de los cascos de las fases (`min`); en el solape manda la fase más profunda.
 
 **Regenerarlos.** Desde `frontend/`, con `npm ci` hecho: `node scripts/build-sample-quinquenio.mjs` (opcional `--out <directorio>`
 para no tocar `public/samples/`). Dos corridas dan los mismos SHA-256. La prueba `src/services/sampleQuinquennium.test.ts`
-comprueba formato, máscara, monotonía, casco, volúmenes, corte máximo, radar sugerido, bancos de trabajo y rampas.
+comprueba formato, máscara, monotonía, casco, volúmenes, corte máximo, radar sugerido, bancos de trabajo y rampas. Los umbrales vigentes aceptados son 0,45 ha por nivel, ancho para plataformas de al menos 1,5 ha, escalón de 18 m y tolerancia de rampa de 0,15 m. El volumen total mayor de 10 Mm³ es una cota de cordura del coordinador.
 
 **Tamaños.**
 

@@ -25,7 +25,7 @@ describe("documento del plan", () => {
     for (const old of ["p1", "p2", "p3"]) {
       const legacy = JSON.parse(JSON.stringify(doc));
       legacy.plan.periods[0].terrain.sampleAsset = old;
-      expect(() => parsePlanDocument(JSON.stringify(legacy))).toThrow("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Abre «Plan de ejemplo» para cargar el ejemplo nuevo.");
+      expect(() => parsePlanDocument(JSON.stringify(legacy))).toThrow("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Para ver el ejemplo nuevo, recarga la página y elige «Plan de ejemplo».");
     }
     expect(parsed.radars[0]!.params.effective.max_range_m).toBe(100);
     const bidi = JSON.parse(JSON.stringify(doc));

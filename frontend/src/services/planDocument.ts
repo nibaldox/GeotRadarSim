@@ -81,7 +81,7 @@ function terrain(v: unknown): PlanTerrainRef | null {
     "gridSha256",
   ]);
   if (o.format === "SAMPLE" && ["p1", "p2", "p3"].includes(o.sampleAsset)) {
-    throw new PlanDocumentError("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Abre «Plan de ejemplo» para cargar el ejemplo nuevo.");
+    throw new PlanDocumentError("Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Para ver el ejemplo nuevo, recarga la página y elige «Plan de ejemplo».");
   }
   if (
     !["STL", "DXF", "SAMPLE"].includes(o.format) ||

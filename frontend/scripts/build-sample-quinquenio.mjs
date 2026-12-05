@@ -1,5 +1,5 @@
 // Genera las 8 topografías sintéticas del quinquenio (T1, T2, T3, Año 1 … Año 5) del rajo de ejemplo.
-// Uso, desde frontend/: node scripts/build-sample-quinquenio.mjs [--out <directorio>] [--search <módulo.mjs> <fase>]
+// Uso, desde frontend/: node scripts/build-sample-quinquenio.mjs [--out <directorio>] [--search <A|B>]
 // Privacidad: deriva exclusivamente del asset público public/samples/rajo-sintetico-2m.{bin,json}; nunca lee el STL
 // ni datos de un rajo real. Es determinista: sin aleatoriedad, fechas ni trigonometría (solo +, −, ×, ÷, sqrt).
 //
@@ -18,7 +18,7 @@
 //    el nivel activo más profundo del período. Corredor de 30 m con paredes a 70°:
 //    D_k(p) = z_r(s(p)) + tan70°·max(0, |n(p)| − 15), válido para s ∈ [0, s_fin_k], con s_fin_k donde z_r llega a
 //    e_hondo_k más 30 m de plataforma. El eje de cada fase se eligió con una búsqueda determinista (opción --search,
-//    ver searchAxis) y queda fijo en AXES.
+//    ver build-sample-quinquenio-eje.mjs). AXES es la referencia normativa; la búsqueda es solo exploratoria.
 // 5. Período: z_k = min( z_(k−1), max(H_X, G_X,k), max(H_X, D_X,k) ) dentro de la R de cada fase activa; el resto no
 //    cambia. Como α y e_hondo no retroceden, z_k ≤ z_(k−1); como se toma max con H, z_k ≥ H. La rampa declarada es el
 //    tramo continuo donde |z_k − z_r| ≤ 0,15 (el brief pide 0,05; ver REPORT-T1.md) y z_k > H + 0,3.
@@ -33,8 +33,8 @@ const dir = resolve(root, 'public/samples');
 const outArg = process.argv.indexOf('--out');
 const outDir = outArg > 0 ? resolve(process.argv[outArg + 1]) : dir;
 const searchArg = process.argv.indexOf('--search');
-const searchModule = searchArg > 0 ? resolve(process.argv[searchArg + 1]) : null;
-const searchPhase = searchArg > 0 ? process.argv[searchArg + 2] : null;
+const searchPhase = searchArg > 0 ? process.argv[searchArg + 1] : null;
+if (searchArg > 0 && !['A', 'B'].includes(searchPhase)) throw new Error('--search requiere A o B');
 if (!searchPhase) mkdirSync(outDir, { recursive: true });
 const log = (...a) => console.log(...a);
 
@@ -252,8 +252,8 @@ for (const id of ids) {
 }
 
 if (searchPhase) {
-  // Búsqueda del eje de la rampa: módulo externo (evidence/t1/busca-eje.mjs) que recibe el contexto de esta corrida.
-  const { runSearch } = await import(searchModule);
+  // Búsqueda reproducible desde el repositorio, usando el mismo contexto sintético.
+  const { runSearch } = await import('./build-sample-quinquenio-eje.mjs');
   await runSearch({ phases, stair, LEVELS, BETA, sample, z0, ox, oy, res, nx, ny, rampZ, rampEnd, axisCells, searchPhase, TAN70, RAMP_HALF });
   process.exit(0);
 }
@@ -304,7 +304,7 @@ for (let k = 0; k < ASSETS.length; k++) {
     const ph = phases[id], { active: nAct, eHondo } = stair[id][k], dec = decoded.grid, ad = ph.axisData;
     let centerline = [], runLength = 0;
     if (ad) {
-      // Puntos del eje cada 5 m en s; ok si |z − z_r| ≤ 0,05, z > H + 0,3.
+      // Puntos del eje cada 5 m en s; ok si |z − z_r| ≤ 0,15, z > H + 0,3.
       const axis = AXES[id], end = rampEnd(ph, eHondo), pts = [];
       let seg = 1;
       for (let s = 0; s <= Math.min(end - 6, ad.cum[ad.cum.length - 1]) + 1e-9; s += 5) {

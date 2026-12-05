@@ -1,6 +1,6 @@
 /**
  * Paquete V · «Analizar en el visor» (DESIGN §14.1–§14.4, §14.7). Precondiciones, secuencia exacta de llamadas al store
- * (con espías propios), orden descendente, selección final, «ya mostrado» y la coincidencia de cifras con el canal del plan
+ * (con espías propios), orden ascendente, selección final, «ya mostrado» y la coincidencia de cifras con el canal del plan
  * con un LOS falso determinista en ambos lados (por posición).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -330,8 +330,8 @@ function spyOnAnalysis(): string[] {
   return log;
 }
 
-describe("§14.3 · secuencia por equipo, orden descendente y selección final", () => {
-  it("llama al store en el orden exacto, de Equipo 3 a Equipo 1, y selecciona al final (published)", async () => {
+describe("§14.3 · secuencia por equipo, orden ascendente y selección final", () => {
+  it("llama al store en el orden exacto, de Equipo 1 a Equipo 3, y selecciona al final (published)", async () => {
     seed();
     const log = spyOnAnalysis();
     const outcome = await run();
@@ -349,35 +349,35 @@ describe("§14.3 · secuencia por equipo, orden descendente y selección final",
       ];
     };
     const ids = outcome.run!.entries.map((e) => e.analysisId);
-    expect(log).toEqual([...t(3), ...t(2), ...t(1), expect.stringMatching(/^setHistorySelection:/)]);
+    expect(log).toEqual([...t(1), ...t(2), ...t(3), expect.stringMatching(/^setHistorySelection:/)]);
     // el último llamado selecciona exactamente las entradas de la corrida, en el orden del historial
     const selection = JSON.parse(log[log.length - 1]!.slice("setHistorySelection:".length))[0] as string[];
     expect([...selection].sort()).toEqual([...ids].sort());
     expect(selection).toEqual(analysis().history.map((e) => e.snapshot!.analysisId!).filter((id) => ids.includes(id)));
-    expect(requests.map((r) => r.radar_position.x)).toEqual([1150, 1200, 1100]);
+    expect(requests.map((r) => r.radar_position.x)).toEqual([1100, 1200, 1150]);
   });
 
-  it("deja las entradas Equipo 1, Equipo 2, Equipo 3 de arriba hacia abajo, todas seleccionadas, con la unión activa", async () => {
+  it("deja las entradas Equipo 3, Equipo 2, Equipo 1 de arriba hacia abajo, todas seleccionadas, con la unión activa", async () => {
     seed();
     const outcome = await run();
-    expect(outcome).toMatchObject({ status: "published", leftInHistory: [{ radarId: "R3" }, { radarId: "R2" }, { radarId: "R1" }] });
+    expect(outcome).toMatchObject({ status: "published", leftInHistory: [{ radarId: "R1" }, { radarId: "R2" }, { radarId: "R3" }] });
     expect(outcome.run).toMatchObject({ periodId: "P1", terrainKey: KEY, complete: true });
     expect(outcome.run!.entries.map((e) => e.radarId)).toEqual(["R1", "R2", "R3"]); // número ascendente
     const history = analysis().history;
     expect(history).toHaveLength(3);
     expect(history.every((e) => e.selected)).toBe(true);
-    // el historial asigna «R n» al publicar: el Equipo 3 (el primero que corre) recibe R 1
+    // el historial asigna «R n» al publicar: Equipo 1 corre primero y recibe R 1
     expect(history.map((e) => e.snapshot!.radars[0]!.identity!.number)).toEqual([3, 2, 1]);
-    // posiciones: la de arriba es el Equipo 1
-    expect(history.map((e) => e.position.x)).toEqual([1100, 1200, 1150]);
+    // posiciones: la de arriba es el Equipo 3
+    expect(history.map((e) => e.position.x)).toEqual([1150, 1200, 1100]);
     const snapshot = analysis().activeSnapshot!;
     expect([...snapshot.sourceAnalysisIds].sort()).toEqual(outcome.run!.entries.map((e) => e.analysisId).sort());
     expect(analysis().losResult).not.toBeNull();
     expect(usePlanViewerRun.getState()).toMatchObject({ running: false, run: outcome.run });
-    // la sección Radar queda con el Equipo 1 (sin restaurar)
+    // La sección Radar queda con el último equipo corrido.
     expect(analysis().selectedRadarId).toBe("groundprobe-ssr-fx");
-    expect(analysis().rangeMaxOverride).toBe(190);
-    expect(analysis().radarPosition).toMatchObject({ x: 1100, y: 2100 });
+    expect(analysis().rangeMaxOverride).toBe(260);
+    expect(analysis().radarPosition).toMatchObject({ x: 1150, y: 2200 });
     expect(isSuggestionRunning()).toBe(false);
   });
 
@@ -385,9 +385,9 @@ describe("§14.3 · secuencia por equipo, orden descendente y selección final",
     seed();
     const outcome = await run();
     expect(outcome.status).toBe("published");
-    // Equipo k recibe el menor «R n»: el Equipo 3 corre primero
+    // Equipo 1 recibe el menor «R n» al correr primero
     expect(planViewerRelations()).toEqual([
-      { radarId: "R1", number: 3, shown: true }, { radarId: "R2", number: 2, shown: true }, { radarId: "R3", number: 1, shown: true },
+      { radarId: "R1", number: 1, shown: true }, { radarId: "R2", number: 2, shown: true }, { radarId: "R3", number: 3, shown: true },
     ]);
     // «R n» = lo que asignó el historial: con un historial previo de un análisis, los números siguen a los del historial
     resetStores();
@@ -397,9 +397,9 @@ describe("§14.3 · secuencia por equipo, orden descendente y selección final",
     expect(second.status).toBe("published");
     // (el contador de «R n» del store sigue creciendo entre pruebas: se comprueba lo relativo, no el valor)
     const [r1, r2, r3] = planViewerRelations().map((r) => r.number);
-    expect(r3).toBeGreaterThan(1);
-    expect([r2! - r3!, r1! - r2!]).toEqual([1, 1]);
-    expect(analysis().history.map((e) => e.snapshot!.radars[0]!.identity!.number)).toEqual([r1, r2, r3, 1]);
+    expect(r1).toBeGreaterThan(1);
+    expect([r2! - r1!, r3! - r2!]).toEqual([1, 1]);
+    expect(analysis().history.map((e) => e.snapshot!.radars[0]!.identity!.number)).toEqual([r3, r2, r1, 1]);
     // una corrida incompleta no muestra relación; tampoco cuando cambia el plan
     usePlanStore.getState().setMinedThreshold(3);
     expect(planViewerRelations()).toEqual([]);

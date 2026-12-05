@@ -131,6 +131,8 @@ This is a geometric aid for placement, **not a mine plan**. It does not schedule
 
 Open **Planificación** and click **Plan de ejemplo**. The app loads nine synthetic periods (**Actual**, **T1**, **T2**, **T3**, **Año 1**, **Año 2**, **Año 3**, **Año 4**, **Año 5**) and two radars, **Equipo 1** and **Equipo 2**, with the GroundProbe SSR-FX profile. **Equipo 1** starts on the suggested crest; that position is mined in **Año 1**, so earlier periods warn "Se mina en Año 1" and the radar is relocated in **Año 1**. **Equipo 2** stays operational at its position throughout the plan. If the analysis history is empty, the viewer opens on **Actual**. Click **Nuevo plan** to start with an empty plan.
 
+If a saved plan refers to the previous example's `p1`–`p3` terrains, it is rejected without changing the current plan. The app says: «Este plan usa terrenos del ejemplo anterior, que ya no están disponibles. Para ver el ejemplo nuevo, recarga la página y elige «Plan de ejemplo».» No terrain is substituted or migrated.
+
 ### Load a terrain for each period
 
 Each period has a name (up to 60 characters), an optional date and a terrain. Open a period row and click **Cargar STL / DXF** to load its terrain; the file rules are the same as in Step 1. All periods of a plan must share one grid resolution: the first loaded terrain sets it, and a terrain with a different resolution is rejected ("Todos los períodos deben tener la misma resolución."). Periods share one local coordinate frame; the app does not reproject them.

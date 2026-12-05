@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PlanningPanel } from "./PlanningPanel";
+import { serializePlanDocument } from "../services/planDocument";
 import { PlanExportError } from "../report/planReportAction";
 import { planEvaluationKey, planPeriodUnion, planPeriodViews, usePlanStore } from "../store/planStore";
 import type { PlanState } from "../store/planStore";
@@ -628,6 +629,7 @@ describe("PlanningPanel: PDF y CSV del plan", () => {
 });
 
 describe("PlanningPanel: guardar y abrir el plan", () => {
+  const valid = serializePlanDocument({ name: "Otro", minedThresholdM: 2, radars: [], nextRadarNumber: 1, nextPeriodNumber: 2, periods: [{ id: "P1", name: "Actual", date: null, terrainRef: null, areas: [], placements: [] }] }, "2026-12-04T10:00:00");
   const planFile = (text: string, name = "mi-plan.json"): File => new File([text], name, { type: "application/json" });
   const fileInput = (): HTMLInputElement => section().querySelector('input[type="file"][accept*="json"]') as HTMLInputElement;
   const choose = async (file: File) => { await act(async () => { fireEvent.change(fileInput(), { target: { files: [file] } }); }); };
@@ -658,21 +660,21 @@ describe("PlanningPanel: guardar y abrir el plan", () => {
     const open = vi.fn(async () => undefined);
     stub("openPlanDocument", open);
     renderPanel();
-    await choose(planFile("{\"x\":1}"));
-    await waitFor(() => expect(open).toHaveBeenCalledWith("{\"x\":1}"));
+    await choose(planFile(valid));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(valid));
     expect(panel().queryByText("Abrir un plan reemplaza el plan actual.")).toBeNull();
     open.mockClear();
     seed();
-    await choose(planFile("{\"y\":2}"));
+    await choose(planFile(valid));
     expect(await panel().findByText("Abrir un plan reemplaza el plan actual.")).toBeInTheDocument();
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(panel().getByRole("button", { name: "Cancelar" }));
     expect(panel().queryByText("Abrir un plan reemplaza el plan actual.")).toBeNull();
     expect(open).not.toHaveBeenCalled();
-    await choose(planFile("{\"y\":2}"));
+    await choose(planFile(valid));
     await panel().findByText("Abrir un plan reemplaza el plan actual.");
     await act(async () => { fireEvent.click(panel().getByRole("button", { name: "Abrir" })); });
-    expect(open).toHaveBeenCalledWith("{\"y\":2}");
+    expect(open).toHaveBeenCalledWith(valid);
   });
 
   it("un archivo de más de 1 MiB se rechaza sin leerlo", async () => {

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
+import { parsePlanDocument, PlanDocumentError } from "../services/planDocument";
 import { cancelPlanAutoCoverage, showViewedPeriodCoverage } from "../services/planAutoCoverage";
 import {
   NEEDS_SECURE_CONTEXT_TEXT, planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod,
@@ -841,6 +842,12 @@ function usePlanFile(setMessage: (message: string | null) => void, onAdopt: () =
       text = await readText(file);
     } catch {
       setMessage(TEXT.openFailed);
+      return;
+    }
+    try {
+      parsePlanDocument(text);
+    } catch (error) {
+      setMessage(error instanceof PlanDocumentError ? error.message : new PlanDocumentError().message);
       return;
     }
     if (usePlanStore.getState().plan) setReplaceText(text);
