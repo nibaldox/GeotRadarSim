@@ -67,7 +67,9 @@ describe("cobertura automática al ver un período", () => {
     if (caso === "confirmación cancelada") {
       useAnalysisStore.setState({ history: [{ snapshot: { analysisId: "usuario" } } as never] });
       fireEvent.click(screen.getByRole("button", { name: "+6 meses" }));
-      fireEvent.click(screen.getByRole("group", { name: "Confirmar cambio de terreno" }).querySelectorAll("button")[1]!);
+      fireEvent.click(
+        screen.getByRole("group", { name: "Confirmar cambio de terreno" }).querySelectorAll("button")[1]!,
+      );
     } else {
       fireEvent.click(screen.getByRole("button", { name: "Actual" }));
     }
@@ -87,30 +89,16 @@ describe("cobertura automática al ver un período", () => {
     expect(await screen.findByText(/Equipo 2 \(2 de 2\)/u)).toBeInTheDocument();
   });
 
-  it.each([
-    ["automática", "P1", false, false],
-    ["manual", "P1", false, false],
-    ["con usuario", "P1", true, true],
-    ["otro período", "P2", false, true],
-  ])("historial de cobertura %s respeta confirmación", async (_label, runPeriod, userEntry, confirm) => {
+  it.each(["P1", "P2"])("una entrada sin identidad de equipo exige confirmación, con corrida %s", async (runPeriod) => {
     await usePlanStore.getState().viewPeriod("P1");
     viewer.usePlanViewerRun.setState({ run: {
       periodId: runPeriod, entries: [{ radarId: "R1", analysisId: "plan" }],
     } as never });
-    useAnalysisStore.setState({ history: [
-      { snapshot: { analysisId: "plan" } },
-      ...(userEntry ? [{ snapshot: { analysisId: "usuario" } }] : []),
-    ] as never });
+    useAnalysisStore.setState({ history: [{ snapshot: { analysisId: "plan" } }] as never });
     render(<PlanPeriodBar />);
     fireEvent.click(screen.getByRole("button", { name: "+6 meses" }));
-    if (confirm) {
-      expect(screen.getByRole("group", { name: "Confirmar cambio de terreno" })).toBeInTheDocument();
-      expect(viewer.analyzeViewedPeriod).not.toHaveBeenCalled();
-    } else {
-      expect(screen.queryByRole("group", { name: "Confirmar cambio de terreno" })).toBeNull();
-      await waitFor(() => expect(viewer.analyzeViewedPeriod).toHaveBeenCalledTimes(1));
-      expect(usePlanStore.getState().viewed?.periodId).toBe("P2");
-    }
+    expect(screen.getByRole("group", { name: "Confirmar cambio de terreno" })).toBeInTheDocument();
+    expect(viewer.analyzeViewedPeriod).not.toHaveBeenCalled();
   });
   it("no analiza si cambió el período visto antes de la guarda", async () => {
     await usePlanStore.getState().viewPeriod("P2");

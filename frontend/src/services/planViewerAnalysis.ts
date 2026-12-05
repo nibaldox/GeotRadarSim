@@ -167,7 +167,7 @@ function liveSignature(): string {
 }
 
 /** ¿La entrada del historial es el análisis normal de este equipo con exactamente esta configuración? (§14.2.8) */
-function entryMatches(entry: HistoryEntry, team: PlanViewerTeam): boolean {
+export function entryMatches(entry: HistoryEntry, team: PlanViewerTeam): boolean {
   const snapshot = entry.snapshot;
   if (!snapshot || !snapshot.analysisId || snapshot.radars.length !== 1) return false;
   const radar = snapshot.radars[0]!;

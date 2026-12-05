@@ -116,7 +116,9 @@ export function ViewConfirm({ periodId, onConfirm, onCancel }: {
   if (name === undefined) return null;
   return (
     <div className="plan-confirm" role="group" aria-label="Confirmar cambio de terreno">
-      <span className="plan-confirm-text">{`Ver «${name}» borra el historial del terreno actual y calcula su cobertura.`}</span>
+      <span className="plan-confirm-text">
+        {`Ver «${name}» borra el historial del terreno actual y calcula su cobertura.`}
+      </span>
       <span className="plan-confirm-actions">
         <button type="button" className="btn-compact primary" ref={confirmRef} onClick={onConfirm}>Ver</button>
         <button type="button" className="btn-compact" onClick={onCancel}>Cancelar</button>
@@ -157,14 +159,17 @@ export function PlanPeriodBar() {
           );
         })}
       </div>
-      {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
-      {running && name && (
+      {pending !== null && <ViewConfirm key={pending} periodId={pending} onConfirm={confirm} onCancel={cancel} />}
+      {running && auto.plan === plan && name && (
         <div className="plan-analyze-progress" role="status">
-          <span>{`Calculando la cobertura de «${name}»: Equipo ${currentNumber ?? ""} (${progressDone} de ${progressTotal})…`}</span>
+          <span>
+            {`Calculando la cobertura de «${name}»: Equipo ${currentNumber ?? ""} ` +
+              `(${progressDone} de ${progressTotal})…`}
+          </span>
           <button type="button" className="btn-compact" onClick={cancelPlanAutoCoverage}>Cancelar</button>
         </div>
       )}
-      {auto.error && <div className="plan-error" role="alert">{auto.error}</div>}
+      {auto.error && auto.plan === plan && <div className="plan-error" role="alert">{auto.error}</div>}
     </div>
   );
 }

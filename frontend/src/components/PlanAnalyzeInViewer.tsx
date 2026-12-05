@@ -16,7 +16,7 @@ import {
   analyzeViewedPeriod, planViewerConfirmationChanged, planViewerPreflight, planViewerRelations, usePlanViewerRun,
 } from "../services/planViewerAnalysis";
 import type { PlanViewerPreflight, PlanViewerRelation } from "../services/planViewerAnalysis";
-import { cancelPlanAutoCoverage } from "../services/planAutoCoverage";
+import { cancelPlanAutoCoverage, clearPlanAutoCoverageError } from "../services/planAutoCoverage";
 import { useConfirmKeys, useReturnFocus } from "./PlanPeriodBar";
 import "./PlanAnalyzeInViewer.css";
 
@@ -105,6 +105,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
   const periodName = plan?.periods.find((p) => p.id === periodId)?.name ?? "";
 
   const start = async (): Promise<void> => {
+    clearPlanAutoCoverageError();
     setConfirming(null);
     setStale(false);
     setNotice(null);

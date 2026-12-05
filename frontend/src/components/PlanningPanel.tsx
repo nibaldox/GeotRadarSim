@@ -424,7 +424,7 @@ function PeriodTerrain({ period, terrain }: { period: PlanPeriod; terrain: PlanP
           Ver en el visor
         </button>
       </div>
-      {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
+      {pending !== null && <ViewConfirm key={pending} periodId={pending} onConfirm={confirm} onCancel={cancel} />}
     </>
   );
 }
@@ -713,17 +713,9 @@ function PlanStart({ secure, setMessage }: { secure: boolean; setMessage: (messa
   const loadExample = (): void => {
     setMessage(null);
     const token = cancelPlanAutoCoverage();
-    let loaded: Plan | null = null;
-    const unsubscribe = usePlanStore.subscribe((state) => {
-      if (!loaded && state.plan) loaded = state.plan;
-    });
     void (async () => {
-      try {
-        await store().loadExamplePlan();
-        await showViewedPeriodCoverage("P1", token, loaded);
-      } finally {
-        unsubscribe();
-      }
+      await store().loadExamplePlan();
+      await showViewedPeriodCoverage("P1", token, usePlanStore.getState().plan);
     })();
   };
   const startEmpty = (): void => {
@@ -833,6 +825,7 @@ function usePlanFile(setMessage: (message: string | null) => void, onAdopt: () =
   const [replaceText, setReplaceText] = useState<string | null>(null);
   const adopt = (text: string): void => {
     setReplaceText(null);
+    cancelPlanAutoCoverage();
     onAdopt();
     void usePlanStore.getState().openPlanDocument(text);
   };

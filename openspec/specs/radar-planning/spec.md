@@ -159,19 +159,20 @@ analysis history, MUST NOT change the active terrain, and MUST NOT change the te
 
 Viewing a period MUST make its terrain the active terrain. Because the viewer holds one terrain at a time, the change
 MUST clear the analysis history, the viewer's radar position, the deployed radars and the area drawn in the viewer. When
-the history contains entries outside the latest plan run for the viewed period, the app MUST ask for confirmation with
+the history contains an entry that does not match an operational radar of the viewed period, the app MUST ask for
+confirmation with
 an inline message "Ver «<período>» borra el historial del terreno actual y calcula su cobertura." before it changes the
 terrain. Cancelling MUST leave the active terrain unchanged. The plan, its states and its figures MUST NOT be cleared.
 
 #### Scenario: Plan coverage without confirmation
 
-- GIVEN every history entry belongs to the latest plan run for the viewed period
+- GIVEN every history entry matches an operational radar of the viewed period, including during calculation
 - WHEN the user asks to view another period
 - THEN the app MUST switch periods without confirmation and calculate its coverage
 
 #### Scenario: Confirmation with history
 
-- GIVEN the history has at least one entry outside the latest plan run for the viewed period
+- GIVEN the history has an entry that does not match an operational radar of the viewed period
 - WHEN the user asks to view another period
 - THEN the app MUST show the confirmation with "Ver" and "Cancelar"
 - AND no terrain change MUST happen before the user confirms

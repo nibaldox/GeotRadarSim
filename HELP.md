@@ -172,7 +172,7 @@ Figures are computed only for operational radars. Click **Calcular todos** to co
 ### View a period: "Ver período"
 
 The period bar above the viewer lists the periods that have a terrain. Clicking a period (or **Ver en el visor** in its detail) makes that period's terrain the active terrain. The viewer shows one terrain at a time, so this **clears the History**, the radar position, the deployed radars and the area drawn in the viewer. If the History has user entries, the app asks first: "Ver «<período>» borra el historial del terreno actual y calcula su cobertura." Click **Ver** to confirm or **Cancelar** to keep the current terrain. The plan, its states and its figures are kept.
-Switching periods does not ask for confirmation while the history only holds the plan's own coverage analyses.
+Switching periods does not ask for confirmation while every history entry matches an operational radar of the viewed period, including during calculation.
 
 When the period is shown, its operational radars' coverage is calculated and painted automatically. The Radar section
 is left with Equipo 1. The progress and Cancelar control appear in the period bar; **Analizar en el visor** remains

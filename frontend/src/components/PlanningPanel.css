@@ -188,3 +188,15 @@
 .plan-period-btn[aria-pressed="true"] { background: var(--accent-color); color: #fff; font-weight: 600; }
 .plan-period-btn-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .plan-period-bar .plan-confirm { max-width: 100%; background: var(--kpi-bg); pointer-events: auto; }
+.plan-period-bar .plan-analyze-progress {
+  background: var(--kpi-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  pointer-events: auto;
+}
+.plan-period-bar .plan-error {
+  background: var(--kpi-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  pointer-events: auto;
+}
