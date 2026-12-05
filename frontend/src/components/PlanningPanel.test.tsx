@@ -321,7 +321,7 @@ describe("PlanningPanel: «Ver en el visor» y la confirmación en línea (D16)"
     renderPanel();
     fireEvent.click(periodRow("Período 2"));
     fireEvent.click(panel().getByRole("button", { name: "Ver en el visor" }));
-    expect(panel().getByText("Ver «Período 2» borra el historial del terreno actual.")).toBeInTheDocument();
+    expect(panel().getByText("Ver «Período 2» borra el historial del terreno actual y calcula su cobertura.")).toBeInTheDocument();
     expect(store().viewed).toBeNull();
     fireEvent.click(panel().getByRole("button", { name: "Cancelar" }));
     expect(panel().queryByText(/borra el historial/u)).toBeNull();

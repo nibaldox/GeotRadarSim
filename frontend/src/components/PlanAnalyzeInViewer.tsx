@@ -16,6 +16,7 @@ import {
   analyzeViewedPeriod, planViewerConfirmationChanged, planViewerPreflight, planViewerRelations, usePlanViewerRun,
 } from "../services/planViewerAnalysis";
 import type { PlanViewerPreflight, PlanViewerRelation } from "../services/planViewerAnalysis";
+import { cancelPlanAutoCoverage } from "../services/planAutoCoverage";
 import { useConfirmKeys, useReturnFocus } from "./PlanPeriodBar";
 import "./PlanAnalyzeInViewer.css";
 
@@ -170,7 +171,10 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
           <span className="plan-analyze-progress-text">
             {`Analizando Equipo ${currentNumber ?? ""} (${Math.min(done + 1, Math.max(total, 1))} de ${Math.max(total, 1)})…`}
           </span>
-          <button type="button" className="btn-compact" onClick={() => controller.current?.abort()}>{TEXT.cancel}</button>
+          <button type="button" className="btn-compact" onClick={() => {
+            controller.current?.abort();
+            cancelPlanAutoCoverage();
+          }}>{TEXT.cancel}</button>
         </div>
       )}
       {notice && (

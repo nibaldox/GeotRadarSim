@@ -10,6 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { canViewPeriodWithoutConfirm, planViewedPeriod, usePlanStore } from "../store/planStore";
 import type { PlanPeriodId } from "../types/plan";
+import {
+  cancelPlanAutoCoverage, historyIsOnlyPlanCoverage, showViewedPeriodCoverage, usePlanAutoCoverage,
+} from "../services/planAutoCoverage";
+import { usePlanViewerRun } from "../services/planViewerAnalysis";
 import "./PlanningPanel.css";
 
 /** Encabezado de la sección «Planificación»: adonde vuelve el foco si el botón que abrió la confirmación ya no existe. */
@@ -64,9 +68,12 @@ export function useViewPeriodRequest() {
   const markReturn = useReturnFocus(pending !== null, openerRef);
 
   const run = useCallback(async (id: PlanPeriodId) => {
+    const token = cancelPlanAutoCoverage();
+    const plan = usePlanStore.getState().plan;
     setBusy(true);
     try {
       await usePlanStore.getState().viewPeriod(id);
+      void showViewedPeriodCoverage(id, token, plan);
     } finally {
       setBusy(false);
     }
@@ -76,7 +83,7 @@ export function useViewPeriodRequest() {
   const request = useCallback((id: PlanPeriodId, opener?: HTMLElement | null) => {
     if (planViewedPeriod(usePlanStore.getState())?.periodId === id) {
       setPending(null);
-    } else if (!canViewPeriodWithoutConfirm()) {
+    } else if (!(canViewPeriodWithoutConfirm() || historyIsOnlyPlanCoverage())) {
       openerRef.current = opener ?? null;
       setPending(id);
     } else {
@@ -109,7 +116,7 @@ export function ViewConfirm({ periodId, onConfirm, onCancel }: {
   if (name === undefined) return null;
   return (
     <div className="plan-confirm" role="group" aria-label="Confirmar cambio de terreno">
-      <span className="plan-confirm-text">{`Ver «${name}» borra el historial del terreno actual.`}</span>
+      <span className="plan-confirm-text">{`Ver «${name}» borra el historial del terreno actual y calcula su cobertura.`}</span>
       <span className="plan-confirm-actions">
         <button type="button" className="btn-compact primary" ref={confirmRef} onClick={onConfirm}>Ver</button>
         <button type="button" className="btn-compact" onClick={onCancel}>Cancelar</button>
@@ -123,6 +130,11 @@ export function PlanPeriodBar() {
   const terrains = usePlanStore((s) => s.terrains);
   const viewed = usePlanStore((s) => planViewedPeriod(s));
   const { pending, busy, request, confirm, cancel } = useViewPeriodRequest();
+  const auto = usePlanAutoCoverage();
+  const { running, done, total, currentNumber } = usePlanViewerRun();
+  const name = plan?.periods.find((period) => period.id === auto.periodId)?.name;
+  const progressTotal = Math.max(total, 1);
+  const progressDone = Math.min(done + 1, progressTotal);
 
   if (!plan || !plan.periods.some((p) => terrains.has(p.id))) return null;
   return (
@@ -146,6 +158,13 @@ export function PlanPeriodBar() {
         })}
       </div>
       {pending !== null && <ViewConfirm periodId={pending} onConfirm={confirm} onCancel={cancel} />}
+      {running && name && (
+        <div className="plan-analyze-progress" role="status">
+          <span>{`Calculando la cobertura de «${name}»: Equipo ${currentNumber ?? ""} (${progressDone} de ${progressTotal})…`}</span>
+          <button type="button" className="btn-compact" onClick={cancelPlanAutoCoverage}>Cancelar</button>
+        </div>
+      )}
+      {auto.error && <div className="plan-error" role="alert">{auto.error}</div>}
     </div>
   );
 }

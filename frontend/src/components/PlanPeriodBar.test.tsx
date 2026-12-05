@@ -114,7 +114,7 @@ describe("PlanPeriodBar: «Ver período» y la confirmación en línea (D16)", (
     useAnalysisStore.setState({ history });
     render(<PlanPeriodBar />);
     fireEvent.click(screen.getByRole("button", { name: "+6 meses" }));
-    expect(screen.getByText("Ver «+6 meses» borra el historial del terreno actual.")).toBeInTheDocument();
+    expect(screen.getByText("Ver «+6 meses» borra el historial del terreno actual y calcula su cobertura.")).toBeInTheDocument();
     expect(usePlanStore.getState().viewed).toBeNull();
     expect(useAnalysisStore.getState().history).toBe(history);
     expect(nativeConfirm).not.toHaveBeenCalled();

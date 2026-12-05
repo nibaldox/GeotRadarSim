@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
+import { cancelPlanAutoCoverage, showViewedPeriodCoverage } from "../services/planAutoCoverage";
 import {
   NEEDS_SECURE_CONTEXT_TEXT, planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod,
   usePlanStore,
@@ -711,10 +712,23 @@ function PlanStart({ secure, setMessage }: { secure: boolean; setMessage: (messa
   const store = usePlanStore.getState;
   const loadExample = (): void => {
     setMessage(null);
-    void store().loadExamplePlan();
+    const token = cancelPlanAutoCoverage();
+    let loaded: Plan | null = null;
+    const unsubscribe = usePlanStore.subscribe((state) => {
+      if (!loaded && state.plan) loaded = state.plan;
+    });
+    void (async () => {
+      try {
+        await store().loadExamplePlan();
+        await showViewedPeriodCoverage("P1", token, loaded);
+      } finally {
+        unsubscribe();
+      }
+    })();
   };
   const startEmpty = (): void => {
     setMessage(null);
+    cancelPlanAutoCoverage();
     store().newPlan();
   };
   return (
