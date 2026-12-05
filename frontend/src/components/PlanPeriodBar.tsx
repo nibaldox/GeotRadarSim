@@ -13,7 +13,7 @@ import type { PlanPeriodId } from "../types/plan";
 import "./PlanningPanel.css";
 
 /** Encabezado de la sección «Planificación»: adonde vuelve el foco si el botón que abrió la confirmación ya no existe. */
-const SECTION_HEADER = '[data-section="planning"] .cs-section-toggle';
+export const SECTION_HEADER = '[data-section="planning"] .cs-section-toggle';
 
 /**
  * Teclado de una confirmación en línea: al abrirse, el foco va al botón de confirmar; Escape cancela. Mismo patrón que

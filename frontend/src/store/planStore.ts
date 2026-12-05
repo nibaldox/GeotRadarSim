@@ -300,6 +300,10 @@ export function canViewPeriodWithoutConfirm(): boolean {
   return useAnalysisStore.getState().history.length === 0;
 }
 
+/** Sin `crypto.subtle` no hay SHA-256 para verificar ni recargar terrenos; el panel muestra este mismo texto. */
+export const NEEDS_SECURE_CONTEXT_TEXT =
+  "El plan necesita un contexto seguro (https o localhost) para verificar los terrenos.";
+
 export const usePlanStore = create<PlanState>((set, get) => {
   const fail = (message: string): void => {
     set({ error: message });
@@ -653,6 +657,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       // El asset se lee antes de anular `terrainRef`.
       const saved = plan.periods.find((p) => p.id === periodId)?.terrainRef;
       const asset = saved?.format === "SAMPLE" ? saved.sampleAsset : null;
+      // Recargar la muestra exige el SHA-256: sin `crypto.subtle` se falla antes de tocar el plan, para no perder la huella.
+      if (asset && (typeof crypto === "undefined" || !crypto.subtle)) return fail(NEEDS_SECURE_CONTEXT_TEXT);
       const periods = plan.periods.map((p) => (p.id === periodId ? { ...p, terrainRef: null } : p));
       commit({ ...plan, periods }, { pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId) });
       if (asset) await get().loadPeriodSample(periodId, asset);

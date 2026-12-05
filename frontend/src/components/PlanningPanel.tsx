@@ -11,7 +11,7 @@ import type { ReactNode, RefObject } from "react";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
 import {
-  planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod,
+  NEEDS_SECURE_CONTEXT_TEXT, planEvaluationKey, planPeriodStatuses, planPeriodUnion, planPeriodViews, planRadarProfileNotice, planViewedPeriod,
   usePlanStore,
 } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
@@ -25,7 +25,7 @@ import type {
 } from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
 import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
-import { ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
+import { SECTION_HEADER, ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
 import { Section } from "./ui/Section";
 import "./PlanningPanel.css";
 
@@ -35,7 +35,7 @@ const TEXT = {
   intro: "Planifica dónde va cada radar a medida que avanza la excavación.",
   honesty: "Ayuda geométrica: no simula señal ni detección, y la sugerencia no garantiza la mejor posición.",
   secureContext: "Guardar el plan necesita un contexto seguro (https o localhost).",
-  needsSecureContext: "El plan necesita un contexto seguro (https o localhost) para verificar los terrenos.",
+  needsSecureContext: NEEDS_SECURE_CONTEXT_TEXT,
   discardTitle: "Confirmar descarte de la huella",
   tooBig: "El archivo es demasiado grande para ser un plan.",
   openReplace: "Abrir un plan reemplaza el plan actual.",
@@ -215,6 +215,7 @@ function summaryText(plan: Plan | null, terrains: ReadonlyMap<PlanPeriodId, Plan
 // ---- Período que espera su terreno guardado ----
 /** «Usar otro terreno»: salida del período pendiente, con confirmación en línea (sin `confirm()` nativo). */
 function PendingTerrain({ period }: { period: PlanPeriod }) {
+  const secure = hasSecureContext();
   const [asking, setAsking] = useState(false);
   const loading = usePlanStore((s) => s.terrainLoading !== null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -228,7 +229,8 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
   if (!asking) {
     return (
       <div className="plan-pending field-row">
-        <button type="button" className="btn-compact" ref={openerRef} disabled={loading}
+        <button type="button" className="btn-compact" ref={openerRef} disabled={loading || !secure}
+          title={secure ? undefined : TEXT.needsSecureContext}
           onClick={() => setAsking(true)}>
           Usar otro terreno
         </button>
@@ -652,7 +654,11 @@ function PlanNotice() {
     <div className="plan-note plan-notice" role="status">
       <span className="plan-notice-text">{notice}</span>
       <button type="button" className="plan-icon-btn" aria-label="Cerrar aviso" title="Cerrar aviso"
-        onClick={() => usePlanStore.getState().dismissNotice()}>
+        onClick={() => {
+          usePlanStore.getState().dismissNotice();
+          // El botón se desmonta con el aviso: el foco va al encabezado de la sección (mismo patrón que `useReturnFocus`).
+          document.querySelector<HTMLElement>(SECTION_HEADER)?.focus();
+        }}>
         <Icon><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Icon>
       </button>
     </div>
