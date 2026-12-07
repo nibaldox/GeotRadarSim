@@ -12,7 +12,9 @@ import { PlanDocumentError, parsePlanDocument, serializePlanDocument } from "../
 import { loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "../services/planTerrains";
 import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
 import { resolveRadar } from "../services/api";
-import { SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleTerrainResolution, sha256Hex } from "../services/sampleTerrain";
+import {
+  SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleQuinquenniumDates, sampleTerrainResolution, sha256Hex,
+} from "../services/sampleTerrain";
 import { effectiveRadar } from "../placement/suggestPositions";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
 import { freezeRadarScan } from "../utils/scanTime";
@@ -506,6 +508,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         set({ terrainLoading: null, error: error instanceof Error ? error.message : "No se pudo cargar el ejemplo." });
         return;
       }
+      const dates = sampleQuinquenniumDates(new Date());
       const params = radarParams(profile.model_id, NO_OVERRIDES, null)!;
       const radars: PlanRadar[] = [1, 2].map((number) => ({
         id: `R${number}` as PlanRadarId, number, color: ANALYSIS_COLORS[number - 1]!, params,
@@ -525,7 +528,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const r2ByPeriod = names.map((_, i) => i === 0 ? r2First : copy(r2First));
       const periods: PlanPeriod[] = names.map((name, i) => {
         const id: PlanPeriodId = `P${i + 1}`;
-        return { id, name, date: null, terrainRef: terrains.get(id)!.ref, areas: [], placements: [
+        return { id, name, date: dates[i]!, terrainRef: terrains.get(id)!.ref, areas: [], placements: [
           { radarId: "R1", placement: r1ByPeriod[i]! },
           { radarId: "R2", placement: r2ByPeriod[i]! },
         ] };

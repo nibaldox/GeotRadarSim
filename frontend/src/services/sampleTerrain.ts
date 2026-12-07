@@ -30,6 +30,23 @@ export const SAMPLE_QUINQUENNIUM_ASSETS = [
   { key: "a4", label: "Año 4", months: 48, manifest: "rajo-sintetico-a4-2m.json", data: "rajo-sintetico-a4-2m.bin" },
   { key: "a5", label: "Año 5", months: 60, manifest: "rajo-sintetico-a5-2m.json", data: "rajo-sintetico-a5-2m.bin" },
 ] as const;
+const DATE_PAD = 2;
+
+function twoDigits(value: number): string {
+  return String(value).padStart(DATE_PAD, "0");
+}
+
+function localIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
+/** Fechas «AAAA-MM-DD» del plan de ejemplo: «Actual» el día 1 del mes de `now` (hora local) y cada asset
+ *  del quinquenio `months` meses después. Devuelve 1 + SAMPLE_QUINQUENNIUM_ASSETS.length fechas. */
+export function sampleQuinquenniumDates(now: Date): string[] {
+  const offsets = [0, ...SAMPLE_QUINQUENNIUM_ASSETS.map((asset) => asset.months)];
+  return offsets.map((months) => localIsoDate(new Date(now.getFullYear(), now.getMonth() + months, 1)));
+}
+
 export const SAMPLE_TERRAIN_DIR = "samples/";
 export const SAMPLE_TERRAIN_LOAD_ERROR = "No se pudo cargar el terreno de ejemplo.";
 /** Prefix of the terrain IDs of the sample (the importer uses `dtm`). */

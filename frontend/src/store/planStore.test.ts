@@ -12,6 +12,7 @@ import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } 
 import type { LOSResponse, RadarConfig } from "../types/api";
 import { parsePlanDocument, serializePlanDocument } from "../services/planDocument";
 import { loadPlanSampleTerrain } from "../services/planTerrains";
+import { sampleQuinquenniumDates } from "../services/sampleTerrain";
 import { runPlanWorkerJob } from "../workers/planWorker";
 import type { PlanWorkerRequest } from "../workers/planWorker";
 import { loadRadarWasm } from "../wasm/loader";
@@ -800,9 +801,10 @@ describe("plan de ejemplo con assets y WASM reales", () => {
 
   it("quinquenio: nueve períodos, posiciones, fuentes y estados", () => {
     const plan = store().plan!;
+    const dates = sampleQuinquenniumDates(new Date());
     expect(plan.periods.map(p => [p.id, p.name, p.terrainRef?.sampleAsset, p.date])).toEqual(
       ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"].map((name, i) =>
-        [`P${i + 1}`, name, ["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"][i], null]));
+        [`P${i + 1}`, name, ["base", "t1", "t2", "t3", "a1", "a2", "a3", "a4", "a5"][i], dates[i]]));
     expect([plan.nextPeriodNumber, plan.nextRadarNumber]).toEqual([10, 3]);
     for (const [i, p] of plan.periods.entries()) {
       for (let r = 0; r < 2; r++) {
