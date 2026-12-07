@@ -389,7 +389,9 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - WHEN the PDF is exported
 - THEN the page MUST NOT draw a name that keeps fewer than 3 characters of the original before the ellipsis
 - AND it MUST draw a date whole or not at all
-- AND the first and the last period MUST be labelled whenever 3 characters fit
+- AND the first and the last period MUST always carry a label, reserved before the interior periods: when it does not
+  fit at once, the interior neighbour at the same level MUST be left out instead
+- AND the label of the first period MAY extend to the left over the column of radar names, never past the left margin
 - AND it MUST say how many periods were left without a label and that their names and dates are in the timeline, using
   "Un período quedó sin rótulo por falta de espacio; su nombre y su fecha están en la línea de tiempo." or
   "N períodos quedaron sin rótulo por falta de espacio; sus nombres y fechas están en la línea de tiempo."

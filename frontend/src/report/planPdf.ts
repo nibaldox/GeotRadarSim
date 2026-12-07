@@ -630,49 +630,88 @@ function ganttLabelX(slot: GanttSlot, x: number, width: number): number {
   return x - width / 2;
 }
 
+/** Un rótulo ya resuelto: el texto, su tamaño y dónde empieza (x del borde izquierdo). */
+interface GanttPlaced {
+  readonly text: string;
+  readonly size: number;
+  readonly width: number;
+  readonly left: number;
+}
+
 /** El rótulo que cabe en el hueco: entero o, si `clip`, recortado con «…» conservando al menos 3 caracteres. */
 function ganttLabelFit(
-  doc: jsPDF, text: string, size: number, style: Style, slot: GanttSlot, clip: boolean,
-): { text: string; size: number; width: number } | null {
+  doc: jsPDF, text: string, size: number, style: Style, slot: GanttSlot, clip: boolean, x: number,
+): GanttPlaced | null {
   const room = slot.to - slot.from;
   if (room <= 0) return null;
   const fit = fitText(doc, text, size, room, style, GANTT_TEXT_MIN);
   const whole = fit.text === text;
   if (!whole && (!clip || [...fit.text].length - 1 < GANTT_NAME_MIN_CHARS)) return null;
   const width = textWidth(doc, fit.text, fit.size, style);
-  return width > room ? null : { text: fit.text, size: fit.size, width };
+  if (width > room) return null;
+  return { text: fit.text, size: fit.size, width, left: ganttLabelX(slot, x, width) };
 }
 
-/** El nombre de cada foto que se puede rotular con los vecinos `active`; el primero y el último entran siempre. */
+/**
+ * El rótulo del primer período, que puede extenderse hacia la izquierda: a esa altura la columna de nombres de equipo
+ * (de `M` a `GANTT_X0`) está libre. Si cabe alineado a la izquierda en su foto, no se mueve; si no, se alinea a la
+ * derecha en el borde derecho de su hueco y puede ocupar esa columna, sin pasar de `M`.
+ */
+function ganttPlaceLabel(
+  doc: jsPDF, text: string, size: number, style: Style, slot: GanttSlot, clip: boolean, x: number,
+): GanttPlaced | null {
+  const placed = ganttLabelFit(doc, text, size, style, slot, clip, x);
+  if (placed || slot.align !== "start") return placed;
+  return ganttLabelFit(doc, text, size, style, { from: M, to: slot.to, align: "end" }, clip, x);
+}
+
+/** El nombre de cada foto que se puede rotular con los vecinos `active`. */
 function ganttNameFits(
   doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry, active: readonly boolean[],
-): (ReturnType<typeof ganttLabelFit>)[] {
+): (GanttPlaced | null)[] {
   return gantt.photos.map((photo, i) => {
     if (!active[i]) return null;
     const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels);
-    return ganttLabelFit(doc, photo.name, 9, "bold", slot, true);
+    return ganttPlaceLabel(doc, photo.name, 9, "bold", slot, true, geo.xs[i]!);
   });
 }
 
 /**
+ * Los rótulos que se omiten: primero se reserva el lugar del primer y del último período (que definen el eje); si no
+ * cabe, se omite a su vecino interior del mismo nivel, uno por uno, hasta que cabe. Después se omiten los interiores
+ * que no caben con los vecinos que quedan.
+ */
+function ganttActiveLabels(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): boolean[] {
+  const last = gantt.photos.length - 1;
+  const active = gantt.photos.map(() => true);
+  const reserve = (edge: number, step: number): void => {
+    while (ganttNameFits(doc, gantt, geo, active)[edge] === null) {
+      const neighbor = ganttNeighbor(active, edge, step);
+      if (neighbor === null || neighbor === 0 || neighbor === last) return;
+      active[neighbor] = false;
+    }
+  };
+  reserve(0, geo.levels);
+  reserve(last, -geo.levels);
+  const fits = ganttNameFits(doc, gantt, geo, active);
+  return active.map((on, i) => on && (fits[i] !== null || i === 0 || i === last));
+}
+
+/**
  * Dibuja el nombre y la fecha de cada foto y devuelve cuántos períodos quedaron sin rótulo. Un nombre se recorta solo
- * si conserva 3 caracteres; la fecha va entera o no va. Primero se ve cuáles caben con todos los vecinos; los que no
- * caben dejan su lugar a los demás, y el primero y el último (que definen el eje) se prueban siempre.
+ * si conserva 3 caracteres; la fecha va entera o no va. El primero y el último tienen prioridad sobre los interiores.
  */
 function drawGanttPhotoLabels(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): number {
-  const count = gantt.photos.length;
-  const everyone = gantt.photos.map(() => true);
-  const fits = ganttNameFits(doc, gantt, geo, everyone);
-  const active = fits.map((fit, i) => fit !== null || i === 0 || i === count - 1);
+  const active = ganttActiveLabels(doc, gantt, geo);
   const finals = ganttNameFits(doc, gantt, geo, active);
   finals.forEach((fit, i) => {
     if (!fit) return;
     const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels);
     const top = GANTT_LABELS_TOP + (geo.levels === 2 ? (i % 2) * GANTT_LEVEL_H : 0);
-    drawText(doc, fit.text, ganttLabelX(slot, geo.xs[i]!, fit.width), top + 3.5, fit.size, INK, "bold");
+    drawText(doc, fit.text, fit.left, top + 3.5, fit.size, INK, "bold");
     const dateText = gantt.photos[i]!.dateText;
-    const date = dateText ? ganttLabelFit(doc, dateText, 8, "normal", slot, false) : null;
-    if (dateText && date) drawText(doc, date.text, ganttLabelX(slot, geo.xs[i]!, date.width), top + 7.5, 8, MUTED);
+    const date = dateText ? ganttPlaceLabel(doc, dateText, 8, "normal", slot, false, geo.xs[i]!) : null;
+    if (dateText && date) drawText(doc, date.text, date.left, top + 7.5, 8, MUTED);
   });
   return finals.filter((fit) => fit === null).length;
 }

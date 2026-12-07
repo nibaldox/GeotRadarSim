@@ -763,9 +763,9 @@ describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () 
     const { gantt: page } = await render(gantt);
     expectCleanPage(page);
     expectWholeOrAbsent(page, gantt);
-    // «1 dic 2026» y «2 abr 2027» no caben enteras (sin año quedarían «1 dic…»): no se dibujan.
+    // «2 abr 2027» no cabe entera (sin año quedaría «2 abr…»): no se dibuja. La del primer período se extiende.
     expect(namesDrawn(page)).toEqual(names);
-    expect(datesDrawn(page)).toEqual(["31 ene 2027", "2 jun 2027", "1 dic 2027", "1 dic 2031"]);
+    expect(datesDrawn(page)).toEqual(["1 dic 2026", "31 ene 2027", "2 jun 2027", "1 dic 2027", "1 dic 2031"]);
     expect(expectOmittedNote(page, gantt)).toBe(0);
   });
 
@@ -776,5 +776,121 @@ describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () 
     const { gantt: page } = await render(gantt);
     expectCleanPage(page);
     expect(expectOmittedNote(page, gantt)).toBe(1);
+  });
+});
+
+// ---- Prioridad de los extremos y rótulo del primero que se extiende a la izquierda ----
+
+/** Cada rótulo de foto del ejemplo real, como lo dibuja `2fcd47d`: [texto, izquierda, derecha, y, tamaño]. */
+const EXAMPLE_LABEL_BOXES: readonly (readonly [string, number, number, number, number])[] = [
+  ["Actual", 46, 55.652, 36.5, 9], ["1 dic 2026", 46, 58.926, 40.5, 8], ["T1", 55.741, 59.424, 45.5, 9],
+  ["1 mar 2027", 50.499, 64.666, 49.5, 8], ["T2", 67.581, 71.264, 36.5, 9], ["1 jun 2027", 62.889, 75.956, 40.5, 8],
+  ["T3", 79.421, 83.104, 45.5, 9], ["1 sep 2027", 74.334, 88.191, 49.5, 8], ["Año 1", 88.577, 97.372, 36.5, 9],
+  ["1 dic 2027", 86.511, 99.437, 40.5, 8], ["Año 2", 135.68, 144.475, 45.5, 9],
+  ["1 dic 2028", 133.614, 146.54, 49.5, 8], ["Año 3", 182.654, 191.449, 36.5, 9],
+  ["1 dic 2029", 180.589, 193.514, 40.5, 8], ["Año 4", 229.628, 238.423, 45.5, 9],
+  ["1 dic 2030", 227.563, 240.489, 49.5, 8], ["Año 5", 272.205, 281, 36.5, 9], ["1 dic 2031", 268.074, 281, 40.5, 8],
+];
+const labelBoxes = (page: readonly Draw[]) => page
+  .filter((d) => d.y > 33 && d.y < 53 && d.size < 10 && d.s !== "Equipo 1")
+  .map((d) => [d.s, +d.left.toFixed(3), +d.right.toFixed(3), d.y, d.size]);
+
+const QA_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
+const QA_DATES = ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2028-12-01", "2029-12-01",
+  "2030-12-01", "2031-12-01"];
+
+/** Ninguna caja de texto de la página se pisa con otra y todas están dentro de [M, W − M]. */
+function expectNoOverlapInMargins(page: readonly Draw[]): void {
+  expect(overlapping(page)).toEqual([]);
+  for (const d of page) {
+    expect(d.left, d.s).toBeGreaterThanOrEqual(M - EPS);
+    expect(d.right, d.s).toBeLessThanOrEqual(W - M + EPS);
+  }
+}
+
+describe("el primer y el último período siempre llevan rótulo", () => {
+  it("ejemplo real: las cajas de los 9 rótulos están donde las dibujaba 2fcd47d (nada se mueve)", async () => {
+    const { gantt: page } = await render(ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]));
+    expect(labelBoxes(page)).toEqual(EXAMPLE_LABEL_BOXES.map((box) => [...box]));
+  });
+
+  it("QA D1: con T1 a T3 mensuales, «Actual» lleva nombre y fecha enteros; la nota cuenta los que faltan", async () => {
+    const gantt = ganttOf(QA_NAMES, QA_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
+    const { gantt: page } = await render(gantt, "c5-qa-mensual-T1-T2-T3");
+    expectCleanPage(page);
+    expectNoOverlapInMargins(page);
+    expectWholeOrAbsent(page, gantt);
+    const drawn = namesDrawn(page);
+    expect(drawn).toContain("Actual");
+    expect(drawn).toContain("Año 5");
+    expect(datesDrawn(page)).toContain("1 dic 2026");
+    expect(expectOmittedNote(page, gantt)).toBe(9 - drawn.length);
+    const actual = page.find((d) => d.s === "Actual" && d.size === 9)!;
+    // Como no cabe a la derecha de su foto, se extiende sobre la columna de nombres de equipo, sin pasar de M.
+    expect(actual.left).toBeGreaterThanOrEqual(M - EPS);
+    expect(actual.left).toBeLessThan(AXIS_X0);
+  });
+
+  it("barrido: ningún rótulo, con primer nombre de 1 a 60 caracteres y vecinos a 1–120 días, pasa de M", async () => {
+    for (const length of [1, 6, 10, 14, 20, 30, 45, 60]) {
+      for (const gap of [1, 5, 15, 31, 62, 90, 120]) {
+        const names = ["W".repeat(length), "T1", "T2", "T3", "Año 5"];
+        const dates = [0, gap, 2 * gap, 3 * gap].map((d) => plusDays("2026-12-01", d)).concat(["2031-12-01"]);
+        const { gantt: page } = await render(ganttOf(names, dates, [lifeOf(0, 5)]));
+        const first = page.filter((d) => d.s.startsWith("W") && d.size >= 8 && d.y < 40);
+        expect(first.length, `${length} caracteres a ${gap} días`).toBeGreaterThan(0);
+        for (const d of page) expect(d.left, `${length} / ${gap}: «${d.s}»`).toBeGreaterThanOrEqual(M - EPS);
+      }
+    }
+  });
+
+  it("caso simétrico: tres períodos mensuales antes del último: «Final» lleva su nombre y su fecha", async () => {
+    const names = ["Actual", "Año 1", "Año 2", "Año 3", "T-3", "T-2", "T-1", "Final"];
+    const dates = ["2026-12-01", "2027-12-01", "2028-12-01", "2029-12-01", "2031-10-01", "2031-11-01", "2031-12-01",
+      "2032-01-01"];
+    const gantt = ganttOf(names, dates, [lifeOf(0, 8), lifeOf(1, 8)]);
+    const { gantt: page } = await render(gantt, "c5-simetrico-ultimo");
+    expectCleanPage(page);
+    expectNoOverlapInMargins(page);
+    expectWholeOrAbsent(page, gantt);
+    expect(namesDrawn(page)).toContain("Actual");
+    expect(namesDrawn(page)).toContain("Final");
+    expect(datesDrawn(page)).toContain("1 ene 2032");
+    expect(expectOmittedNote(page, gantt)).toBe(8 - namesDrawn(page).length);
+  });
+
+  it("dos períodos pegados al final y dos al inicio: los extremos ganan a sus vecinos interiores", async () => {
+    const names = ["Actual", "Día 2", "Día 3", "Medio", "Día 8", "Día 9", "Final"];
+    const dates = ["2026-12-01", "2026-12-03", "2026-12-05", "2028-06-01", "2031-11-29", "2031-11-30", "2031-12-01"];
+    const gantt = ganttOf(names, dates, [lifeOf(0, 7)]);
+    const { gantt: page } = await render(gantt);
+    expectNoOverlapInMargins(page);
+    expect(namesDrawn(page)).toContain("Actual");
+    expect(namesDrawn(page)).toContain("Final");
+    expect(namesDrawn(page)).toContain("Medio");
+    expectOmittedNote(page, gantt);
+  });
+
+  it("c4: semana + 5 años, mensual + 5 años y 10 trimestres dan lo mismo o algo mejor", async () => {
+    const week = ganttOf(["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"],
+      Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]),
+      [lifeOf(0, 10), lifeOf(1, 10)]);
+    const monthly5 = ganttOf(["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"],
+      ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"], [lifeOf(0, 6)]);
+    const quarterNames = Array.from({ length: 10 }, (_, i) => `Trimestre ${(i % 4) + 1} ${2027 + Math.floor(i / 4)}`);
+    const quarters = ganttOf(quarterNames, [], [lifeOf(0, 10), lifeOf(1, 10)]);
+    for (const gantt of [week, monthly5, quarters]) {
+      const { gantt: page } = await render(gantt);
+      expectCleanPage(page);
+      expectNoOverlapInMargins(page);
+      expectWholeOrAbsent(page, gantt);
+      const drawn = namesDrawn(page);
+      expect(drawn[0]).toBe(gantt.photos[0]!.name);
+      expect(drawn).toContain(gantt.photos[gantt.photos.length - 1]!.name);
+      expectOmittedNote(page, gantt);
+    }
+    expect(namesDrawn((await render(week)).gantt)).toEqual(["Actual", "Año 5"]);
+    expect(namesDrawn((await render(monthly5)).gantt)).toEqual(["Actual", "Año 1", "Año 5"]);
+    expect(namesDrawn((await render(quarters)).gantt)).toHaveLength(10);
   });
 });

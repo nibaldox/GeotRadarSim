@@ -133,7 +133,7 @@ const esc = (value: string): string => value.replace(/[()\\]/g, "\\$&");
 const fontSizes = (text: string): number[] => [...text.matchAll(/\/(?:F\d+)\s+([\d.]+)\s+Tf/g)].map((m) => Number(m[1]));
 
 describe("PDF «Plan de monitoreo»", () => {
-  it("genera portada, carta Gantt, línea de tiempo, una página por período, cifras y anexo, con pie en cada página", async () => {
+  it("genera portada, carta Gantt, línea de tiempo, períodos, cifras y anexo, con pie en cada página", async () => {
     const text = await pdfText(generatePlanReportPdf(model(), { render: raster }));
     expect(text).toContain("/Count 8");
     for (let i = 1; i <= 8; i++) expect(text).toContain(`Página ${i} de 8`);
