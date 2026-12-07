@@ -13,7 +13,8 @@ import { loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "..
 import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
 import { resolveRadar } from "../services/api";
 import {
-  SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleQuinquenniumDates, sampleTerrainResolution, sha256Hex,
+  SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleQuinquenniumDates, sampleTerrainResolution,
+  sha256Hex,
 } from "../services/sampleTerrain";
 import { effectiveRadar } from "../placement/suggestPositions";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";

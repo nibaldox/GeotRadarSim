@@ -530,9 +530,15 @@ const GANTT_ROW_MAX_H = 14;
 const GANTT_BAR_H = 5;
 const GANTT_MARK = 3.2;
 const GANTT_GAP = 1;
-const GANTT_LEGEND_Y = 187;
+/** Última línea de la leyenda: nunca más abajo (el pie de página empieza en y = 198). */
+const GANTT_LEGEND_LAST_Y = 192;
+const GANTT_LEGEND_LINE = 4.5;
+/** Primera línea de la leyenda bajo las filas, con y sin etiquetas de año. */
+const GANTT_LEGEND_GAP_YEARS = 11;
+const GANTT_LEGEND_GAP = 7;
 const GANTT_GRID = "#d5dae2";
-const GANTT_ACCENT = "#406b98";
+/** Gris neutro de la leyenda (el de `legendPin`): un azul se confundiría con el color de un equipo. */
+const GANTT_LEGEND_GRAY = "#4b5563";
 const GANTT_BAND: Rgb = [245, 246, 248];
 const GANTT_PENDING_FILL: Rgb = [254, 226, 226];
 const GANTT_PENDING_EDGE = "#b91c1c";
@@ -706,14 +712,16 @@ function drawGanttGrid(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): 
   for (const x of geo.xs) doc.line(x, geo.rowsTop, x, geo.rowsBottom);
 }
 
-/** Una línea discontinua por año y su etiqueta bajo las filas; las que se pisarían con la anterior se omiten. */
-function drawGanttYears(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): void {
+/** Una línea discontinua por año y su etiqueta bajo las filas; omite las que se pisarían. Devuelve cuántas dibujó. */
+function drawGanttYears(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): number {
   let freeFrom = -Infinity;
+  let drawn = 0;
   for (const year of gantt.years) {
     const x = GANTT_X0 + year.at * (GANTT_X1 - GANTT_X0);
     const width = textWidth(doc, year.label, GANTT_TEXT_MIN);
     if (x - width / 2 < freeFrom + 1) continue;
     freeFrom = x + width / 2;
+    drawn++;
     doc.setDrawColor(GANTT_GRID);
     doc.setLineWidth(0.15);
     doc.setLineDashPattern([1, 1], 0);
@@ -721,6 +729,7 @@ function drawGanttYears(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry):
     doc.setLineDashPattern([], 0);
     drawText(doc, year.label, x - width / 2, geo.rowsBottom + 4, GANTT_TEXT_MIN, MUTED);
   }
+  return drawn;
 }
 
 interface GanttLegendItem {
@@ -732,14 +741,14 @@ function legendBar(muted: boolean): GanttLegendItem["draw"] {
   return (doc, x, y) => {
     doc.saveGraphicsState();
     if (muted) doc.setGState(graphicsState(doc, GANTT_MUTED_OPACITY));
-    doc.setFillColor(GANTT_ACCENT);
+    doc.setFillColor(GANTT_LEGEND_GRAY);
     doc.rect(x, y - 3, 6, GANTT_BAR_H - 1.6, "F");
     doc.restoreGraphicsState();
   };
 }
 
 const legendMark = (kind: PlanGanttMilestoneKind): GanttLegendItem["draw"] =>
-  (doc, x, y) => drawGanttMilestone(doc, kind, x + 3, y - 1.4, GANTT_ACCENT);
+  (doc, x, y) => drawGanttMilestone(doc, kind, x + 3, y - 1.4, GANTT_LEGEND_GRAY);
 
 const GANTT_LEGEND: readonly GanttLegendItem[] = [
   { label: "Posición operativa", draw: legendBar(false) },
@@ -750,19 +759,33 @@ const GANTT_LEGEND: readonly GanttLegendItem[] = [
   { label: "Falta planificar la reubicación", draw: legendMark("pending") },
 ];
 
-/** La leyenda al pie, con las mismas formas del gráfico; pasa a una segunda línea si no cabe en la primera. */
-function drawGanttLegend(doc: jsPDF): void {
+/** Las líneas de la leyenda: cada ítem en su línea y su x; pasa a otra línea si no cabe en la anterior. */
+function ganttLegendLayout(doc: jsPDF): { item: GanttLegendItem; x: number; line: number }[] {
+  const placed: { item: GanttLegendItem; x: number; line: number }[] = [];
   let x = M;
-  let y = GANTT_LEGEND_Y;
+  let line = 0;
   for (const item of GANTT_LEGEND) {
     const width = textWidth(doc, item.label, GANTT_TEXT_MIN);
     if (x + 8 + width > W - M) {
       x = M;
-      y += 4.5;
+      line++;
     }
+    placed.push({ item, x, line });
+    x += 8 + width + 7;
+  }
+  return placed;
+}
+
+/** La leyenda justo bajo el gráfico, con las mismas formas; la última línea nunca pasa de `GANTT_LEGEND_LAST_Y`. */
+function drawGanttLegend(doc: jsPDF, geo: GanttGeometry, hasYears: boolean): void {
+  const placed = ganttLegendLayout(doc);
+  const lines = placed.length ? placed[placed.length - 1]!.line + 1 : 1;
+  const wanted = geo.rowsBottom + (hasYears ? GANTT_LEGEND_GAP_YEARS : GANTT_LEGEND_GAP);
+  const first = Math.min(wanted, GANTT_LEGEND_LAST_Y - (lines - 1) * GANTT_LEGEND_LINE);
+  for (const { item, x, line } of placed) {
+    const y = first + line * GANTT_LEGEND_LINE;
     item.draw(doc, x, y);
     drawText(doc, item.label, x + 8, y, GANTT_TEXT_MIN, BODY);
-    x += 8 + width + 7;
   }
 }
 
@@ -776,9 +799,9 @@ function drawGanttPage(doc: jsPDF, model: PlanReportModel): void {
   const geo = ganttGeometry(doc, gantt);
   drawGanttPhotoLabels(doc, gantt, geo);
   drawGanttGrid(doc, gantt, geo);
-  drawGanttYears(doc, gantt, geo);
+  const years = drawGanttYears(doc, gantt, geo);
   gantt.rows.forEach((row, k) => drawGanttRow(doc, row, k, geo));
-  drawGanttLegend(doc);
+  drawGanttLegend(doc, geo, years > 0);
 }
 
 /** 2. Línea de tiempo de instalaciones y reubicaciones. */

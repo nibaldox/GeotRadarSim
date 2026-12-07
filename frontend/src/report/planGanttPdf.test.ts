@@ -151,6 +151,12 @@ async function pdfText(blob: Blob): Promise<string> {
   return result;
 }
 
+/** El contenido gráfico de una página (jsPDF sin comprimir escribe un `stream` por página, en orden). */
+function pageContent(text: string, page: number): string {
+  const streams = [...text.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => m[1]!);
+  return streams[page - 1]!;
+}
+
 async function writeEvidence(name: string, blob: Blob): Promise<void> {
   const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env;
   const dir = env?.GANTT_PDF_DIR;
@@ -335,5 +341,65 @@ describe("casos extremos", () => {
     expect(inside).toHaveLength(1);
     expect(inside[0]!.left).toBeGreaterThan(AXIS_X0);
     expect(inside[0]!.right).toBeLessThan(AXIS_X1);
+  });
+});
+
+describe("leyenda bajo el gráfico", () => {
+  const legendY = (page: readonly Draw[]): number => page.find((d) => d.s === "Posición operativa")!.y;
+  const lastRowY = (page: readonly Draw[], label: string): number => page.find((d) => d.s === label)!.y;
+  const LEGEND_LAST_Y = 192;
+
+  it("con etiquetas de año va 11 mm bajo las filas, 7 mm bajo las etiquetas de año", async () => {
+    const { gantt: page } = await render(ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]));
+    const yearY = page.find((d) => d.s === "2027")!.y;
+    expect(legendY(page)).toBeCloseTo(yearY + 7, 5);
+    // Dos filas de 14 mm bajo dos niveles de rótulos: las filas terminan en 53 + 28 = 81.
+    expect(legendY(page)).toBeCloseTo(81 + 11, 5);
+  });
+
+  it("sin etiquetas de año va 7 mm bajo las filas", async () => {
+    const { gantt: page } = await render(ganttOf(["A", "B", "C"], [], [lifeOf(0, 3), lifeOf(1, 3)]));
+    const rowsBottom = lastRowY(page, "Equipo 2") - 1.2 + 7;
+    expect(page.some((d) => /^20\d\d$/.test(d.s))).toBe(false);
+    expect(legendY(page)).toBeCloseTo(rowsBottom + 7, 5);
+  });
+
+  it("con 8 equipos la leyenda queda justo bajo las filas y nunca pasa de y = 192", async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `Etapa ${i + 1}`);
+    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 10));
+    for (const dates of [monthly(10), []]) {
+      const { gantt: page } = await render(ganttOf(names, dates, lives));
+      const legend = page.filter((d) => LEGEND.includes(d.s));
+      expect(legend).toHaveLength(LEGEND.length);
+      for (const d of legend) expect(d.y).toBeLessThanOrEqual(LEGEND_LAST_Y);
+      expect(legendY(page)).toBeGreaterThan(lastRowY(page, "Equipo 8"));
+    }
+  });
+
+  it("las muestras de la leyenda usan el gris neutro #4b5563, no el azul #406b98", async () => {
+    const { text } = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
+    const content = pageContent(text, 2);
+    // Barra normal, barra tenue y rombo de «Instalar» en gris; el color del equipo rojo va en las barras y el rombo.
+    expect((content.match(/0\.29 0\.33 0\.39 rg/g) ?? []).length).toBe(3);
+    expect(content).not.toMatch(/0\.25 0\.42 0\.6 rg/);
+  });
+});
+
+describe("años densos y tramos tenues", () => {
+  it("60 años en el eje: las etiquetas de año que se pisarían se omiten y nada se solapa", async () => {
+    const dates = ["2026-12-01", "2086-12-01"];
+    const { gantt: page } = await render(ganttOf(["Actual", "Año 60"], dates, [[INSTALL, KEEP]]));
+    expectCleanPage(page);
+    const years = page.filter((d) => /^20\d\d$/.test(d.s));
+    expect(years.length).toBeGreaterThan(5);
+    expect(years.length).toBeLessThan(60);
+  });
+
+  it("cada tramo tenue activa un estado gráfico con opacidad 0,45; los normales no", async () => {
+    const gsOps = (text: string): number => (text.match(/\/GS\d+ gs/g) ?? []).length;
+    const plain = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, KEEP, KEEP]]));
+    const muted = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
+    expect(muted.text).toContain("/ca 0.45");
+    expect(gsOps(muted.text) - gsOps(plain.text)).toBe(1);
   });
 });
