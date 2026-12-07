@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 import { zlibSync } from "fflate";
 import { renderReportRaster } from "./reportRaster";
 import type { PlanReportModel, PlanReportPeriod } from "./planReport";
+import type { PlanGanttMilestoneKind, PlanReportGantt, PlanReportGanttRow } from "./planGantt";
 import { formatPlanCoord, formatPlanHa, formatPlanPct, formatPlanPoints } from "./planReport";
 import type { ReportMapTarget, ReportModel, ReportRaster } from "./types";
 
@@ -516,6 +517,270 @@ function eventLines(doc: jsPDF, events: readonly string[], wrapW: number): strin
   return lines;
 }
 
+// ---- Carta Gantt (DESIGN §5) ----
+
+const GANTT_LABEL_W = 30;
+const GANTT_X0 = M + GANTT_LABEL_W + 4;
+const GANTT_X1 = W - M - 4;
+const GANTT_NOTE_Y = 29;
+const GANTT_LABELS_TOP = 33;
+const GANTT_LEVEL_H = 9;
+const GANTT_ROWS_BOTTOM = 178;
+const GANTT_ROW_MAX_H = 14;
+const GANTT_BAR_H = 5;
+const GANTT_MARK = 3.2;
+const GANTT_GAP = 1;
+const GANTT_LEGEND_Y = 187;
+const GANTT_GRID = "#d5dae2";
+const GANTT_ACCENT = "#406b98";
+const GANTT_BAND: Rgb = [245, 246, 248];
+const GANTT_PENDING_FILL: Rgb = [254, 226, 226];
+const GANTT_PENDING_EDGE = "#b91c1c";
+const GANTT_MUTED_OPACITY = 0.45;
+const GANTT_TEXT_MIN = 8;
+
+/** Dónde caen las fotos y las filas en la página. */
+interface GanttGeometry {
+  readonly xs: readonly number[];
+  /** Ancho natural del rótulo más ancho de cada foto (nombre o fecha). */
+  readonly widths: readonly number[];
+  readonly levels: 1 | 2;
+  readonly rowsTop: number;
+  readonly rowH: number;
+  readonly rowsBottom: number;
+}
+
+/** Un rótulo de foto: el hueco que le toca en el eje y cómo se alinea con su foto. */
+interface GanttSlot {
+  readonly from: number;
+  readonly to: number;
+  readonly align: "start" | "center" | "end";
+}
+
+const ganttPhotoWidth = (doc: jsPDF, photo: PlanReportGantt["photos"][number]): number =>
+  Math.max(textWidth(doc, photo.name, 9, "bold"), photo.dateText ? textWidth(doc, photo.dateText, 8) : 0);
+
+/** Si algún hueco entre fotos vecinas es más angosto que su rótulo más ancho, los rótulos van en dos niveles. */
+function ganttLevels(widths: readonly number[], xs: readonly number[]): 1 | 2 {
+  const tight = xs.slice(1).some((x, k) => x - xs[k]! < Math.max(widths[k]!, widths[k + 1]!));
+  return tight ? 2 : 1;
+}
+
+/** Cuánto del rótulo cae a la izquierda y a la derecha de su foto, según su alineación. */
+function ganttReach(index: number, count: number, width: number): { left: number; right: number } {
+  if (index === 0) return { left: 0, right: width };
+  if (index === count - 1) return { left: width, right: 0 };
+  return { left: width / 2, right: width / 2 };
+}
+
+/** Dónde se parten dos fotos del mismo nivel el espacio entre ellas: en proporción a lo que cada rótulo ocupa. */
+function ganttBoundary(xs: readonly number[], widths: readonly number[], i: number, j: number): number {
+  const right = ganttReach(i, xs.length, widths[i]!).right;
+  const left = ganttReach(j, xs.length, widths[j]!).left;
+  const share = right + left > 0 ? right / (right + left) : 0.5;
+  return xs[i]! + (xs[j]! - xs[i]!) * share;
+}
+
+/** El hueco de la foto `i`: hasta el punto de reparto con sus vecinas del mismo nivel (o el margen de la página). */
+function ganttSlot(xs: readonly number[], widths: readonly number[], i: number, levels: 1 | 2): GanttSlot {
+  const x = xs[i]!;
+  const hasPrev = i - levels >= 0;
+  const hasNext = i + levels < xs.length;
+  const lo = hasPrev ? ganttBoundary(xs, widths, i - levels, i) + GANTT_GAP / 2 : M;
+  const hi = hasNext ? ganttBoundary(xs, widths, i, i + levels) - GANTT_GAP / 2 : W - M;
+  if (i === 0) return { from: x, to: hi, align: "start" };
+  if (i === xs.length - 1) return { from: lo, to: x, align: "end" };
+  const half = Math.min(x - lo, hi - x);
+  return { from: x - half, to: x + half, align: "center" };
+}
+
+function ganttLabelX(slot: GanttSlot, x: number, width: number): number {
+  if (slot.align === "start") return slot.from;
+  if (slot.align === "end") return slot.to - width;
+  return x - width / 2;
+}
+
+/** Dibuja `text` en su hueco: a 8 pt como mínimo; si ni así cabe (ni con «…»), no se dibuja. */
+function drawGanttLabel(
+  doc: jsPDF, text: string, size: number, style: Style, slot: GanttSlot, x: number, y: number, color: string,
+): void {
+  const room = slot.to - slot.from;
+  if (room <= 0) return;
+  const fit = fitText(doc, text, size, room, style, GANTT_TEXT_MIN);
+  const width = textWidth(doc, fit.text, fit.size, style);
+  if (width > room) return;
+  drawText(doc, fit.text, ganttLabelX(slot, x, width), y, fit.size, color, style);
+}
+
+function drawGanttPhotoLabels(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): void {
+  gantt.photos.forEach((photo, i) => {
+    const slot = ganttSlot(geo.xs, geo.widths, i, geo.levels);
+    const top = GANTT_LABELS_TOP + (geo.levels === 2 ? (i % 2) * GANTT_LEVEL_H : 0);
+    drawGanttLabel(doc, photo.name, 9, "bold", slot, geo.xs[i]!, top + 3.5, INK);
+    if (photo.dateText) drawGanttLabel(doc, photo.dateText, 8, "normal", slot, geo.xs[i]!, top + 7.5, MUTED);
+  });
+}
+
+function ganttGeometry(doc: jsPDF, gantt: PlanReportGantt): GanttGeometry {
+  const xs = gantt.photos.map((photo) => GANTT_X0 + photo.at * (GANTT_X1 - GANTT_X0));
+  const widths = gantt.photos.map((photo) => ganttPhotoWidth(doc, photo));
+  const levels = ganttLevels(widths, xs);
+  const rowsTop = GANTT_LABELS_TOP + levels * GANTT_LEVEL_H + 2;
+  const rowH = Math.min(GANTT_ROW_MAX_H, (GANTT_ROWS_BOTTOM - rowsTop) / Math.max(1, gantt.rows.length));
+  return { xs, widths, levels, rowsTop, rowH, rowsBottom: rowsTop + rowH * gantt.rows.length };
+}
+
+/** Rombo, ×, o triángulo de un hito, centrado en (`cx`, `cy`). */
+function drawGanttMilestone(doc: jsPDF, kind: PlanGanttMilestoneKind, cx: number, cy: number, color: string): void {
+  const r = GANTT_MARK / 2;
+  if (kind === "retire") {
+    doc.setDrawColor(INK);
+    doc.setLineWidth(0.5);
+    doc.line(cx - r, cy - r, cx + r, cy + r);
+    doc.line(cx - r, cy + r, cx + r, cy - r);
+    return;
+  }
+  if (kind === "pending") {
+    doc.setFillColor(...GANTT_PENDING_FILL);
+    doc.setDrawColor(GANTT_PENDING_EDGE);
+    doc.setLineWidth(0.3);
+    doc.triangle(cx, cy - r, cx + r, cy + r * 0.85, cx - r, cy + r * 0.85, "FD");
+    return;
+  }
+  doc.setFillColor(kind === "install" ? color : INK);
+  doc.setDrawColor(INK);
+  doc.setLineWidth(0.3);
+  doc.lines([[r, r], [-r, r], [-r, -r]], cx, cy - r, [1, 1], "FD", true);
+}
+
+/** Blanco sobre un color oscuro e `INK` sobre uno claro; una barra tenue se mezcla con el blanco del papel. */
+function ganttBarTextColor(color: string, muted: boolean): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!match) return INK;
+  const value = parseInt(match[1]!, 16);
+  const paper = 255 * (1 - GANTT_MUTED_OPACITY);
+  const mix = (channel: number): number => (muted ? channel * GANTT_MUTED_OPACITY + paper : channel);
+  const brightness = 0.299 * mix(value >> 16) + 0.587 * mix((value >> 8) & 255) + 0.114 * mix(value & 255);
+  return brightness > 150 ? INK : "#ffffff";
+}
+
+/** Una barra: relleno del color del equipo (tenue si la posición ya no sirve) y «Posición k» si cabe. */
+function drawGanttBar(
+  doc: jsPDF, row: PlanReportGanttRow, bar: PlanReportGanttRow["bars"][number], geo: GanttGeometry, cy: number,
+): void {
+  const x1 = geo.xs[bar.from]!;
+  const x2 = geo.xs[bar.to]!;
+  doc.saveGraphicsState();
+  if (bar.muted) doc.setGState(graphicsState(doc, GANTT_MUTED_OPACITY));
+  doc.setFillColor(row.color);
+  doc.rect(x1, cy - GANTT_BAR_H / 2, x2 - x1, GANTT_BAR_H, "F");
+  doc.restoreGraphicsState();
+  const label = `Posición ${bar.position}`;
+  const marked = (photo: number): number => (row.milestones.some((m) => m.photo === photo) ? GANTT_MARK / 2 : 0);
+  const room = x2 - x1 - 2 - marked(bar.from) - marked(bar.to);
+  const width = textWidth(doc, label, GANTT_TEXT_MIN);
+  if (width > room) return;
+  const left = x1 + marked(bar.from) + 1 + (room - width) / 2;
+  drawText(doc, label, left, cy + 1, GANTT_TEXT_MIN, ganttBarTextColor(row.color, bar.muted));
+}
+
+function drawGanttRow(doc: jsPDF, row: PlanReportGanttRow, k: number, geo: GanttGeometry): void {
+  const top = geo.rowsTop + k * geo.rowH;
+  const cy = top + geo.rowH / 2;
+  doc.setFillColor(row.color);
+  doc.rect(M + 0.8, top + 1.2, 1.2, Math.max(1, geo.rowH - 2.4), "F");
+  const label = fitText(doc, row.label, 10, GANTT_LABEL_W - 5, "bold", GANTT_TEXT_MIN);
+  drawText(doc, label.text, M + 4, cy + 1.2, label.size, INK, "bold");
+  for (const bar of row.bars) drawGanttBar(doc, row, bar, geo, cy);
+  for (const { photo, kind } of row.milestones) drawGanttMilestone(doc, kind, geo.xs[photo]!, cy, row.color);
+}
+
+/** Bandas alternas de las filas y una línea fina por foto que las atraviesa. */
+function drawGanttGrid(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): void {
+  doc.setFillColor(...GANTT_BAND);
+  gantt.rows.forEach((_, k) => {
+    if (k % 2 === 0) doc.rect(M, geo.rowsTop + k * geo.rowH, W - 2 * M, geo.rowH, "F");
+  });
+  doc.setDrawColor(GANTT_GRID);
+  doc.setLineWidth(0.15);
+  for (const x of geo.xs) doc.line(x, geo.rowsTop, x, geo.rowsBottom);
+}
+
+/** Una línea discontinua por año y su etiqueta bajo las filas; las que se pisarían con la anterior se omiten. */
+function drawGanttYears(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): void {
+  let freeFrom = -Infinity;
+  for (const year of gantt.years) {
+    const x = GANTT_X0 + year.at * (GANTT_X1 - GANTT_X0);
+    const width = textWidth(doc, year.label, GANTT_TEXT_MIN);
+    if (x - width / 2 < freeFrom + 1) continue;
+    freeFrom = x + width / 2;
+    doc.setDrawColor(GANTT_GRID);
+    doc.setLineWidth(0.15);
+    doc.setLineDashPattern([1, 1], 0);
+    doc.line(x, geo.rowsTop, x, geo.rowsBottom);
+    doc.setLineDashPattern([], 0);
+    drawText(doc, year.label, x - width / 2, geo.rowsBottom + 4, GANTT_TEXT_MIN, MUTED);
+  }
+}
+
+interface GanttLegendItem {
+  readonly label: string;
+  readonly draw: (doc: jsPDF, x: number, y: number) => void;
+}
+
+function legendBar(muted: boolean): GanttLegendItem["draw"] {
+  return (doc, x, y) => {
+    doc.saveGraphicsState();
+    if (muted) doc.setGState(graphicsState(doc, GANTT_MUTED_OPACITY));
+    doc.setFillColor(GANTT_ACCENT);
+    doc.rect(x, y - 3, 6, GANTT_BAR_H - 1.6, "F");
+    doc.restoreGraphicsState();
+  };
+}
+
+const legendMark = (kind: PlanGanttMilestoneKind): GanttLegendItem["draw"] =>
+  (doc, x, y) => drawGanttMilestone(doc, kind, x + 3, y - 1.4, GANTT_ACCENT);
+
+const GANTT_LEGEND: readonly GanttLegendItem[] = [
+  { label: "Posición operativa", draw: legendBar(false) },
+  { label: "Posición que ya no sirve", draw: legendBar(true) },
+  { label: "Instalar", draw: legendMark("install") },
+  { label: "Reubicar", draw: legendMark("relocate") },
+  { label: "Retirar", draw: legendMark("retire") },
+  { label: "Falta planificar la reubicación", draw: legendMark("pending") },
+];
+
+/** La leyenda al pie, con las mismas formas del gráfico; pasa a una segunda línea si no cabe en la primera. */
+function drawGanttLegend(doc: jsPDF): void {
+  let x = M;
+  let y = GANTT_LEGEND_Y;
+  for (const item of GANTT_LEGEND) {
+    const width = textWidth(doc, item.label, GANTT_TEXT_MIN);
+    if (x + 8 + width > W - M) {
+      x = M;
+      y += 4.5;
+    }
+    item.draw(doc, x, y);
+    drawText(doc, item.label, x + 8, y, GANTT_TEXT_MIN, BODY);
+    x += 8 + width + 7;
+  }
+}
+
+/** 2. Carta Gantt de los equipos. */
+function drawGanttPage(doc: jsPDF, model: PlanReportModel): void {
+  doc.addPage();
+  drawHeading(doc, "Carta Gantt de los equipos");
+  const { gantt } = model;
+  const note = fitText(doc, gantt.note, 9, W - 2 * M, "normal", GANTT_TEXT_MIN);
+  drawText(doc, note.text, M, GANTT_NOTE_Y, note.size, MUTED);
+  const geo = ganttGeometry(doc, gantt);
+  drawGanttPhotoLabels(doc, gantt, geo);
+  drawGanttGrid(doc, gantt, geo);
+  drawGanttYears(doc, gantt, geo);
+  gantt.rows.forEach((row, k) => drawGanttRow(doc, row, k, geo));
+  drawGanttLegend(doc);
+}
+
 /** 2. Línea de tiempo de instalaciones y reubicaciones. */
 function drawTimelinePage(doc: jsPDF, model: PlanReportModel): void {
   doc.addPage();
@@ -704,6 +969,7 @@ export function generatePlanReportPdf(model: PlanReportModel, opts: PlanPdfOptio
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
   const ctx: PdfContext = { doc, render: opts.render ?? renderReportRaster, rasters: new Map() };
   drawCover(ctx, model);
+  drawGanttPage(doc, model);
   drawTimelinePage(doc, model);
   for (const period of model.periods) drawPeriodPage(ctx, period);
   drawFiguresPage(doc, model);

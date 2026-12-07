@@ -14,6 +14,9 @@ import { planRadarStatus } from "../utils/planCalc";
 import { metricLabel } from "../utils/qualityMetrics";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import type { ReportModel } from "./types";
+import { buildPlanGantt } from "./planGantt";
+import type { PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt } from "./planGantt";
+import { longDate, periodDateText } from "./planDates";
 
 export const NO_DATA_TEXT = "Sin datos";
 /** Los bloqueos que empiezan así se resuelven calculando; los demás (sin plan, sin equipos, sin terreno) no. */
@@ -73,14 +76,6 @@ const two = (value: number): string => String(value).padStart(2, "0");
 export function planExportFilename(now: Date, extension: "pdf" | "csv"): string {
   const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
   return `plan-monitoreo-${date}-${two(now.getHours())}${two(now.getMinutes())}.${extension}`;
-}
-
-const longDate = (date: Date): string =>
-  new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" }).format(date);
-function periodDateText(date: string | null): string | null {
-  const match = date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
-  if (!match) return null;
-  return longDate(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
 }
 
 // ---- Vigencia (§9.1 «Firma de vigencia») y disponibilidad (R5, R6) ----
@@ -199,6 +194,8 @@ export interface PlanReportModel {
     readonly rows: readonly PlanReportTimelineRow[];
     readonly events: readonly string[];
   };
+  /** Carta Gantt de los equipos (página 2 del PDF). */
+  readonly gantt: PlanReportGantt;
   readonly periods: readonly PlanReportPeriod[];
   readonly figures: { readonly head: readonly string[]; readonly rows: readonly (readonly string[])[] };
   readonly annex: readonly { readonly title: string; readonly paragraphs: readonly string[] }[];
@@ -338,6 +335,8 @@ interface TimelineStep {
   readonly cell: string;
   readonly event: string | null;
   readonly relocation: boolean;
+  /** Lo mismo que dice `event`, para la carta Gantt: una sola clasificación. */
+  readonly milestone: PlanGanttMilestoneKind | null;
 }
 
 /** Instalar, reubicar, retirar, o posición que deja de servir sin reubicación. */
@@ -351,23 +350,23 @@ function timelineStep(
   if (placement.kind === "not_installed") {
     const retired = before?.kind === "installed";
     const event = retired ? `${radarLabel}: retirar en «${period.name}»` : null;
-    return { cell: SHORT.NOT_INSTALLED, event, relocation: false };
+    return { cell: SHORT.NOT_INSTALLED, event, relocation: false, milestone: retired ? "retire" : null };
   }
   if (newLocation && before?.kind === "installed") {
     const reason = REASON[planRadarStatus(before, terrain, threshold).status] ?? "cambio planificado";
     return {
-      cell: "Reubicar", relocation: true,
+      cell: "Reubicar", relocation: true, milestone: "relocate",
       event: `${radarLabel}: reubicar antes de «${period.name}» (${reason}) → ${where(here)}`,
     };
   }
   if (newLocation) {
     const event = `${radarLabel}: instalar en «${period.name}» → ${where(here)}`;
-    return { cell: "Instalar", event, relocation: false };
+    return { cell: "Instalar", event, relocation: false, milestone: "install" };
   }
   const unusable = UNRESOLVED[view.status];
   const pending = !!unusable && (!previousView || previousView.status === "OPERATIONAL");
   return {
-    cell: SHORT[view.status], relocation: false,
+    cell: SHORT[view.status], relocation: false, milestone: pending ? "pending" : null,
     event: pending ? `${radarLabel}: ${unusable} en «${period.name}»; falta planificar su reubicación` : null,
   };
 }
@@ -387,12 +386,15 @@ interface BuiltTimeline {
   periods: PlanReportPeriod[];
   timeline: PlanReportModel["timeline"];
   relocations: number;
+  /** Un paso por período de cada equipo, en el orden del plan. */
+  ganttSteps: PlanGanttStep[][];
 }
 function buildTimeline(input: PlanReportInput): BuiltTimeline {
   const { plan, terrains, views, unions } = input;
   const periods: PlanReportPeriod[] = [];
   const cells: string[][] = plan.radars.map((radar) => [`Equipo ${radar.number}`]);
   const events: string[] = [];
+  const ganttSteps: PlanGanttStep[][] = plan.radars.map(() => []);
   let relocations = 0;
   plan.periods.forEach((period, i) => {
     const terrain = terrains.get(period.id)!;
@@ -416,6 +418,11 @@ function buildTimeline(input: PlanReportInput): BuiltTimeline {
       const previousView = previousViews?.[k] ?? null;
       const step = timelineStep(label, period, terrain, plan.minedThresholdM, placement, before, view, previousView);
       cells[k]!.push(step.cell);
+      ganttSteps[k]!.push({
+        installed: placement.kind === "installed",
+        operational: view.status === "OPERATIONAL",
+        milestone: step.milestone,
+      });
       if (step.event !== null) events.push(step.event);
       if (step.relocation) relocations++;
       const cross = crossFor(placement, before, terrain, plan.minedThresholdM);
@@ -436,7 +443,17 @@ function buildTimeline(input: PlanReportInput): BuiltTimeline {
     rows: plan.radars.map((radar, k) => ({ label: `Equipo ${radar.number}`, color: radar.color, cells: cells[k]! })),
     events,
   };
-  return { periods, timeline, relocations };
+  return { periods, timeline, relocations, ganttSteps };
+}
+
+/** La carta Gantt: períodos y equipos del plan, con los pasos que ya clasificó `buildTimeline`. */
+function buildGantt(plan: Plan, ganttSteps: readonly (readonly PlanGanttStep[])[]): PlanReportGantt {
+  return buildPlanGantt({
+    periods: plan.periods.map((period) => ({ name: period.name, date: period.date })),
+    radars: plan.radars.map((radar, k) => ({
+      label: `Equipo ${radar.number}`, color: radar.color, steps: ganttSteps[k]!,
+    })),
+  });
 }
 
 /** Tabla «Cifras por período»: la red es la unión de los equipos operativos de cada período. */
@@ -471,7 +488,10 @@ function buildAnnex(
       "Los azules del mapa muestran cuántos equipos operativos ven cada zona: cuanto más oscuro, más equipos.",
       "Un pin de color marca un equipo; si su posición ya no sirve en ese período, se dibuja con trazo suave.",
       "Una × gris marca la posición que tenía un equipo en el período anterior y que dejó de servir.",
-      "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba."] },
+      "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba.",
+      "En la carta Gantt, cada barra es el tiempo que un equipo pasa en una posición y el tramo claro indica que esa "
+        + "posición ya no sirve. Un rombo de color marca una instalación, un rombo oscuro una reubicación, la × un "
+        + "retiro y el triángulo una reubicación que falta planificar."] },
     { title: "Definiciones", paragraphs: [
       "Cota de instalación: altura del terreno en la posición del equipo cuando se instaló.",
       "Umbral de minado: cuánto puede cambiar la altura del terreno respecto de la cota de instalación antes de que "
@@ -496,7 +516,7 @@ export function buildPlanReportModel(input: PlanReportInput): PlanReportModel {
   const { plan, terrains, views, unions } = input;
   const blocker = planExportBlocker(plan, terrains, views, unions);
   if (blocker) throw new RangeError(blocker);
-  const { periods, timeline, relocations } = buildTimeline(input);
+  const { periods, timeline, relocations, ganttSteps } = buildTimeline(input);
   const first = periods[0]!;
   const last = periods[periods.length - 1]!;
   const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -507,12 +527,13 @@ export function buildPlanReportModel(input: PlanReportInput): PlanReportModel {
     title: input.title,
     subtitle: `${counts} · ${longDate(input.now)}`,
     createdAtIso: input.now.toISOString(),
-    pageCount: periods.length + 4,
+    pageCount: periods.length + 5,
     relocations,
     cover: { figures: [
       [String(periods.length), "Períodos"], [String(plan.radars.length), "Equipos"],
       [String(relocations), "Reubicaciones planificadas"], [network, "Cobertura útil de la red"]] },
     timeline,
+    gantt: buildGantt(plan, ganttSteps),
     periods,
     figures: buildFigures(plan, periods),
     annex: buildAnnex(input, terrains),

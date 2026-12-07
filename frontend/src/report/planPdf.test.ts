@@ -133,11 +133,11 @@ const esc = (value: string): string => value.replace(/[()\\]/g, "\\$&");
 const fontSizes = (text: string): number[] => [...text.matchAll(/\/(?:F\d+)\s+([\d.]+)\s+Tf/g)].map((m) => Number(m[1]));
 
 describe("PDF «Plan de monitoreo»", () => {
-  it("genera portada, línea de tiempo, una página por período, cifras y anexo, con pie en cada página", async () => {
+  it("genera portada, carta Gantt, línea de tiempo, una página por período, cifras y anexo, con pie en cada página", async () => {
     const text = await pdfText(generatePlanReportPdf(model(), { render: raster }));
-    expect(text).toContain("/Count 7");
-    for (let i = 1; i <= 7; i++) expect(text).toContain(`Página ${i} de 7`);
-    expect(text.match(/Uso interno: contiene coordenadas de ubicación/g)).toHaveLength(7);
+    expect(text).toContain("/Count 8");
+    for (let i = 1; i <= 8; i++) expect(text).toContain(`Página ${i} de 8`);
+    expect(text.match(/Uso interno: contiene coordenadas de ubicación/g)).toHaveLength(8);
     for (const s of ["Plan sintético", "3 períodos · 3 equipos · 4 de diciembre de 2026", "Reubicaciones planificadas",
       "Cobertura útil de la red", "Línea de tiempo de instalaciones y reubicaciones", "Actual · 4 de diciembre de 2026",
       "+6 meses", "+12 meses", "Cifras por período", "Anexo · Cómo leer el plan", "Cómo leer", "Definiciones",
@@ -189,7 +189,7 @@ describe("PDF «Plan de monitoreo»", () => {
   it("con mapas reales del modelo, dibuja el PDF sin lanzar (renderReportRaster por defecto)", async () => {
     const blob = generatePlanReportPdf(model());
     expect(blob.size).toBeGreaterThan(5000);
-    expect(await pdfText(blob)).toContain("/Count 7");
+    expect(await pdfText(blob)).toContain("/Count 8");
   });
   it("R6: con cifras no finitas el PDF dice «Sin datos» y nunca NaN ni Infinity", async () => {
     const f = fixture();
@@ -207,18 +207,18 @@ describe("PDF «Plan de monitoreo»", () => {
     expect(sent.some((s) => s.includes("→"))).toBe(false);
     expect(sent.some((s) => s.startsWith("Equipo 1: reubicar antes de «+12 meses» (la posición se mina)"))).toBe(true);
   });
-  it("con 6 períodos y 8 equipos son 10 páginas, y los eventos de más se resumen", async () => {
+  it("con 6 períodos y 8 equipos son 11 páginas, y los eventos de más se resumen", async () => {
     const m = model();
     const period = m.periods[2]!;
     const rows = Array.from({ length: 8 }, (_, i) => ({ ...period.rows[i % 3]!, number: i + 1, label: `Equipo ${i + 1}` }));
     const periods = Array.from({ length: 6 }, (_, i) => ({ ...period, index: i, name: `Período ${i + 1} ${"muy largo ".repeat(5)}`.slice(0, 60),
       heading: `Período ${i + 1}`, rows, pins: rows.map((r, k) => ({ label: r.label, color: "#4488ff", x: 40 + k * 40, y: 100, muted: k % 2 === 0 })) }));
     const events = Array.from({ length: 60 }, (_, i) => `Equipo ${(i % 8) + 1}: instalar en «Período ${(i % 6) + 1}» → Este 100,0, Norte 200,0`);
-    const big: PlanReportModel = { ...m, periods, pageCount: 10, timeline: { head: ["Equipo", ...periods.map((p) => p.name)],
+    const big: PlanReportModel = { ...m, periods, pageCount: 11, timeline: { head: ["Equipo", ...periods.map((p) => p.name)],
       rows: rows.map((r) => ({ label: r.label, color: "#4488ff", cells: [r.label, ...periods.map(() => "Operativa")] })), events },
     figures: { ...m.figures, rows: periods.map((p) => [p.name, "8", "0", "10,0 %", "1,00 ha", "Sin área", "20,0 %"]) } };
     const text = await pdfText(generatePlanReportPdf(big, { render: raster }));
-    expect(text).toContain("/Count 10");
+    expect(text).toContain("/Count 11");
     expect(text).toMatch(/Hay \d+ líneas de eventos más/);
     expect(Math.min(...fontSizes(text))).toBeGreaterThanOrEqual(8);
   });
@@ -262,9 +262,9 @@ describe("PDF del plan de ejemplo (assets y WASM reales)", () => {
   }, 600_000);
   afterAll(() => { vi.unstubAllGlobals(); usePlanStore.getState().clearPlan(); });
 
-  it("tiene 13 páginas: portada, línea de tiempo, 9 períodos, cifras y anexo", () => {
-    expect(pages).toBe(13);
-    for (let i = 1; i <= 13; i++) expect(text).toContain(`Página ${i} de 13`);
+  it("tiene 14 páginas: portada, carta Gantt, línea de tiempo, 9 períodos, cifras y anexo", () => {
+    expect(pages).toBe(14);
+    for (let i = 1; i <= 14; i++) expect(text).toContain(`Página ${i} de 14`);
     expect(usePlanStore.getState().plan!.periods).toHaveLength(9);
   });
   it("ninguna fuente queda por debajo de 8 pt", () => {

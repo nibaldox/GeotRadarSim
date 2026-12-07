@@ -139,7 +139,7 @@ it("diez períodos y ocho equipos conservan la línea de tiempo, las cifras y fu
   const rows = Array.from({length: 8}, (_, i) => ({...base.rows[i % 3]!, number: i + 1, label: `Equipo ${i + 1}`}));
   const periods = Array.from({length: 10}, (_, i) => ({...base, index: i, name: `Fase ${i + 1} ${"avance largo ".repeat(4)}`.slice(0, 60), heading: `Fase ${i + 1}`, rows,
     pins: rows.map((r, k) => ({label: r.label, color: "#4488ff", x: 40 + k * 40, y: 100, muted: false}))}));
-  const big: PlanReportModel = {...m, periods, pageCount: 14, timeline: {head: ["Equipo", ...periods.map(p => p.name)],
+  const big: PlanReportModel = {...m, periods, pageCount: 15, timeline: {head: ["Equipo", ...periods.map(p => p.name)],
     rows: rows.map(r => ({label: r.label, color: "#4488ff", cells: [r.label, ...periods.map(() => "Operativa")]})),
     events: Array.from({length: 60}, (_, i) => `Equipo ${i % 8 + 1}: instalar → Este 100, Norte 200`)},
     figures: {...m.figures, rows: periods.map(p => [p.name, "8", "0", "10,0 %", "1,00 ha", "Sin área", "20,0 %"])}};
@@ -152,7 +152,7 @@ it("diez períodos y ocho equipos conservan la línea de tiempo, las cifras y fu
     fs.writeFileSync(output, new Uint8Array(await blob.arrayBuffer()));
   }
   const text = await pdfText(blob);
-  expect(text).toContain("/Count 14");
+  expect(text).toContain("/Count 15");
   expect(captured.headingY).toBeLessThanOrEqual(115);
   expect(captured.firstPadding).toBeGreaterThanOrEqual(2.1);
   expect(Math.min(...[...text.matchAll(/\/(?:F\d+)\s+([\d.]+)\s+Tf/g)].map(m => Number(m[1])))).toBeGreaterThanOrEqual(8);
@@ -164,6 +164,6 @@ it("diez períodos y ocho equipos conservan la línea de tiempo, las cifras y fu
   expect(text).toMatch(/Hay \d+ líneas de eventos más/);
   const tall = {...big, figures: {...big.figures, rows: periods.map((_, i) => [`${i + 1}${"W".repeat(59)}`.slice(0, 60), "8", "0", "10,0 %", "1,00 ha", "Sin área", "20,0 %"])}};
   const continued = await pdfText(generatePlanReportPdf(tall, {render: raster}));
-  expect(Number(/\/Count (\d+)/.exec(continued)?.[1])).toBeGreaterThan(14);
+  expect(Number(/\/Count (\d+)/.exec(continued)?.[1])).toBeGreaterThan(15);
   expect((continued.match(/Equipos operativos/g) ?? []).length).toBeGreaterThanOrEqual(2);
 });

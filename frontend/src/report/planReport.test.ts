@@ -169,10 +169,10 @@ describe("disponibilidad (R6)", () => {
 });
 
 describe("modelo del PDF", () => {
-  it("tiene una portada, la línea de tiempo, una página por período, las cifras y el anexo", () => {
+  it("tiene una portada, la carta Gantt, la línea de tiempo, una página por período, las cifras y el anexo", () => {
     const m = buildPlanReportModel(fixture());
     expect(m.periods).toHaveLength(3);
-    expect(m.pageCount).toBe(3 + 4);
+    expect(m.pageCount).toBe(3 + 5);
     expect(m.title).toBe("Plan sintético");
     expect(m.subtitle).toBe("3 períodos · 3 equipos · 4 de diciembre de 2026");
   });
@@ -435,7 +435,7 @@ describe("preparePlanReport", () => {
     expect(error.code).toBe("NOT_READY");
     expect(error.message).toBe("No se pudo calcular el plan.");
   });
-  it("calcula los períodos faltantes y genera un PDF con 3 + 4 páginas y el nombre de archivo del plan", async () => {
+  it("calcula los períodos faltantes y genera un PDF con 3 + 5 páginas y el nombre de archivo del plan", async () => {
     seedStore();
     const { blob, filename } = await preparePlanReport({ title: "  Plan para la reunión  " });
     expect(filename).toMatch(/^plan-monitoreo-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/);
@@ -443,7 +443,7 @@ describe("preparePlanReport", () => {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let text = "";
     for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    expect(text).toContain("/Count 7");
+    expect(text).toContain("/Count 8");
     expect(text).toContain("Plan para la reunión");
     // Las cifras salieron de los resultados vigentes del store.
     const u = planPeriodUnion("P1")!;

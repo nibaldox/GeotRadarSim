@@ -160,8 +160,8 @@ function fingerprint(text: string): string {
 }
 const rightEdge = (d: Draw): string => `${d.right.toFixed(1)} mm (p${d.page}, ${d.size} pt) «${d.s.slice(0, 40)}»`;
 const names = (n: string): string[] => [n, n, n];
-const BASELINE_COUNT = 258;
-const BASELINE_FINGERPRINT = "19bc8f1c882b49";
+const BASELINE_COUNT = 282;
+const BASELINE_FINGERPRINT = "ddb6fea1507e2";
 const W60 = "W".repeat(60);
 
 describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {
@@ -204,7 +204,7 @@ describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {
       expect(probe.getTextWidth(heading) <= W - 2 * M, `${size} pt`).toBe(fits);
     }
     const draws = draw(input);
-    const headings = draws.filter((d) => d.page >= 3 && d.page <= 5 && d.y === 19 && d.left === M && d.s.startsWith("—"));
+    const headings = draws.filter((d) => d.page >= 4 && d.page <= 6 && d.y === 19 && d.left === M && d.s.startsWith("—"));
     expect(headings).toHaveLength(3);
     for (const d of headings) {
       expect(d.size, `encabezado «${d.s.slice(0, 20)}»`).toBe(HEADING_MIN);
@@ -217,7 +217,8 @@ describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {
   it("control: con nombres normales las cadenas dibujadas son idénticas a las de antes y no hay «…»", () => {
     const draws = draw(fixture(["Actual", "+6 meses", "+12 meses"], 3, null, "Plan sintético"));
     expect(draws.some((d) => d.s.includes("…"))).toBe(false);
-    // Huella de las 258 cadenas (texto y tamaño) que dibujaba `1d85f6f` con este mismo plan, antes de F5.
+    // Huella de las 282 cadenas (texto y tamaño): las que dibujaba `1d85f6f` con este mismo plan, más la carta Gantt,
+    // el pie renumerado y el párrafo del anexo; ver `evidence/w/control-diff.txt` del plan `plan-gantt`.
     expect(draws).toHaveLength(BASELINE_COUNT);
     expect(fingerprint(JSON.stringify(draws.map((d) => [d.s, d.size])))).toBe(BASELINE_FINGERPRINT);
   });

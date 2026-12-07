@@ -1,0 +1,388 @@
+/**
+ * Modelo de la carta Gantt del PDF del plan (DESIGN §3, §4 y §8.1): escala, fotos, barras, hitos y su coincidencia con
+ * «Qué pasa y cuándo». Datos sintéticos.
+ */
+import { describe, expect, it } from "vitest";
+import { buildPlanGantt } from "./planGantt";
+import type { PlanGanttInput, PlanGanttMilestoneKind, PlanGanttStep } from "./planGantt";
+import { buildPlanReportModel } from "./planReport";
+import type { PlanReportInput } from "./planReport";
+import { LOSCellState } from "../types/api";
+import type { LOSResponse } from "../types/api";
+import type {
+  Plan, PlanCoverage, PlanPeriodId, PlanPeriodResult, PlanPeriodTerrain, PlanPlacement, PlanRadar, PlanRadarId,
+} from "../types/plan";
+import {
+  createPlanPeriodTerrain, planEvaluationKey as pureKey, planPeriodResult, planRadarViews,
+} from "../utils/planCalc";
+import { DEFAULT_QUALITY_POLICY } from "../utils/qualityMetrics";
+
+// ---- Pasos a mano ----
+
+type Spec = readonly [installed: boolean, operational: boolean, milestone: PlanGanttMilestoneKind | null];
+const step = ([installed, operational, milestone]: Spec): PlanGanttStep => ({ installed, operational, milestone });
+const INSTALL: Spec = [true, true, "install"];
+const KEEP: Spec = [true, true, null];
+const RELOCATE: Spec = [true, true, "relocate"];
+const RETIRE: Spec = [false, false, "retire"];
+const OUT: Spec = [false, false, null];
+const PENDING: Spec = [true, false, "pending"];
+const STILL_BAD: Spec = [true, false, null];
+
+function input(dates: readonly (string | null)[], ...radars: readonly (readonly Spec[])[]): PlanGanttInput {
+  return {
+    periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
+    radars: radars.map((specs, k) => ({ label: `Equipo ${k + 1}`, color: `#00000${k}`, steps: specs.map(step) })),
+  };
+}
+const undated = (n: number): (string | null)[] => Array.from({ length: n }, () => null);
+
+describe("escala del eje", () => {
+  it("con todas las fechas válidas y crecientes es a escala de tiempo, con `at` exactos por días", () => {
+    // 2026-12-01 → 2027-03-01 son 90 días; → 2027-06-01 son 182.
+    const gantt = buildPlanGantt(input(["2026-12-01", "2027-03-01", "2027-06-01"], [INSTALL, KEEP, KEEP]));
+    expect(gantt.scale).toBe("dates");
+    expect(gantt.photos.map((p) => p.at)).toEqual([0, 90 / 182, 1]);
+    expect(gantt.photos.map((p) => p.name)).toEqual(["P1", "P2", "P3"]);
+    expect(gantt.note).toBe(
+      "Escala de tiempo según las fechas de los períodos, del 1 de diciembre de 2026 al 1 de junio de 2027.",
+    );
+  });
+
+  it("el mes de 28, 30 y 31 días cuenta por días, no por meses", () => {
+    const gantt = buildPlanGantt(input(["2027-02-01", "2027-03-01", "2027-04-01"], [INSTALL, KEEP, KEEP]));
+    expect(gantt.photos.map((p) => p.at)).toEqual([0, 28 / 59, 1]);
+  });
+
+  const NOTE_UNIFORM =
+    "Faltan fechas o no van en orden: los períodos se dibujan a igual distancia, no a escala de tiempo.";
+  const specs: readonly Spec[] = [INSTALL, KEEP, KEEP];
+
+  it("una fecha faltante pasa a igual distancia, con su nota, y conserva las fechas que sí hay", () => {
+    const gantt = buildPlanGantt(input(["2026-12-01", null, "2027-06-01"], specs));
+    expect(gantt.scale).toBe("uniform");
+    expect(gantt.photos.map((p) => p.at)).toEqual([0, 0.5, 1]);
+    expect(gantt.photos.map((p) => p.dateText)).toEqual(["1 dic 2026", null, "1 jun 2027"]);
+    expect(gantt.note).toBe(NOTE_UNIFORM);
+    expect(gantt.years).toEqual([]);
+  });
+
+  it("una fecha repetida pasa a igual distancia (sin dividir entre cero)", () => {
+    const gantt = buildPlanGantt(input(["2026-12-01", "2026-12-01", "2026-12-01"], specs));
+    expect(gantt.scale).toBe("uniform");
+    expect(gantt.photos.map((p) => p.at)).toEqual([0, 0.5, 1]);
+    expect(gantt.note).toBe(NOTE_UNIFORM);
+    for (const photo of gantt.photos) expect(Number.isFinite(photo.at)).toBe(true);
+  });
+
+  it("una fecha repetida solo entre dos períodos vecinos también", () => {
+    const gantt = buildPlanGantt(input(["2026-12-01", "2027-03-01", "2027-03-01"], specs));
+    expect(gantt.scale).toBe("uniform");
+  });
+
+  it("una fecha desordenada pasa a igual distancia", () => {
+    const gantt = buildPlanGantt(input(["2027-06-01", "2026-12-01", "2027-09-01"], specs));
+    expect(gantt.scale).toBe("uniform");
+    expect(gantt.note).toBe(NOTE_UNIFORM);
+    expect(gantt.photos.map((p) => p.dateText)).toEqual(["1 jun 2027", "1 dic 2026", "1 sep 2027"]);
+  });
+
+  it("una fecha con formato válido pero inexistente cuenta como ausente", () => {
+    for (const bad of ["2027-02-31", "2027-13-01", "2027-00-10", "27-03-01", "2027-3-1", "no es fecha"]) {
+      const gantt = buildPlanGantt(input(["2026-12-01", bad, "2028-01-01"], specs));
+      expect(gantt.scale, bad).toBe("uniform");
+      expect(gantt.photos[1]!.dateText, bad).toBeNull();
+    }
+  });
+
+  it("con un solo período: nota propia, `at` 0 y sin años", () => {
+    const gantt = buildPlanGantt(input(["2026-12-01"], [INSTALL]));
+    expect(gantt.scale).toBe("uniform");
+    expect(gantt.photos).toEqual([{ name: "P1", dateText: "1 dic 2026", at: 0 }]);
+    expect(gantt.note).toBe(
+      "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos.",
+    );
+    expect(gantt.years).toEqual([]);
+    expect(gantt.rows[0]!.bars).toEqual([]);
+    expect(gantt.rows[0]!.milestones).toEqual([{ photo: 0, kind: "install" }]);
+  });
+
+  it("sin fechas, los períodos van a igual distancia: i / (n − 1)", () => {
+    const gantt = buildPlanGantt(input(undated(5), [INSTALL, KEEP, KEEP, KEEP, KEEP]));
+    expect(gantt.photos.map((p) => p.at)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(gantt.photos.map((p) => p.dateText)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe("años del eje", () => {
+  const specs: readonly Spec[] = [INSTALL, KEEP, KEEP];
+
+  it("solo los 1 de enero que caen estrictamente dentro del intervalo", () => {
+    // Los extremos 2027-01-01 y 2029-06-01: el 1 de enero de 2027 es el primer día y no cuenta.
+    const gantt = buildPlanGantt(input(["2027-01-01", "2028-03-01", "2029-06-01"], specs));
+    // 2027-01-01 → 2028-01-01 son 365 días; → 2029-01-01 son 731; → 2029-06-01 son 882.
+    expect(gantt.years).toEqual([
+      { at: 365 / 882, label: "2028" },
+      { at: 731 / 882, label: "2029" },
+    ]);
+  });
+
+  it("un 1 de enero que coincide con el último día tampoco cuenta", () => {
+    const gantt = buildPlanGantt(input(["2027-06-01", "2028-03-01", "2029-01-01"], specs));
+    // 2027-06-01 → 2028-01-01 son 214 días; → 2029-01-01 son 580.
+    expect(gantt.years).toEqual([{ at: 214 / 580, label: "2028" }]);
+  });
+
+  it("dentro de un mismo año no hay etiquetas", () => {
+    expect(buildPlanGantt(input(["2027-02-01", "2027-05-01", "2027-11-01"], specs)).years).toEqual([]);
+  });
+
+  it("el quinquenio de ejemplo marca 2027 a 2031", () => {
+    const dates = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "2027-12-01", "2028-12-01", "2029-12-01",
+      "2030-12-01", "2031-12-01"];
+    const gantt = buildPlanGantt(input(dates, [INSTALL, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]));
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029", "2030", "2031"]);
+    for (const year of gantt.years) expect(year.at).toBeGreaterThan(0);
+    for (const year of gantt.years) expect(year.at).toBeLessThan(1);
+  });
+});
+
+describe("barras", () => {
+  it("los tramos contiguos con la misma posición y estado se funden en una barra", () => {
+    const row = buildPlanGantt(input(undated(5), [INSTALL, KEEP, KEEP, KEEP, KEEP])).rows[0]!;
+    expect(row.bars).toEqual([{ from: 0, to: 4, position: 1, muted: false }]);
+  });
+
+  it("el tramo que empieza en una foto no operativa se dibuja tenue, desde esa foto", () => {
+    const row = buildPlanGantt(input(undated(5), [INSTALL, KEEP, PENDING, STILL_BAD, STILL_BAD])).rows[0]!;
+    expect(row.bars).toEqual([
+      { from: 0, to: 2, position: 1, muted: false },
+      { from: 2, to: 4, position: 1, muted: true },
+    ]);
+    expect(row.milestones).toEqual([{ photo: 0, kind: "install" }, { photo: 2, kind: "pending" }]);
+  });
+
+  it("la barra que parte de una foto operativa hacia una no operativa sigue normal", () => {
+    const row = buildPlanGantt(input(undated(3), [INSTALL, PENDING, STILL_BAD])).rows[0]!;
+    expect(row.bars).toEqual([
+      { from: 0, to: 1, position: 1, muted: false },
+      { from: 1, to: 2, position: 1, muted: true },
+    ]);
+  });
+
+  it("la posición sube con cada reubicación y con una reinstalación tras un retiro", () => {
+    const row = buildPlanGantt(input(undated(6), [INSTALL, KEEP, RELOCATE, RETIRE, INSTALL, KEEP])).rows[0]!;
+    expect(row.bars).toEqual([
+      { from: 0, to: 2, position: 1, muted: false },
+      { from: 2, to: 3, position: 2, muted: false },
+      { from: 4, to: 5, position: 3, muted: false },
+    ]);
+    expect(row.milestones).toEqual([
+      { photo: 0, kind: "install" }, { photo: 2, kind: "relocate" }, { photo: 3, kind: "retire" },
+      { photo: 4, kind: "install" },
+    ]);
+  });
+
+  it("dos posiciones distintas no se funden aunque se toquen en una foto", () => {
+    const row = buildPlanGantt(input(undated(4), [INSTALL, RELOCATE, KEEP, KEEP])).rows[0]!;
+    expect(row.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [1, 3, 2]]);
+  });
+
+  it("un equipo sin instalar no tiene barras ni hitos", () => {
+    const row = buildPlanGantt(input(undated(3), [OUT, OUT, OUT])).rows[0]!;
+    expect(row.bars).toEqual([]);
+    expect(row.milestones).toEqual([]);
+  });
+
+  it("un paso instalado sin `install` ni `relocate` previos abre la «Posición 1»", () => {
+    const row = buildPlanGantt(input(undated(3), [KEEP, KEEP, KEEP])).rows[0]!;
+    expect(row.bars).toEqual([{ from: 0, to: 2, position: 1, muted: false }]);
+    expect(row.milestones).toEqual([]);
+  });
+
+  it("la posición sin hito previo, tras un retiro, sigue la cuenta vigente", () => {
+    const row = buildPlanGantt(input(undated(5), [INSTALL, RETIRE, KEEP, KEEP, KEEP])).rows[0]!;
+    expect(row.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [2, 4, 1]]);
+  });
+
+  it("cada equipo lleva su etiqueta y su color, en el orden del plan", () => {
+    const gantt = buildPlanGantt(input(undated(2), [INSTALL, KEEP], [OUT, INSTALL]));
+    expect(gantt.rows.map((r) => [r.label, r.color])).toEqual([["Equipo 1", "#000000"], ["Equipo 2", "#000001"]]);
+  });
+
+  it("rechaza un equipo cuyos pasos no son uno por período", () => {
+    expect(() => buildPlanGantt(input(undated(3), [INSTALL, KEEP]))).toThrow(RangeError);
+  });
+});
+
+describe("fecha corta", () => {
+  it("usa las 12 abreviaturas de la tabla propia", () => {
+    const dates = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}-${i + 10}`);
+    const gantt = buildPlanGantt(input(dates, Array.from({ length: 12 }, () => KEEP)));
+    expect(gantt.photos.map((p) => p.dateText)).toEqual([
+      "10 ene 2026", "11 feb 2026", "12 mar 2026", "13 abr 2026", "14 may 2026", "15 jun 2026",
+      "16 jul 2026", "17 ago 2026", "18 sep 2026", "19 oct 2026", "20 nov 2026", "21 dic 2026",
+    ]);
+  });
+
+  it("el día va sin cero a la izquierda", () => {
+    const gantt = buildPlanGantt(input(["2026-12-01", "2026-12-09"], [INSTALL, KEEP]));
+    expect(gantt.photos.map((p) => p.dateText)).toEqual(["1 dic 2026", "9 dic 2026"]);
+  });
+});
+
+// ---- Los hitos son los eventos de «Qué pasa y cuándo» ----
+
+const OVERRIDES = { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null };
+const PARAMS: PlanRadar["params"] = {
+  modelId: "groundprobe-ssr-fx", modelName: "GroundProbe SSR-FX", overrides: OVERRIDES, scan: null,
+  effective: { min_range_m: 50, max_range_m: 2500, elevation_min_deg: -60, elevation_max_deg: 60,
+    h_beam_width_deg: 150, scan_pattern: "RAR", azimuth_range_deg: [-75, 75] },
+};
+const ROWS = 30;
+const COLS = 40;
+const RES = 10;
+const MINED_UP_TO = 120;
+
+function terrain(id: PlanPeriodId, epoch: number, mined: boolean): PlanPeriodTerrain {
+  const grid = Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (_, c) => {
+    const inside = c * RES <= MINED_UP_TO && r * RES <= MINED_UP_TO;
+    return 100 + (mined && inside ? -6 : 0);
+  }));
+  const ref = {
+    format: "SAMPLE" as const, sampleAsset: "base" as const, fileSha256: "a".repeat(64), fileBytes: 8, resolution: RES,
+    rows: ROWS, cols: COLS, gridSha256: `${epoch}`.repeat(64).slice(0, 64),
+    bounds: { min_x: 0, min_y: 0, max_x: (COLS - 1) * RES, max_y: (ROWS - 1) * RES, min_z: 90, max_z: 110 },
+  };
+  return createPlanPeriodTerrain(grid, ref, { terrain_id: `plan-test-${id}`, epoch });
+}
+
+function placeAt(x: number, y: number, period: PlanPeriodId, source: "manual" | "copied" = "manual"): PlanPlacement {
+  return {
+    kind: "installed", x, y, heightAboveGroundM: 2, installGroundZ: 100, installedInPeriodId: period, azCenterDeg: null,
+    source,
+  };
+}
+
+function visibleLos(): LOSResponse {
+  const n = ROWS * COLS;
+  const states = new Uint8Array(n).fill(LOSCellState.VISIBLE);
+  return { shadow_grid: [], cell_states: states, grid_rows: ROWS, grid_cols: COLS, resolution: RES,
+    coverage_polygon: [], coverage_pct: 100, completeness_pct: 100, visible_area_m2: n * RES * RES, shadow_zones: [],
+    flat_quality_grid: new Float32Array(n).fill(0.5), flat_projection_grid: new Float32Array(n).fill(0.5),
+    quality_model: "geometric-v2" };
+}
+
+const DATES = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01"];
+
+/**
+ * Cuatro períodos y cuatro equipos. En el último período el terreno se mina en la esquina (0–120 m):
+ * el equipo 1 (50, 50) se reubica; el equipo 2 (80, 80) se queda y queda minado (pendiente); el equipo 3 se retira.
+ * El equipo 4 se instala recién en el período 2.
+ */
+function fixture(): PlanReportInput {
+  const ids: PlanPeriodId[] = ["P1", "P2", "P3", "P4"];
+  const terrains = new Map(ids.map((id, i) => [id, terrain(id, i + 1, i === 3)] as const));
+  const radars: PlanRadar[] = [1, 2, 3, 4].map((number) => ({
+    id: `R${number}` as PlanRadarId, number, color: ["#ff4444", "#4488ff", "#33aa55", "#aa33aa"][number - 1]!,
+    params: PARAMS,
+  }));
+  const layout: readonly (readonly PlanPlacement[])[] = [
+    [placeAt(50, 50, "P1"), placeAt(50, 50, "P1", "copied"), placeAt(50, 50, "P1", "copied"), placeAt(300, 200, "P4")],
+    [placeAt(80, 80, "P1"), placeAt(80, 80, "P1", "copied"), placeAt(80, 80, "P1", "copied"),
+      placeAt(80, 80, "P1", "copied")],
+    [placeAt(250, 150, "P1"), placeAt(250, 150, "P1", "copied"), placeAt(250, 150, "P1", "copied"),
+      { kind: "not_installed" }],
+    [{ kind: "not_installed" }, placeAt(200, 200, "P2"), placeAt(200, 200, "P2", "copied"),
+      placeAt(200, 200, "P2", "copied")],
+  ];
+  const plan: Plan = {
+    name: "Plan sintético", minedThresholdM: 2, radars, nextPeriodNumber: 5, nextRadarNumber: 5,
+    periods: ids.map((id, i) => ({
+      id, name: ["Actual", "T1", "T2", "T3"][i]!, date: DATES[i]!, terrainRef: terrains.get(id)!.ref, areas: [],
+      placements: radars.map((radar, k) => ({ radarId: radar.id, placement: layout[k]![i]! })),
+    })),
+  };
+  const policy = { ...DEFAULT_QUALITY_POLICY };
+  const keys = new Map(ids.map((id) => [id, pureKey(plan, id, terrains.get(id)!, policy, "INCIDENCE")] as const));
+  const los = new Map<PlanPeriodId, Map<PlanRadarId, LOSResponse>>();
+  const results = new Map<PlanPeriodId, PlanPeriodResult>();
+  for (const [i, id] of ids.entries()) {
+    const perRadar = new Map<PlanRadarId, LOSResponse>();
+    const views = planRadarViews(plan, id, terrains, new Map(), keys);
+    for (const [k, radar] of radars.entries()) {
+      const operational = layout[k]![i]!.kind === "installed" && views[k]!.status === "OPERATIONAL";
+      if (operational) perRadar.set(radar.id, visibleLos());
+    }
+    los.set(id, perRadar);
+    results.set(id, planPeriodResult(plan, id, terrains, perRadar, new Map(), policy, "INCIDENCE"));
+  }
+  const views = new Map(ids.map((id) => [id, planRadarViews(plan, id, terrains, results, keys)] as const));
+  const unions = new Map<PlanPeriodId, PlanCoverage | null>(ids.map((id) => [id, results.get(id)!.union] as const));
+  const now = new Date(2026, 11, 4);
+  return { plan, terrains, views, unions, los, policy, metric: "INCIDENCE", title: plan.name, now };
+}
+
+const EVENT_KINDS: readonly (readonly [PlanGanttMilestoneKind, RegExp])[] = [
+  ["install", /^(Equipo \d+): instalar en «(.+?)» →/],
+  ["relocate", /^(Equipo \d+): reubicar antes de «(.+?)» \(/],
+  ["retire", /^(Equipo \d+): retirar en «(.+?)»$/],
+  ["pending", /^(Equipo \d+): .+ en «(.+?)»; falta planificar su reubicación$/],
+];
+
+/** `Equipo n|período|tipo` de cada evento de «Qué pasa y cuándo». */
+function eventKeys(events: readonly string[]): string[] {
+  return events.map((event) => {
+    for (const [kind, pattern] of EVENT_KINDS) {
+      const match = pattern.exec(event);
+      if (match) return `${match[1]}|${match[2]}|${kind}`;
+    }
+    throw new Error(`Evento sin clasificar: ${event}`);
+  });
+}
+
+describe("coincidencia con «Qué pasa y cuándo»", () => {
+  const model = buildPlanReportModel(fixture());
+
+  it("el plan de la prueba tiene un evento de cada tipo", () => {
+    const kinds = new Set(eventKeys(model.timeline.events).map((key) => key.split("|")[2]));
+    expect([...kinds].sort()).toEqual(["install", "pending", "relocate", "retire"]);
+  });
+
+  it("los hitos son los eventos: mismo equipo, mismo período y mismo tipo", () => {
+    const names = model.gantt.photos.map((p) => p.name);
+    const milestones = model.gantt.rows.flatMap((row) =>
+      row.milestones.map((m) => `${row.label}|${names[m.photo]}|${m.kind}`));
+    expect(milestones.sort()).toEqual(eventKeys(model.timeline.events).sort());
+  });
+
+  it("el conteo por tipo es el de los eventos", () => {
+    const count = (kinds: readonly string[], kind: string): number => kinds.filter((k) => k === kind).length;
+    const fromEvents = eventKeys(model.timeline.events).map((key) => key.split("|")[2]!);
+    const fromGantt = model.gantt.rows.flatMap((row) => row.milestones.map((m) => m.kind));
+    for (const kind of ["install", "relocate", "retire", "pending"]) {
+      expect(count(fromGantt, kind), kind).toBe(count(fromEvents, kind));
+    }
+    expect(count(fromGantt, "pending")).toBe(1);
+  });
+
+  it("el modelo trae la Gantt con las etiquetas «Equipo n», los colores del plan y 5 páginas fijas", () => {
+    expect(model.gantt.rows.map((r) => [r.label, r.color])).toEqual([
+      ["Equipo 1", "#ff4444"], ["Equipo 2", "#4488ff"], ["Equipo 3", "#33aa55"], ["Equipo 4", "#aa33aa"],
+    ]);
+    expect(model.gantt.photos.map((p) => p.name)).toEqual(["Actual", "T1", "T2", "T3"]);
+    expect(model.pageCount).toBe(model.periods.length + 5);
+  });
+
+  it("el pendiente de la última foto no abre un tramo: no hay foto siguiente", () => {
+    const row = model.gantt.rows[1]!;
+    expect(row.bars).toEqual([{ from: 0, to: 3, position: 1, muted: false }]);
+    expect(row.milestones.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "pending"]]);
+  });
+
+  it("la reubicación de la última foto es un hito y el tramo anterior sigue en la posición 1", () => {
+    const row = model.gantt.rows[0]!;
+    expect(row.bars.map((b) => [b.from, b.to, b.position, b.muted])).toEqual([[0, 3, 1, false]]);
+    expect(row.milestones.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "relocate"]]);
+  });
+});

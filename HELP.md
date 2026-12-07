@@ -202,7 +202,7 @@ Afterwards, the **Radar** section keeps the last radar that was run (**Equipo 2*
 
 ### Exports and saving: PDF, CSV and JSON
 
-- **PDF del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: a title page, a timeline of installations and relocations, one map page per period with its figures, and an annex with definitions and limits. The PDF is for internal use and contains location coordinates.
+- **PDF del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: a title page, a Gantt chart of the radars (to time scale when every period has a date, evenly spaced otherwise), a timeline of installations and relocations, one map page per period with its figures, and an annex with definitions and limits. The PDF is for internal use and contains location coordinates.
 - **CSV del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.csv`: one row per period and radar, plus a "Red (unión)" row per period. Numbers use a decimal point; an empty cell means there is no value.
 - **Guardar plan** (header icon) downloads `plan-monitoreo-AAAA-MM-DD-HHMM.json`: the editable plan, with a SHA-256 fingerprint for each terrain. It stores neither the terrain grids, nor file names, nor results. Saving needs a secure context (https or localhost); otherwise the button is disabled.
 

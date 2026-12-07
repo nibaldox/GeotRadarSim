@@ -196,6 +196,7 @@ terrain. Cancelling MUST leave the active terrain unchanged. The plan, its state
 - THEN it MUST contain nine periods: Actual, T1, T2, T3, Año 1, Año 2, Año 3, Año 4 and Año 5
 - AND Equipo 1 MUST start at the suggested crest and relocate in Año 1, with mining warnings in earlier periods
 - AND Equipo 2 MUST remain operational at its initial position throughout the plan
+- AND every period MUST carry a date: "Actual" the first day of the current month (local time) and the others 3, 6, 9, 12, 24, 36, 48 and 60 months after it
 - AND the viewer MUST show the "Actual" period, as if the user had chosen to view it, without asking for confirmation
 - AND the figures of "Actual" MUST be calculated afterwards
 - AND, when the history has entries at that moment, the viewer, the active terrain and the history MUST stay as they were
@@ -363,3 +364,34 @@ CSV header MUST state the classification thresholds as provisional and not certi
 - WHEN the CSV is written
 - THEN the cell MUST be empty
 - AND the CSV MUST NOT contain the text `NaN` or `Infinity`
+
+### Requirement: Gantt Chart in the Plan PDF
+
+The PDF "Plan de monitoreo" MUST include the page "Carta Gantt de los equipos" right after the title page and before the
+page "Línea de tiempo de instalaciones y reubicaciones". Each period MUST be a snapshot of the pit at its date, and the
+bar of a radar MUST run from one snapshot to the next while the radar occupies the same position. A bar that starts at a
+snapshot where the radar is not operational MUST be drawn faded. Installing, relocating, retiring and "falta planificar
+la reubicación" MUST be marked with the same classification as "Qué pasa y cuándo". The page MUST use only lines,
+rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let text overlap or leave the margins. The
+"Informe para reunión" MUST NOT change.
+
+#### Scenario: Complete dates in order
+
+- GIVEN a plan of two or more periods whose dates are all valid and strictly increasing in plan order
+- WHEN the PDF is exported
+- THEN the Gantt page MUST place each snapshot on a time scale proportional to the days between the dates
+- AND it MUST mark each 1 January that falls strictly between the first and the last date
+
+#### Scenario: Missing or unordered dates
+
+- GIVEN a plan with a period without a valid date, or with repeated or out-of-order dates
+- WHEN the PDF is exported
+- THEN the Gantt page MUST draw the periods at equal distance
+- AND it MUST say "Faltan fechas o no van en orden: los períodos se dibujan a igual distancia, no a escala de tiempo."
+
+#### Scenario: Single period
+
+- GIVEN a plan with a single period
+- WHEN the PDF is exported
+- THEN the Gantt page MUST exist and show only the milestones
+- AND it MUST say "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos."
