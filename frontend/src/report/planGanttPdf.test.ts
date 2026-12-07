@@ -2,6 +2,9 @@
  * Página «Carta Gantt de los equipos» del PDF del plan (DESIGN §5, §6 y §8.1): posición en el documento, tamaño de
  * letra, márgenes, solapes y casos extremos. El PDF se arma con modelos sintéticos y jsPDF registra cada `text()`.
  *
+ * También se capturan las formas (rectángulos, líneas, rombos y triángulos) con su relleno, su trazo y su opacidad,
+ * para afirmar dónde se dibuja cada barra, cada hito y cada año.
+ *
  * Con `GANTT_PDF_DIR` el test escribe los PDF de los casos grandes en esa carpeta (evidencia visual).
  */
 import { describe, expect, it, vi } from "vitest";
@@ -18,6 +21,8 @@ const AXIS_X0 = M + 30 + 4;
 const AXIS_X1 = W - M - 4;
 const PT_MM = 25.4 / 72;
 const EPS = 0.01;
+const INK = "#1f2a44";
+const WHITE = "#ffffff";
 
 interface Draw {
   readonly s: string;
@@ -26,25 +31,91 @@ interface Draw {
   readonly y: number;
   readonly size: number;
   readonly page: number;
+  readonly color: string;
 }
-const captured = vi.hoisted(() => ({ draws: [] as Draw[] }));
+interface Shape {
+  readonly kind: "rect" | "line" | "lines" | "triangle";
+  readonly page: number;
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+  readonly fill: string;
+  readonly draw: string;
+  readonly opacity: number;
+  readonly mode: string;
+  readonly lineWidth: number;
+}
+const captured = vi.hoisted(() => ({ draws: [] as Draw[], shapes: [] as Shape[] }));
+
+type Method = (...a: unknown[]) => unknown;
+const SHAPE_KINDS = ["rect", "line", "lines", "triangle"] as const;
+
 vi.mock("jspdf", async (importOriginal) => {
   const real = await importOriginal<typeof import("jspdf")>();
   const Capturing = function (this: unknown, ...args: ConstructorParameters<typeof real.jsPDF>) {
     const doc = new real.jsPDF(...args);
-    const original = doc.text.bind(doc) as (...a: unknown[]) => unknown;
-    (doc as unknown as { text: (...a: unknown[]) => unknown }).text = (...a: unknown[]) => {
-      const first = a[0];
-      const x = Number(a[1]);
-      const y = Number(a[2]);
+    const api = doc as unknown as Record<string, Method>;
+    const state = { fill: "", draw: "", text: "", opacity: 1, lineWidth: 0, depth: 0, stack: [] as number[] };
+    const page = (): number => doc.getCurrentPageInfo().pageNumber;
+    const wrap = (name: string, before: Method): void => {
+      const original = api[name]!.bind(doc);
+      api[name] = (...a: unknown[]) => {
+        before(...a);
+        return original(...a);
+      };
+    };
+    wrap("setFillColor", (...a) => { state.fill = a.join(","); });
+    wrap("setDrawColor", (...a) => { state.draw = a.join(","); });
+    wrap("setTextColor", (...a) => { state.text = a.join(","); });
+    wrap("setLineWidth", (w) => { state.lineWidth = Number(w); });
+    wrap("setGState", (gs) => { state.opacity = (gs as { opacity?: number }).opacity ?? state.opacity; });
+    wrap("saveGraphicsState", () => { state.stack.push(state.opacity); });
+    wrap("restoreGraphicsState", () => { state.opacity = state.stack.pop() ?? 1; });
+    // jsPDF dibuja `line` y `triangle` llamando a `this.lines`: solo cuenta la llamada exterior.
+    for (const name of SHAPE_KINDS) {
+      const original = api[name]!.bind(doc);
+      api[name] = (...a: unknown[]) => {
+        state.depth++;
+        try {
+          return original(...a);
+        } finally {
+          state.depth--;
+        }
+      };
+    }
+    const shape = (kind: Shape["kind"], xs: number[], ys: number[], mode: unknown): void => {
+      if (state.depth > 0) return;
+      captured.shapes.push({
+        kind, page: page(), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys),
+        fill: state.fill, draw: state.draw, opacity: state.opacity, mode: String(mode ?? "S"),
+        lineWidth: state.lineWidth,
+      });
+    };
+    wrap("rect", (x, y, w, h, mode) => {
+      shape("rect", [Number(x), Number(x) + Number(w)], [Number(y), Number(y) + Number(h)], mode);
+    });
+    wrap("line", (x1, y1, x2, y2) => shape("line", [Number(x1), Number(x2)], [Number(y1), Number(y2)], "S"));
+    wrap("triangle", (x1, y1, x2, y2, x3, y3, mode) =>
+      shape("triangle", [Number(x1), Number(x2), Number(x3)], [Number(y1), Number(y2), Number(y3)], mode));
+    wrap("lines", (segments, x, y, _scale, mode) => {
+      const xs = [Number(x)];
+      const ys = [Number(y)];
+      for (const [dx, dy] of segments as number[][]) {
+        xs.push(xs[xs.length - 1]! + dx!);
+        ys.push(ys[ys.length - 1]! + dy!);
+      }
+      shape("lines", xs, ys, mode);
+    });
+    wrap("text", (first, x, y) => {
       for (const piece of Array.isArray(first) ? first : [first]) {
         if (typeof piece !== "string") continue;
-        const width = doc.getTextWidth(piece);
-        const page = doc.getCurrentPageInfo().pageNumber;
-        captured.draws.push({ s: piece, left: x, right: x + width, y, size: doc.getFontSize(), page });
+        captured.draws.push({
+          s: piece, left: Number(x), right: Number(x) + doc.getTextWidth(piece), y: Number(y), size: doc.getFontSize(),
+          page: page(), color: state.text,
+        });
       }
-      return original(...a);
-    };
+    });
     return doc;
   } as unknown as typeof real.jsPDF;
   return { ...real, jsPDF: Capturing, default: Capturing };
@@ -136,11 +207,15 @@ const EXAMPLE_DATES = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "
   "2029-12-01", "2030-12-01", "2031-12-01"];
 const LEGEND = ["Posición operativa", "Posición que ya no sirve", "Instalar", "Reubicar", "Retirar",
   "Falta planificar la reubicación"];
+/** La x de una foto o de un año a escala: `at` va de 0 a 1 sobre el eje. */
+const xOf = (at: number): number => AXIS_X0 + at * (AXIS_X1 - AXIS_X0);
 const long = (n: number, fill = "Etapa de avance minero "): string => fill.repeat(n).slice(0, 60);
 
 interface Rendered {
   readonly draws: Draw[];
   readonly gantt: Draw[];
+  /** Las formas de la página 2. */
+  readonly shapes: Shape[];
   readonly text: string;
 }
 
@@ -149,12 +224,6 @@ async function pdfText(blob: Blob): Promise<string> {
   let result = "";
   for (let i = 0; i < bytes.length; i += 32768) result += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return result;
-}
-
-/** El contenido gráfico de una página (jsPDF sin comprimir escribe un `stream` por página, en orden). */
-function pageContent(text: string, page: number): string {
-  const streams = [...text.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => m[1]!);
-  return streams[page - 1]!;
 }
 
 async function writeEvidence(name: string, blob: Blob): Promise<void> {
@@ -168,10 +237,12 @@ async function writeEvidence(name: string, blob: Blob): Promise<void> {
 
 async function render(gantt: PlanReportGantt, evidence?: string): Promise<Rendered> {
   captured.draws.length = 0;
+  captured.shapes.length = 0;
   const blob = generatePlanReportPdf(modelFor(gantt), { render: raster });
   const draws = [...captured.draws];
+  const shapes = captured.shapes.filter((shape) => shape.page === 2);
   if (evidence) await writeEvidence(evidence, blob);
-  return { draws, gantt: draws.filter((d) => d.page === 2), text: await pdfText(blob) };
+  return { draws, gantt: draws.filter((d) => d.page === 2), shapes, text: await pdfText(blob) };
 }
 
 const box = (d: Draw) => ({ x0: d.left, x1: d.right, y0: d.y - d.size * PT_MM, y1: d.y });
@@ -334,15 +405,23 @@ describe("casos extremos", () => {
   });
 
   it("«Posición k» solo se escribe donde cabe en la barra, y nunca se sale de ella", async () => {
+    // Reubicar al día siguiente deja un tramo de un día (0,13 mm) y otro largo: solo el largo lleva «Posición 2».
     const dates = ["2026-12-01", "2026-12-02", "2027-12-01"];
-    const { gantt: page } = await render(ganttOf(["A", "B", "C"], dates, [[INSTALL, KEEP, KEEP]]));
+    const gantt = ganttOf(["A", "B", "C"], dates, [[INSTALL, RELOCATE, KEEP]]);
+    expect(gantt.rows[0]!.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [1, 2, 2]]);
+    const { gantt: page } = await render(gantt);
     const inside = page.filter((d) => /^Posición \d+$/.test(d.s));
-    // El tramo de un día mide menos de 2 mm: su texto no se dibuja; el largo sí lleva «Posición 1».
-    expect(inside).toHaveLength(1);
-    expect(inside[0]!.left).toBeGreaterThan(AXIS_X0);
+    expect(inside.map((d) => d.s)).toEqual(["Posición 2"]);
+    expect(inside[0]!.left).toBeGreaterThan(xOf(gantt.photos[1]!.at));
     expect(inside[0]!.right).toBeLessThan(AXIS_X1);
   });
 });
+
+/** Las formas de la leyenda: las que caen sobre la línea de su primer texto. */
+function legendShapes(r: Rendered): Shape[] {
+  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
+  return r.shapes.filter((shape) => shape.y0 > legendY - 4 && shape.y1 < legendY + 1.5);
+}
 
 describe("leyenda bajo el gráfico", () => {
   const legendY = (page: readonly Draw[]): number => page.find((d) => d.s === "Posición operativa")!.y;
@@ -376,12 +455,19 @@ describe("leyenda bajo el gráfico", () => {
     }
   });
 
-  it("las muestras de la leyenda usan el gris neutro #4b5563, no el azul #406b98", async () => {
-    const { text } = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
-    const content = pageContent(text, 2);
-    // Barra normal, barra tenue y rombo de «Instalar» en gris; el color del equipo rojo va en las barras y el rombo.
-    expect((content.match(/0\.29 0\.33 0\.39 rg/g) ?? []).length).toBe(3);
-    expect(content).not.toMatch(/0\.25 0\.42 0\.6 rg/);
+  it("las muestras de barra son #4b5563 (la tenue con opacidad), no el azul #406b98", async () => {
+    const r = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
+    const bars = legendShapes(r).filter((shape) => shape.kind === "rect" && shape.mode === "F");
+    expect(bars.map((bar) => [bar.fill, bar.opacity])).toEqual([["#4b5563", 1], ["#4b5563", 0.45]]);
+    expect(r.shapes.some((shape) => shape.fill === "#406b98" || shape.draw === "#406b98")).toBe(false);
+  });
+
+  it("el rombo de «Instalar» es gris claro con borde oscuro y el de «Reubicar» es oscuro", async () => {
+    const r = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
+    const diamonds = legendShapes(r).filter((shape) => shape.kind === "lines");
+    expect(diamonds.map((d) => [d.fill, d.draw, d.mode])).toEqual([
+      ["#d1d5db", INK, "FD"], ["#1f2a44", INK, "FD"],
+    ]);
   });
 });
 
@@ -401,5 +487,294 @@ describe("años densos y tramos tenues", () => {
     const muted = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
     expect(muted.text).toContain("/ca 0.45");
     expect(gsOps(muted.text) - gsOps(plain.text)).toBe(1);
+  });
+});
+
+// ---- Las formas: cada barra, cada hito y cada año en su fecha ----
+
+const SHAPE_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2"];
+const SHAPE_DATES = ["2026-12-01", "2027-03-01", "2027-09-01", "2028-03-01", "2028-12-01", "2029-06-01"];
+/** Equipo 1: instala, reubica, queda sin servir. Equipo 2: instala y se retira. Están los cuatro hitos. */
+const SHAPE_LIVES: Spec[][] = [
+  [INSTALL, KEEP, RELOCATE, KEEP, PENDING, BAD],
+  [INSTALL, KEEP, KEEP, RETIRE, OUT, OUT],
+];
+const BAR_HEIGHT = 5;
+const MARK = 3.2;
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < EPS;
+const centerX = (shape: Shape): number => (shape.x0 + shape.x1) / 2;
+const centerY = (shape: Shape): number => (shape.y0 + shape.y1) / 2;
+/** El centro vertical de la fila `k`: el rótulo «Equipo n» va 1,2 mm bajo él. */
+const rowCenter = (page: readonly Draw[], k: number): number => page.find((d) => d.s === `Equipo ${k + 1}`)!.y - 1.2;
+
+describe("las formas de la página 2 caen en su foto y en su fecha", () => {
+  const gantt = ganttOf(SHAPE_NAMES, SHAPE_DATES, SHAPE_LIVES);
+
+  it("el plan de la prueba tiene los cuatro hitos y un tramo tenue", () => {
+    const kinds = new Set(gantt.rows.flatMap((row) => row.milestones.map((m) => m.kind)));
+    expect([...kinds].sort()).toEqual(["install", "pending", "relocate", "retire"]);
+    expect(gantt.rows.flatMap((row) => row.bars).filter((bar) => bar.muted)).toHaveLength(1);
+    expect(gantt.scale).toBe("dates");
+  });
+
+  it("hay una barra por tramo del modelo, entre sus dos fotos, con el color y la opacidad del equipo", async () => {
+    const r = await render(gantt);
+    const rects = r.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && near(s.y1 - s.y0, BAR_HEIGHT));
+    expect(rects).toHaveLength(gantt.rows.flatMap((row) => row.bars).length);
+    gantt.rows.forEach((row, k) => {
+      const cy = rowCenter(r.gantt, k);
+      for (const bar of row.bars) {
+        const x0 = xOf(gantt.photos[bar.from]!.at);
+        const x1 = xOf(gantt.photos[bar.to]!.at);
+        const found = rects.filter((s) => near(s.x0, x0) && near(s.x1, x1) && near(centerY(s), cy));
+        expect(found, `${row.label} ${bar.from}→${bar.to}`).toHaveLength(1);
+        expect(found[0]!.fill).toBe(row.color);
+        expect(found[0]!.opacity).toBe(bar.muted ? 0.45 : 1);
+      }
+    });
+  });
+
+  it("hay un hito por cada hito del modelo, centrado en su foto y en su fila, y ninguno más", async () => {
+    const r = await render(gantt);
+    const top = rowCenter(r.gantt, 0) - 7;
+    const bottom = rowCenter(r.gantt, gantt.rows.length - 1) + 7;
+    const inRows = r.shapes.filter((s) => centerY(s) > top && centerY(s) < bottom);
+    const diamonds = inRows.filter((s) => s.kind === "lines");
+    const triangles = inRows.filter((s) => s.kind === "triangle");
+    const crosses = inRows.filter((s) => s.kind === "line" && s.lineWidth === 0.5 && near(s.x1 - s.x0, MARK));
+    const count = (kind: string): number =>
+      gantt.rows.flatMap((row) => row.milestones).filter((m) => m.kind === kind).length;
+    expect(diamonds).toHaveLength(count("install") + count("relocate"));
+    expect(triangles).toHaveLength(count("pending"));
+    expect(crosses).toHaveLength(2 * count("retire"));
+    gantt.rows.forEach((row, k) => {
+      const cy = rowCenter(r.gantt, k);
+      for (const { photo, kind } of row.milestones) {
+        const x = xOf(gantt.photos[photo]!.at);
+        const pool = kind === "pending" ? triangles : kind === "retire" ? crosses : diamonds;
+        const found = pool.filter((s) => near(centerX(s), x) && Math.abs(centerY(s) - cy) < MARK);
+        expect(found, `${row.label} ${kind} en la foto ${photo}`).not.toHaveLength(0);
+        if (kind === "install") expect(found.some((s) => s.fill === row.color)).toBe(true);
+        if (kind === "relocate") expect(found.some((s) => s.fill === INK)).toBe(true);
+      }
+    });
+  });
+
+  it("cada foto tiene su línea, y cada año su línea y su etiqueta, en su fecha", async () => {
+    const r = await render(gantt);
+    const lines = r.shapes.filter((s) => s.kind === "line" && s.lineWidth === 0.15 && near(s.x0, s.x1));
+    const cyFirst = rowCenter(r.gantt, 0);
+    const cyLast = rowCenter(r.gantt, gantt.rows.length - 1);
+    for (const photo of gantt.photos) {
+      const found = lines.filter((s) => near(s.x0, xOf(photo.at)));
+      expect(found, photo.name).toHaveLength(1);
+      expect(found[0]!.y0).toBeLessThan(cyFirst);
+      expect(found[0]!.y1).toBeGreaterThan(cyLast);
+    }
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029"]);
+    for (const year of gantt.years) {
+      expect(lines.filter((s) => near(s.x0, xOf(year.at))), `línea de ${year.label}`).toHaveLength(1);
+      const label = r.gantt.find((d) => d.s === year.label)!;
+      expect(near((label.left + label.right) / 2, xOf(year.at)), `etiqueta de ${year.label}`).toBe(true);
+    }
+  });
+});
+
+describe("el año se dibuja siempre; solo se omite la etiqueta que se pisaría", () => {
+  it("en un eje de 60 años cada 1 de enero tiene su línea y las etiquetas son menos", async () => {
+    const gantt = ganttOf(["Actual", "Año 60"], ["2026-12-01", "2086-12-01"], [[INSTALL, KEEP]]);
+    const r = await render(gantt);
+    const photoXs = gantt.photos.map((p) => xOf(p.at));
+    const vertical = r.shapes.filter((s) => s.kind === "line" && s.lineWidth === 0.15 && near(s.x0, s.x1));
+    const yearLines = vertical.filter((s) => photoXs.every((x) => !near(s.x0, x)));
+    expect(gantt.years).toHaveLength(60);
+    expect(yearLines).toHaveLength(60);
+    const labels = r.gantt.filter((d) => /^20\d\d$/.test(d.s));
+    expect(labels.length).toBeGreaterThan(5);
+    expect(labels.length).toBeLessThan(60);
+    expect(r.gantt.find((d) => d.s === "Posición operativa")!.y).toBeGreaterThan(0);
+  });
+});
+
+// ---- Contraste del texto de las barras ----
+
+function luminance(hex: string, opacity = 1): number {
+  const value = parseInt(hex.slice(1), 16);
+  const channel = (c: number): number => {
+    const mixed = (c * opacity + 255 * (1 - opacity)) / 255;
+    return mixed <= 0.03928 ? mixed / 12.92 : ((mixed + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(value >> 16) + 0.7152 * channel((value >> 8) & 255) + 0.0722 * channel(value & 255);
+}
+function contrast(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+describe("el texto de «Posición k» tiene el mayor contraste posible sobre su barra", () => {
+  /** Los 8 colores de equipo de un plan y dos oscuros, que van en otro dibujo (un plan admite 8 equipos). */
+  const DARK = ["#008877", "#777700"];
+  const PALETTE = [...COLORS, ...DARK];
+
+  async function barTexts(): Promise<Map<string, Draw[]>> {
+    const byColor = new Map<string, Draw[]>();
+    for (const [colors, evidence] of [[COLORS, "b4-contraste"], [DARK, undefined]] as const) {
+      const names = ["Actual", "Año 1", "Año 2", "Año 3"];
+      const lives: Spec[][] = colors.map(() => [INSTALL, PENDING, BAD, BAD]);
+      const gantt = buildPlanGantt({
+        periods: names.map((name) => ({ name, date: null })),
+        radars: lives.map((life, k) => ({ label: `Equipo ${k + 1}`, color: colors[k]!, steps: life.map(step) })),
+      });
+      const { gantt: page } = await render(gantt, evidence);
+      colors.forEach((color, k) => {
+        const cy = rowCenter(page, k);
+        const texts = page.filter((d) => /^Posición \d+$/.test(d.s) && near(d.y, cy + 1));
+        byColor.set(color, texts.sort((a, b) => a.left - b.left));
+      });
+    }
+    return byColor;
+  }
+
+  it("en cada color, normal y tenue, elige entre blanco e INK el de mayor contraste WCAG", async () => {
+    const texts = await barTexts();
+    for (const color of PALETTE) {
+      const [normal, muted] = texts.get(color)!;
+      expect(normal && muted, color).toBeTruthy();
+      for (const [text, opacity] of [[normal!, 1], [muted!, 0.45]] as const) {
+        const white = contrast(luminance(WHITE), luminance(color, opacity));
+        const ink = contrast(luminance(INK), luminance(color, opacity));
+        expect(text.color, `${color} a ${opacity}`).toBe(white > ink ? WHITE : INK);
+      }
+    }
+  });
+
+  it("sobre el celeste #44aaff (Equipo 2) el texto es INK, con más de 4,5:1; sobre #008877 es blanco", async () => {
+    const texts = await barTexts();
+    const sky = texts.get("#44aaff")![0]!;
+    expect(sky.color).toBe(INK);
+    expect(contrast(luminance(INK), luminance("#44aaff"))).toBeGreaterThan(4.5);
+    expect(texts.get("#008877")![0]!.color).toBe(WHITE);
+  });
+});
+
+// ---- Rótulos de foto: enteros o ausentes, con aviso ----
+
+const NAME_YS = [36.5, 45.5];
+const DATE_YS = [40.5, 49.5];
+const onRow = (ys: readonly number[]) => (d: Draw): boolean => ys.some((y) => near(d.y, y));
+const namesDrawn = (page: readonly Draw[]): string[] => page.filter(onRow(NAME_YS)).map((d) => d.s);
+const datesDrawn = (page: readonly Draw[]): string[] => page.filter(onRow(DATE_YS)).map((d) => d.s);
+const OMITTED_ONE =
+  "Un período quedó sin rótulo por falta de espacio; su nombre y su fecha están en la línea de tiempo.";
+const omitted = (n: number): string =>
+  `${n} períodos quedaron sin rótulo por falta de espacio; sus nombres y fechas están en la línea de tiempo.`;
+const NOTE_LINE_Y = 32.6;
+
+function plusDays(start: string, days: number): string {
+  const [y, m, d] = start.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Todo nombre dibujado es el original o su principio con al menos 3 caracteres; toda fecha dibujada es entera. */
+function expectWholeOrAbsent(page: readonly Draw[], gantt: PlanReportGantt): void {
+  const names = gantt.photos.map((p) => p.name);
+  const dates = gantt.photos.flatMap((p) => (p.dateText ? [p.dateText] : []));
+  for (const d of page.filter(onRow(DATE_YS))) expect(dates, `fecha «${d.s}»`).toContain(d.s);
+  for (const d of page.filter(onRow(NAME_YS))) {
+    const clipped = d.s.endsWith("…");
+    const original = names.find((n) => (clipped ? n.startsWith(d.s.slice(0, -1)) : n === d.s));
+    expect(original, `nombre «${d.s}»`).toBeDefined();
+    if (clipped) expect(d.s.length - 1, `«${d.s}» conserva`).toBeGreaterThanOrEqual(3);
+  }
+}
+
+/** La nota de rótulos omitidos: dice cuántos períodos quedaron sin nombre dibujado. */
+function expectOmittedNote(page: readonly Draw[], gantt: PlanReportGantt): number {
+  const missing = gantt.photos.length - namesDrawn(page).length;
+  const notes = page.filter((d) => d.s.includes("sin rótulo"));
+  if (missing === 0) {
+    expect(notes).toHaveLength(0);
+    return 0;
+  }
+  expect(notes.map((d) => d.s)).toEqual([missing === 1 ? OMITTED_ONE : omitted(missing)]);
+  expect(notes[0]!.size).toBe(8);
+  expect(notes[0]!.color).toBe("#6b7280");
+  expect(near(notes[0]!.y, NOTE_LINE_Y)).toBe(true);
+  return missing;
+}
+
+describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () => {
+  const QUARTERS = Array.from({ length: 10 }, (_, i) => `Trimestre ${(i % 4) + 1} ${2027 + Math.floor(i / 4)}`);
+
+  it("10 trimestres sin fecha: los 10 nombres salen enteros, en dos niveles (β-1)", async () => {
+    const gantt = ganttOf(QUARTERS, [], [lifeOf(0, 10), lifeOf(1, 10)]);
+    const { gantt: page } = await render(gantt, "b2-sin-fechas-10");
+    expect(namesDrawn(page)).toEqual(QUARTERS);
+    expect(page.some((d) => d.s.includes("…"))).toBe(false);
+    expect(new Set(page.filter(onRow(NAME_YS)).map((d) => d.y)).size).toBe(2);
+    expectCleanPage(page);
+    expectOmittedNote(page, gantt);
+  });
+
+  it("10 semestres, más anchos que el hueco: también salen enteros (no hay recortes no monótonos)", async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `Semestre ${(i % 2) + 1} de ${2027 + Math.floor(i / 2)}`);
+    const { gantt: page } = await render(ganttOf(names, [], [lifeOf(0, 10)]));
+    expect(namesDrawn(page)).toEqual(names);
+  });
+
+  it("nombres de 14 caracteres en 10 períodos sin fecha salen enteros", async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `Etapa ${i + 1} norte`);
+    const { gantt: page } = await render(ganttOf(names, [], [lifeOf(0, 10)]));
+    expect(namesDrawn(page)).toEqual(names);
+  });
+
+  it("fotos mensuales al inicio de un plan de 5 años: nada queda en «…» y la nota cuenta los que faltan", async () => {
+    const names = ["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"];
+    const dates = ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"];
+    const gantt = ganttOf(names, dates, [
+      [INSTALL, RELOCATE, KEEP, PENDING, BAD, BAD],
+      [INSTALL, RETIRE, INSTALL, RELOCATE, KEEP, KEEP],
+    ]);
+    const { gantt: page } = await render(gantt, "b2-mensual-mas-5a");
+    expectCleanPage(page);
+    expectWholeOrAbsent(page, gantt);
+    const drawn = namesDrawn(page);
+    expect(drawn).toContain("Actual");
+    expect(drawn).toContain("Año 5");
+    expect(page.some((d) => /^.{0,2}…$/.test(d.s))).toBe(false);
+    expectOmittedNote(page, gantt);
+  });
+
+  it("9 fotos en una semana y una a 5 años: el primero y el último llevan rótulo, y la nota dice 8", async () => {
+    const names = ["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"];
+    const dates = Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]);
+    const gantt = ganttOf(names, dates, [lifeOf(0, 10), lifeOf(1, 10)]);
+    const { gantt: page } = await render(gantt, "b2-semana-mas-5a");
+    expectCleanPage(page);
+    expect(namesDrawn(page)).toEqual(["Actual", "Año 5"]);
+    expect(datesDrawn(page)).toEqual(["1 dic 2026", "1 dic 2031"]);
+    expect(expectOmittedNote(page, gantt)).toBe(8);
+  });
+
+  it("una fecha que no cabe entera no se dibuja, aunque su nombre sí", async () => {
+    const names = ["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"];
+    const dates = [0, 61, 122, 183].map((d) => plusDays("2026-12-01", d)).concat(["2027-12-01", "2031-12-01"]);
+    const gantt = ganttOf(names, dates, [lifeOf(0, 6)]);
+    const { gantt: page } = await render(gantt);
+    expectCleanPage(page);
+    expectWholeOrAbsent(page, gantt);
+    // «1 dic 2026» y «2 abr 2027» no caben enteras (sin año quedarían «1 dic…»): no se dibujan.
+    expect(namesDrawn(page)).toEqual(names);
+    expect(datesDrawn(page)).toEqual(["31 ene 2027", "2 jun 2027", "1 dic 2027", "1 dic 2031"]);
+    expect(expectOmittedNote(page, gantt)).toBe(0);
+  });
+
+  it("con un solo período omitido la nota va en singular", async () => {
+    const names = ["Actual", "Día 2", "Día 3", "Año 5"];
+    const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2031-12-01"];
+    const gantt = ganttOf(names, dates, [lifeOf(0, 4)]);
+    const { gantt: page } = await render(gantt);
+    expectCleanPage(page);
+    expect(expectOmittedNote(page, gantt)).toBe(1);
   });
 });

@@ -386,3 +386,170 @@ describe("coincidencia con «Qué pasa y cuándo»", () => {
     expect(row.milestones.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "relocate"]]);
   });
 });
+
+// ---- Plan real con un terreno distinto por período: dos períodos sin servir, tramo tenue, equipo sin instalar ----
+
+interface Zone {
+  readonly kind: "mined" | "filled" | "nodata";
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+interface Ground {
+  readonly rows: number;
+  readonly cols: number;
+  readonly zones: readonly Zone[];
+}
+const BASE_Z = 100;
+const WHOLE: Ground = { rows: 30, cols: 40, zones: [] };
+/** Chico: minada en 0–100 × 0–100, rellenada en 200–290 × 0–100 y sin datos en 150–170 × 150–170. */
+const SMALL_BAD: Ground = {
+  rows: 20, cols: 30,
+  zones: [
+    { kind: "mined", x0: 0, y0: 0, x1: 100, y1: 100 },
+    { kind: "filled", x0: 200, y0: 0, x1: 290, y1: 100 },
+    { kind: "nodata", x0: 150, y0: 150, x1: 170, y1: 170 },
+  ],
+};
+const SMALL_MINED: Ground = { rows: 20, cols: 30, zones: [{ kind: "mined", x0: 0, y0: 0, x1: 100, y1: 100 }] };
+const WHOLE_MINED_EAST: Ground = { rows: 30, cols: 40, zones: [{ kind: "mined", x0: 200, y0: 100, x1: 290, y1: 190 }] };
+const REAL_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2"];
+const REAL_DATES = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "2027-12-01", "2028-12-01"];
+const REAL_GROUNDS = [WHOLE, WHOLE, WHOLE, SMALL_BAD, SMALL_MINED, WHOLE_MINED_EAST];
+const NOT_INSTALLED: PlanPlacement = { kind: "not_installed" };
+
+function groundTerrain(id: PlanPeriodId, epoch: number, ground: Ground): PlanPeriodTerrain {
+  const grid = Array.from({ length: ground.rows }, (_, r) => Array.from({ length: ground.cols }, (_, c) => {
+    let z = BASE_Z;
+    for (const zone of ground.zones) {
+      const x = c * RES;
+      const y = r * RES;
+      if (x < zone.x0 || x > zone.x1 || y < zone.y0 || y > zone.y1) continue;
+      if (zone.kind === "nodata") z = Number.NaN;
+      else z += zone.kind === "mined" ? -6 : 6;
+    }
+    return z;
+  }));
+  const ref = {
+    format: "SAMPLE" as const, sampleAsset: "base" as const, fileSha256: "a".repeat(64), fileBytes: 8, resolution: RES,
+    rows: ground.rows, cols: ground.cols, gridSha256: `${epoch}`.repeat(64).slice(0, 64),
+    bounds: {
+      min_x: 0, min_y: 0, max_x: (ground.cols - 1) * RES, max_y: (ground.rows - 1) * RES, min_z: 90, max_z: 110,
+    },
+  };
+  return createPlanPeriodTerrain(grid, ref, { terrain_id: `plan-real-${id}`, epoch });
+}
+
+function visibleFor(ground: Ground): LOSResponse {
+  const n = ground.rows * ground.cols;
+  const states = new Uint8Array(n).fill(LOSCellState.VISIBLE);
+  return { shadow_grid: [], cell_states: states, grid_rows: ground.rows, grid_cols: ground.cols, resolution: RES,
+    coverage_polygon: [], coverage_pct: 100, completeness_pct: 100, visible_area_m2: n * RES * RES, shadow_zones: [],
+    flat_quality_grid: new Float32Array(n).fill(0.5), flat_projection_grid: new Float32Array(n).fill(0.5),
+    quality_model: "geometric-v2" };
+}
+
+/** Un plan completo (terrenos, vistas, uniones y LOS falsos) por `buildPlanReportModel`; `placements[k][i]`. */
+function realInput(placements: readonly (readonly PlanPlacement[])[]): PlanReportInput {
+  const ids: PlanPeriodId[] = REAL_NAMES.map((_, i) => `P${i + 1}` as PlanPeriodId);
+  const terrains = new Map(ids.map((id, i) => [id, groundTerrain(id, i + 1, REAL_GROUNDS[i]!)] as const));
+  const radars: PlanRadar[] = placements.map((_, k) => ({
+    id: `R${k + 1}` as PlanRadarId, number: k + 1, color: ["#ff4444", "#44aaff", "#44ff88"][k % 3]!, params: PARAMS,
+  }));
+  const plan: Plan = {
+    name: "Plan sintético", minedThresholdM: 2, radars, nextPeriodNumber: 7, nextRadarNumber: placements.length + 1,
+    periods: ids.map((id, i) => ({
+      id, name: REAL_NAMES[i]!, date: REAL_DATES[i]!, terrainRef: terrains.get(id)!.ref, areas: [],
+      placements: radars.map((radar, k) => ({ radarId: radar.id, placement: placements[k]![i]! })),
+    })),
+  };
+  const policy = { ...DEFAULT_QUALITY_POLICY };
+  const keys = new Map(ids.map((id) => [id, pureKey(plan, id, terrains.get(id)!, policy, "INCIDENCE")] as const));
+  const los = new Map<PlanPeriodId, Map<PlanRadarId, LOSResponse>>();
+  const results = new Map<PlanPeriodId, PlanPeriodResult>();
+  for (const [i, id] of ids.entries()) {
+    const perRadar = new Map<PlanRadarId, LOSResponse>();
+    const views = planRadarViews(plan, id, terrains, new Map(), keys);
+    for (const [k, radar] of radars.entries()) {
+      if (views[k]!.status === "OPERATIONAL") perRadar.set(radar.id, visibleFor(REAL_GROUNDS[i]!));
+    }
+    los.set(id, perRadar);
+    results.set(id, planPeriodResult(plan, id, terrains, perRadar, new Map(), policy, "INCIDENCE"));
+  }
+  const views = new Map(ids.map((id) => [id, planRadarViews(plan, id, terrains, results, keys)] as const));
+  const unions = new Map<PlanPeriodId, PlanCoverage | null>(ids.map((id) => [id, results.get(id)!.union] as const));
+  const now = new Date(2026, 11, 4);
+  return { plan, terrains, views, unions, los, policy, metric: "INCIDENCE", title: plan.name, now };
+}
+
+const pid = (i: number): PlanPeriodId => `P${i + 1}` as PlanPeriodId;
+const first = (i: number, x: number, y: number): PlanPlacement => placeAt(x, y, pid(i));
+const copy = (i: number, x: number, y: number): PlanPlacement => placeAt(x, y, pid(i), "copied");
+/** Instala en el período `p0` y copia esa colocación hasta el final. */
+const stay = (p0: number, x: number, y: number): PlanPlacement[] =>
+  REAL_NAMES.map((_, i) => (i === p0 ? first(p0, x, y) : i > p0 ? copy(p0, x, y) : NOT_INSTALLED));
+
+interface RealCase {
+  readonly name: string;
+  readonly placements: readonly PlanPlacement[];
+  readonly cells: readonly string[];
+  readonly bars: readonly (readonly [number, number, number, boolean])[];
+  readonly marks: readonly (readonly [number, PlanGanttMilestoneKind])[];
+}
+
+const REAL_CASES: readonly RealCase[] = [
+  { name: "pendiente minada, dos períodos seguidos sin servir (C06) y tramo tenue desde el estado (C07)",
+    placements: stay(0, 80, 80),
+    cells: ["Instalar", "Operativa", "Operativa", "Minada", "Minada", "Operativa"],
+    bars: [[0, 3, 1, false], [3, 5, 1, true]], marks: [[0, "install"], [3, "pending"]] },
+  { name: "pendiente cubierta por relleno que vuelve a servir al período siguiente",
+    placements: stay(0, 240, 60),
+    cells: ["Instalar", "Operativa", "Operativa", "Cubierta", "Operativa", "Operativa"],
+    bars: [[0, 3, 1, false], [3, 4, 1, true], [4, 5, 1, false]], marks: [[0, "install"], [3, "pending"]] },
+  { name: "pendiente y reubicación al período siguiente",
+    placements: [first(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), first(4, 130, 130),
+      copy(4, 130, 130)],
+    cells: ["Instalar", "Operativa", "Operativa", "Minada", "Reubicar", "Operativa"],
+    bars: [[0, 3, 1, false], [3, 4, 1, true], [4, 5, 2, false]],
+    marks: [[0, "install"], [3, "pending"], [4, "relocate"]] },
+  { name: "instalar en una posición minada: tramo tenue desde esa foto y ningún aviso (C07)",
+    placements: [NOT_INSTALLED, NOT_INSTALLED, NOT_INSTALLED, first(3, 60, 60), copy(3, 60, 60), copy(3, 60, 60)],
+    cells: ["Sin instalar", "Sin instalar", "Sin instalar", "Instalar", "Minada", "Operativa"],
+    bars: [[3, 5, 1, true]], marks: [[3, "install"]] },
+  { name: "equipo instalado tarde: la barra empieza en su foto (C08)",
+    placements: [NOT_INSTALLED, NOT_INSTALLED, first(2, 190, 180), copy(2, 190, 180), copy(2, 190, 180),
+      copy(2, 190, 180)],
+    cells: ["Sin instalar", "Sin instalar", "Instalar", "Operativa", "Operativa", "Operativa"],
+    bars: [[2, 5, 1, false]], marks: [[2, "install"]] },
+  { name: "equipo nunca instalado: ninguna barra ni hito (C08)",
+    placements: REAL_NAMES.map(() => NOT_INSTALLED),
+    cells: ["Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar"],
+    bars: [], marks: [] },
+];
+
+describe("plan real con terrenos distintos por período", () => {
+  const model = buildPlanReportModel(realInput(REAL_CASES.map((c) => c.placements)));
+
+  it("el plan arma lo que dice: las celdas de la línea de tiempo son las esperadas", () => {
+    REAL_CASES.forEach((c, k) => {
+      expect(model.timeline.rows[k]!.cells, c.name).toEqual([`Equipo ${k + 1}`, ...c.cells]);
+    });
+  });
+
+  it("barras e hitos de cada caso, escritos a mano", () => {
+    REAL_CASES.forEach((c, k) => {
+      const row = model.gantt.rows[k]!;
+      expect(row.bars.map((b) => [b.from, b.to, b.position, b.muted]), c.name).toEqual(c.bars);
+      expect(row.milestones.map((m) => [m.photo, m.kind]), c.name).toEqual(c.marks);
+    });
+  });
+
+  it("los hitos siguen siendo los eventos de «Qué pasa y cuándo»: dos minadas seguidas dan un solo aviso", () => {
+    const names = model.gantt.photos.map((p) => p.name);
+    const milestones = model.gantt.rows.flatMap((row) =>
+      row.milestones.map((m) => `${row.label}|${names[m.photo]}|${m.kind}`));
+    expect(milestones.sort()).toEqual(eventKeys(model.timeline.events).sort());
+    expect(model.timeline.events.filter((e) => e.includes("falta planificar"))).toHaveLength(3);
+  });
+});
