@@ -450,11 +450,14 @@ function visibleFor(ground: Ground): LOSResponse {
 }
 
 /** Un plan completo (terrenos, vistas, uniones y LOS falsos) por `buildPlanReportModel`; `placements[k][i]`. */
-function realInput(placements: readonly (readonly PlanPlacement[])[]): PlanReportInput {
+function realInput(
+  placements: readonly (readonly PlanPlacement[])[], numbers: readonly number[] = [],
+): PlanReportInput {
   const ids: PlanPeriodId[] = REAL_NAMES.map((_, i) => `P${i + 1}` as PlanPeriodId);
   const terrains = new Map(ids.map((id, i) => [id, groundTerrain(id, i + 1, REAL_GROUNDS[i]!)] as const));
   const radars: PlanRadar[] = placements.map((_, k) => ({
-    id: `R${k + 1}` as PlanRadarId, number: k + 1, color: ["#ff4444", "#44aaff", "#44ff88"][k % 3]!, params: PARAMS,
+    id: `R${k + 1}` as PlanRadarId, number: numbers[k] ?? k + 1, color: ["#ff4444", "#44aaff", "#44ff88"][k % 3]!,
+    params: PARAMS,
   }));
   const plan: Plan = {
     name: "Plan sintético", minedThresholdM: 2, radars, nextPeriodNumber: 7, nextRadarNumber: placements.length + 1,
@@ -790,8 +793,9 @@ describe("F6 y F12: el anexo y el motivo «Sin datos del terreno»", () => {
   it("el anexo describe la carta por ubicación, con «Libre» entre guillemets", () => {
     const text = model.annex.flatMap((section) => section.paragraphs).join(" ");
     const phrase = "En la carta Gantt, cada fila es una ubicación, con su cota y sus coordenadas. La barra muestra qué "
-      + "equipo la ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado indica que la "
-      + "ubicación ya no sirve desde esa fecha y «Libre», que queda desocupada hasta que llega otro equipo. Un rombo "
+      + "equipo la ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado marca una "
+      + "ubicación que se dejó porque ya no servía, con la foto en que dejó de servir; el plan no la vuelve a evaluar "
+      + "después. «Libre» indica que la ubicación queda desocupada hasta que llega otro equipo. Un rombo "
       + "de color marca una instalación, un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, la × un "
       + "retiro y el triángulo una reubicación que falta planificar.";
     expect(text).toContain(phrase);
@@ -833,6 +837,10 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     for (let i = from; i <= to; i++) steps[i] = at(w, i === from ? entry : null, i === from ? extra : {});
   };
   const blank = (): PlanGanttStep[] => Array.from({ length: 9 }, () => NONE);
+  /** El equipo se retira en la foto `photo`. */
+  const stepsRetire = (steps: PlanGanttStep[], photo: number): void => {
+    steps[photo] = { ...NONE, milestone: "retire" };
+  };
 
   function team1(): PlanGanttStep[] {
     const steps = blank();
@@ -882,10 +890,10 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     ]);
   });
 
-  it("la ubicación que ya no sirve: «Minada desde Año 1» y «Cubierta desde Año 3», hasta la última foto", () => {
+  it("X2: la ubicación que se dejó: «Minada en Año 1» y «Cubierta en Año 3», hasta la última foto", () => {
     expect(gantt.locations.map((l) => l.fates)).toEqual([
-      [{ from: 4, to: 8, text: "Minada desde Año 1", short: "Minada" }], [],
-      [{ from: 6, to: 8, text: "Cubierta desde Año 3", short: "Cubierta" }], [], [], [],
+      [{ from: 4, to: 8, since: 4, text: "Minada en Año 1", short: "Minada" }], [],
+      [{ from: 6, to: 8, since: 6, text: "Cubierta en Año 3", short: "Cubierta" }], [], [], [],
     ]);
   });
 
@@ -923,11 +931,11 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     expect(gantt.pages).toBe(1);
   });
 
-  it("dos equipos en la misma ubicación, uno tras otro, comparten fila; el nombre sale de la primera estadía", () => {
+  it("dos equipos en la misma ubicación y a la misma cota, uno tras otro, comparten fila", () => {
     const a = blank();
     stayIn(a, U1, 0, 3, "install");
     const b = blank();
-    for (let i = 4; i <= 8; i++) b[i] = { ...at(U1, i === 4 ? "install" : null), cota: 970 };
+    for (let i = 4; i <= 8; i++) b[i] = { ...at(U1, i === 4 ? "install" : null), cota: 964.4 };
     const shared = build(a, b);
     expect(shared.locations).toHaveLength(1);
     expect(shared.locations[0]!.name).toBe("Cota 964 m");
@@ -939,7 +947,7 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     const a = blank();
     stayIn(a, U1, 0, 8, "install");
     const b = blank();
-    for (let i = 2; i <= 8; i++) b[i] = { ...at(U1, i === 2 ? "install" : null), cota: 970 };
+    stayIn(b, U1, 2, 8, "install");
     const c = blank();
     stayIn(c, U2, 0, 8, "install");
     const crossed = build(a, c, b);
@@ -1033,6 +1041,22 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     expect(one(99.4)).toBe("Cota 99 m");
   });
 
+  it("X4: la cota se redondea como `roundTenths` (la mitad se aleja del cero) y conserva el signo", () => {
+    const one = (z: number) => {
+      const steps = blank();
+      for (let i = 0; i <= 8; i++) steps[i] = { ...at(U1, i === 0 ? "install" : null), cota: z };
+      return build(steps).locations[0]!.name;
+    };
+    expect(one(-964.5)).toBe("Cota -965 m");
+    expect(one(-1234)).toBe(`Cota -1${NB_}234 m`);
+    expect(one(954.5)).toBe("Cota 955 m");
+    expect(one(-964.4)).toBe("Cota -964 m");
+    expect(one(-0.4)).toBe("Cota 0 m");
+    expect(one(-0.5)).toBe("Cota -1 m");
+    expect(one(0.5)).toBe("Cota 1 m");
+    expect(one(-99999.5)).toBe(`Cota -100${NB_}000 m`);
+  });
+
   it("un traslado con estado no pone marca si otro equipo llega a esa ubicación en la misma foto", () => {
     const a = blank();
     stayIn(a, U1, 0, 3, "install");
@@ -1066,8 +1090,190 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     const b = blank();
     stayIn(b, U1, 6, 8, "install");
     const arrive = build(a, b);
-    expect(arrive.locations[0]!.fates).toEqual([{ from: 4, to: 6, text: "Minada desde Año 1", short: "Minada" }]);
+    expect(arrive.locations[0]!.fates).toEqual([
+      { from: 4, to: 6, since: 4, text: "Minada en Año 1", short: "Minada" },
+    ]);
     expect(arrive.locations[0]!.free).toEqual([]);
+  });
+
+  /** Un equipo que se queda en `U1` hasta la foto 3 y se reubica en la 4; las fotos `bad` ya no sirven (tenues). */
+  function leaves(bad: Readonly<Record<number, string>>, leftStatus: string): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U1, 0, 3, "install");
+    for (const [photo, status] of Object.entries(bad)) {
+      const i = Number(photo);
+      const first = Object.keys(bad).map(Number).sort((a, b) => a - b)[0];
+      steps[i] = at(U1, i === first ? "pending" : null, { operational: false, statusText: status });
+    }
+    stayIn(steps, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus });
+    return steps;
+  }
+  const fatesOf = (steps: PlanGanttStep[]) => build(steps).locations[0]!.fates;
+
+  it("X1: la fecha del rayado es la primera foto en que la posición dejó de servir, no la del traslado", () => {
+    // Pendiente en T2 (foto 2), sigue minada en T3 y se reubica en Año 1 (foto 4).
+    expect(fatesOf(leaves({ 2: "Minada", 3: "Minada" }, "Minada"))).toEqual([
+      { from: 4, to: 8, since: 2, text: "Minada en T2", short: "Minada" },
+    ]);
+  });
+
+  it("X1: si la posición dejó de servir justo en la foto del traslado, la fecha es la del traslado", () => {
+    expect(fatesOf(leaves({}, "Minada"))).toEqual([
+      { from: 4, to: 8, since: 4, text: "Minada en Año 1", short: "Minada" },
+    ]);
+  });
+
+  it("X1: la racha se corta donde el estado cambia: Cubierta en T2 y Minada en T3 dan «Minada en T3»", () => {
+    expect(fatesOf(leaves({ 2: "Cubierta", 3: "Minada" }, "Minada"))).toEqual([
+      { from: 4, to: 8, since: 3, text: "Minada en T3", short: "Minada" },
+    ]);
+  });
+
+  it("X1: una racha de otro estado justo antes del traslado no cuenta", () => {
+    expect(fatesOf(leaves({ 3: "Cubierta" }, "Minada"))).toEqual([
+      { from: 4, to: 8, since: 4, text: "Minada en Año 1", short: "Minada" },
+    ]);
+  });
+
+  it("X1: la racha empieza en la instalación si el equipo se instaló en una posición que ya no servía", () => {
+    const steps = blank();
+    for (let i = 0; i <= 3; i++) {
+      steps[i] = at(U1, i === 0 ? "install" : null, { operational: false, statusText: "Minada" });
+    }
+    stayIn(steps, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    expect(fatesOf(steps)).toEqual([{ from: 4, to: 8, since: 0, text: "Minada en Actual", short: "Minada" }]);
+  });
+
+  it("X1: la racha no sale de la estadía: lo que pasó en la ubicación anterior del equipo no cuenta", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 1, "install");
+    steps[1] = at(U1, null, { operational: false, statusText: "Minada" });
+    stayIn(steps, U2, 2, 4, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    stayIn(steps, U3, 5, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    const g = build(steps);
+    expect(g.locations.map((l) => l.fates)).toEqual([
+      [{ from: 2, to: 8, since: 1, text: "Minada en T1", short: "Minada" }],
+      [{ from: 5, to: 8, since: 5, text: "Minada en Año 2", short: "Minada" }],
+      [],
+    ]);
+  });
+
+  it.each([
+    ["Minada", "Minada en T3", "Minada"], ["Cubierta", "Cubierta en T3", "Cubierta"],
+    ["Sin datos", "Sin datos en T3", "Sin datos"], ["Fuera", "Fuera del terreno en T3", "Fuera"],
+  ])("X2: el estado «%s» dice «%s» y su forma corta «%s»", (status, text, short) => {
+    expect(fatesOf(leaves({ 3: status }, status))).toEqual([{ from: 4, to: 8, since: 3, text, short }]);
+  });
+
+  it("X1: con un plan real, pendiente y reubicación al período siguiente fecha el rayado en el pendiente", () => {
+    const placements = [first(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), first(4, 130, 130),
+      copy(4, 130, 130)];
+    const model = buildPlanReportModel(realInput([placements]));
+    expect(model.timeline.rows[0]!.cells).toEqual(["Equipo 1", "Instalar", "Operativa", "Operativa", "Minada",
+      "Reubicar", "Operativa"]);
+    expect(model.gantt.locations[0]!.fates).toEqual([
+      { from: 4, to: 5, since: 3, text: "Minada en T3", short: "Minada" },
+    ]);
+  });
+
+  it("X3: las mismas coordenadas a otra cota son otra fila, con su cota y a continuación de la anterior", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 8, "install");
+    const b = blank();
+    for (let i = 4; i <= 8; i++) b[i] = { ...at(U1, i === 4 ? "install" : null), cota: 958 };
+    const g = build(a, b);
+    expect(g.locations.map((l) => [l.name, l.where])).toEqual([["Cota 964 m", U1], ["Cota 958 m", U1]]);
+    expect(g.locations.map((l) => l.stays.map((s) => [s.team, s.from, s.to]))).toEqual([[[0, 0, 8]], [[1, 4, 8]]]);
+  });
+
+  it("X3: el nombre de la fila es la cota del equipo que la ocupa, aunque llegue primero el de otra cota", () => {
+    const a = blank();
+    for (let i = 4; i <= 8; i++) a[i] = { ...at(U1, i === 4 ? "install" : null), cota: 958 };
+    const b = blank();
+    stayIn(b, U1, 0, 3, "install");
+    const g = build(a, b);
+    expect(g.locations.map((l) => l.name)).toEqual(["Cota 958 m", "Cota 964 m"]);
+    expect(g.locations.map((l) => l.stays.map((s) => s.team))).toEqual([[0], [1]]);
+  });
+
+  it("X3: el mismo equipo que vuelve a la misma coordenada a otra cota abre otra fila, y el orden no cambia", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 1, "install");
+    stayIn(steps, U2, 2, 3, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    for (let i = 4; i <= 8; i++) {
+      steps[i] = { ...at(U1, i === 4 ? "relocate" : null, i === 4 ? { reason: "Cambio planificado" } : {}), cota: 958 };
+    }
+    const g = build(steps);
+    expect(g.locations.map((l) => l.name)).toEqual(["Cota 964 m", "Cota 989 m", "Cota 958 m"]);
+    expect(g.moves.map((m) => [m.photo, m.from, m.to])).toEqual([[2, 0, 1], [4, 1, 2]]);
+  });
+
+  it("X3: dos cotas que redondean al mismo metro comparten fila y una sin cota es otra fila", () => {
+    const mk = (cota: number | null, from: number, to: number): PlanGanttStep[] => {
+      const steps = blank();
+      for (let i = from; i <= to; i++) steps[i] = { ...at(U1, i === from ? "install" : null), cota };
+      return steps;
+    };
+    const same = build(mk(963.6, 0, 3), mk(964.4, 4, 8));
+    expect(same.locations).toHaveLength(1);
+    const none = build(mk(964, 0, 3), mk(null, 4, 8));
+    expect(none.locations.map((l) => l.name)).toEqual(["Cota 964 m", null]);
+  });
+
+  it("X3: un «Libre» no cruza cotas: la ubicación a otra cota no cierra el hueco de la anterior", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 2, "install");
+    stepsRetire(a, 3);
+    const b = blank();
+    for (let i = 6; i <= 8; i++) b[i] = { ...at(U1, i === 6 ? "install" : null), cota: 958 };
+    const g = build(a, b);
+    expect(g.locations.map((l) => [l.name, l.free])).toEqual([["Cota 964 m", []], ["Cota 958 m", []]]);
+  });
+
+  it("A12: el pendiente de un equipo reubicado va en la fila de la estadía donde ocurre, no en la primera", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 1, "install");
+    stayIn(steps, U2, 2, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    steps[5] = at(U2, "pending", { operational: false, statusText: "Minada" });
+    const g = build(steps);
+    expect(g.locations.map((l) => l.marks.map((m) => [m.photo, m.kind]))).toEqual([
+      [[0, "install"]], [[2, "relocate"], [5, "pending"]],
+    ]);
+  });
+
+  it("A8: una estadía contenida en otra no cierra el hueco antes de tiempo: no hay «Libre» bajo una barra", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 5, "install");
+    stepsRetire(a, 6);
+    const b = blank();
+    stayIn(b, U1, 1, 2, "install");
+    const c = blank();
+    stayIn(c, U1, 4, 8, "install");
+    const g = build(a, b, c);
+    expect(g.locations.every((l) => l.free.length === 0)).toBe(true);
+  });
+
+  it("A10: el rayado va en la fila de la estadía que se fue, aunque sea la segunda fila de la ubicación", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 4, "install");
+    stepsRetire(a, 5);
+    const b = blank();
+    stayIn(b, U1, 2, 4, "install");
+    stayIn(b, U2, 5, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    const g = build(a, b);
+    expect(g.locations.map((l) => [l.where, l.fates.length])).toEqual([[U1, 0], [U1, 1], [U2, 0]]);
+    expect(g.locations[1]!.fates).toEqual([{ from: 5, to: 8, since: 5, text: "Minada en Año 2", short: "Minada" }]);
+  });
+
+  it("A1: la llegada en la última foto a una ubicación que sigue ocupada va en otra fila de la ubicación", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 8, "install");
+    const b = blank();
+    stayIn(b, U2, 0, 7, "install");
+    b[8] = at(U1, "relocate", { reason: "Cambio planificado" });
+    const g = build(a, b);
+    expect(g.locations.map((l) => [l.where, l.stays.map((s) => s.team)])).toEqual([[U1, [0]], [U1, []], [U2, [1]]]);
+    expect(g.moves).toEqual([{ team: 1, photo: 8, from: 2, to: 1, reason: "Cambio planificado" }]);
   });
 
   it("la escala «uniform» no trae duraciones", () => {
@@ -1176,7 +1382,10 @@ describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos 
       expect(event, name).toContain(`(${long})`);
       const fate = model.gantt.locations[move.from]!.fates;
       if (LEFT[k] === null) expect(fate, name).toEqual([]);
-      else expect(fate, name).toEqual([{ from: 3, to: 5, text: `${LEFT[k]} desde T3`, short: LEFT[k] }]);
+      else {
+        const phrase = LEFT[k] === "Fuera" ? "Fuera del terreno" : LEFT[k];
+        expect(fate, name).toEqual([{ from: 3, to: 5, since: 3, text: `${phrase} en T3`, short: LEFT[k] }]);
+      }
     });
   });
 
@@ -1201,6 +1410,18 @@ describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos 
     expect(buildPlanReportModel(realInput([at(Number.NaN)])).gantt.locations[0]!.name).toBeNull();
   });
 
+  it("X3 con un plan real (α-2): el mismo punto a otra cota tras minar es otra fila, con su propia cota", () => {
+    const at = (z: number, p0: number): PlanPlacement[] => REAL_NAMES.map((_, i): PlanPlacement => (i < p0
+      ? NOT_INSTALLED
+      : { kind: "installed", x: 70, y: 70, heightAboveGroundM: 2, installGroundZ: z, installedInPeriodId: pid(p0),
+        azCenterDeg: null, source: i === p0 ? "manual" : "copied" }));
+    const mined = buildPlanReportModel(realInput([at(100, 0), at(94, 4)]));
+    expect(mined.gantt.locations.map((l) => [l.name, l.where])).toEqual([
+      ["Cota 100 m", "E 70,0 · N 70,0"], ["Cota 94 m", "E 70,0 · N 70,0"],
+    ]);
+    expect(mined.gantt.locations.map((l) => [...new Set(l.stays.map((s) => s.team))])).toEqual([[0], [1]]);
+  });
+
   it("con más de 10 ubicaciones `pageCount` suma una página por cada hoja de continuación", () => {
     const many = (count: number) => buildPlanReportModel(realInput(
       Array.from({ length: count }, (_, k) => stay(0, 10 + k * 7, 20 + k * 5))));
@@ -1216,5 +1437,14 @@ describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos 
   it("con una hoja de Gantt, `pageCount` queda igual que hoy", () => {
     expect(model.gantt.pages).toBe(1);
     expect(model.pageCount).toBe(model.periods.length + 5);
+  });
+});
+
+describe("B8: la Gantt nombra a los equipos por su número, como el resto del PDF", () => {
+  it("con el Equipo 1 borrado, los equipos 2 y 3 se llaman igual en la Gantt, la línea de tiempo y las páginas", () => {
+    const model = buildPlanReportModel(realInput([stay(0, 80, 80), stay(0, 240, 60)], [2, 3]));
+    expect(model.gantt.teams.map((t) => t.label)).toEqual(["Equipo 2", "Equipo 3"]);
+    expect(model.timeline.rows.map((r) => r.label)).toEqual(["Equipo 2", "Equipo 3"]);
+    expect(model.timeline.rows.map((r) => r.cells[0])).toEqual(["Equipo 2", "Equipo 3"]);
   });
 });

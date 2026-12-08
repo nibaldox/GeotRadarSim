@@ -518,8 +518,9 @@ function buildAnnex(
       "Una × gris marca la posición que tenía un equipo en el período anterior y que dejó de servir.",
       "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba.",
       "En la carta Gantt, cada fila es una ubicación, con su cota y sus coordenadas. La barra muestra qué equipo la "
-        + "ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado indica que la ubicación "
-        + "ya no sirve desde esa fecha y «Libre», que queda desocupada hasta que llega otro equipo. Un rombo de color "
+        + "ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado marca una ubicación "
+        + "que se dejó porque ya no servía, con la foto en que dejó de servir; el plan no la vuelve a evaluar después. "
+        + "«Libre» indica que la ubicación queda desocupada hasta que llega otro equipo. Un rombo de color "
         + "marca una instalación, un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, la × un retiro "
         + "y el triángulo una reubicación que falta planificar."] },
     { title: "Definiciones", paragraphs: [

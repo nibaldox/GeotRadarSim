@@ -1145,7 +1145,7 @@ function drawGanttPatched(
   drawText(doc, text, left, base, size, color);
 }
 
-/** El texto de una ubicación que ya no sirve («Minada desde Año 1» o «Minada»), sobre un parche blanco. */
+/** El texto de una ubicación que se dejó porque ya no servía («Minada en Año 1» o «Minada»), sobre un parche blanco. */
 function drawGanttFateText(
   doc: jsPDF, fate: PlanReportGanttFate, centers: readonly GanttMarkAt[], geo: GanttGeometry, cy: number,
 ): void {
@@ -1456,7 +1456,7 @@ function ganttLegendItems(gantt: PlanReportGantt): GanttLegendItem[] {
     { label: "Retirar", draw: legendMark("retire") },
     { label: "Falta planificar la reubicación", draw: legendMark("pending") },
     { label: "Equipo en una ubicación que ya no sirve", draw: legendBar(true) },
-    { label: "Ubicación que ya no sirve", draw: legendHatch },
+    { label: "Ubicación que se dejó porque ya no servía", draw: legendHatch },
     { label: "Libre", draw: legendFree },
   ];
 }

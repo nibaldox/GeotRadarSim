@@ -67,10 +67,14 @@ export interface PlanReportGanttMark {
   readonly photo: number;
   readonly kind: PlanGanttMilestoneKind;
 }
-/** Ubicación que ya no sirve desde una foto: «Minada desde Año 1» y su forma corta «Minada». */
+/**
+ * Ubicación que se dejó porque ya no servía: «Minada en Año 1» y su forma corta «Minada». El rayado va de `from` (la
+ * foto del traslado) a `to`; el texto lleva la foto `since` en que dejó de servir.
+ */
 export interface PlanReportGanttFate {
   readonly from: number;
   readonly to: number;
+  readonly since: number;
   readonly text: string;
   readonly short: string;
 }
@@ -167,6 +171,8 @@ interface Stay {
   readonly entry: PlanGanttMilestoneKind | null;
   /** Estado de la posición que deja al salir de esta estadía y motivo del traslado; solo si salió con `relocate`. */
   leftStatus: string | null;
+  /** La primera foto de la racha en que esa posición ya no servía, contada hacia atrás desde el traslado (X1). */
+  since: number;
   exit: "relocate" | "install" | "retire" | "out" | "end";
   reason: string | null;
 }
@@ -175,6 +181,21 @@ interface Stay {
 function exitOf(step: PlanGanttStep): Stay["exit"] {
   if (step.installed) return step.milestone === "relocate" ? "relocate" : "install";
   return step.milestone === "retire" ? "retire" : "out";
+}
+
+/**
+ * La primera foto en que la posición que deja la estadía dejó de servir: se cuenta hacia atrás desde el traslado,
+ * dentro de la estadía, mientras el paso no sea operativo y diga el mismo estado que `leftStatus`. Sin racha, la foto
+ * del traslado.
+ */
+function brokenSince(steps: readonly PlanGanttStep[], stay: Stay, status: string): number {
+  let since = stay.to;
+  for (let i = stay.to - 1; i >= stay.from; i--) {
+    const step = steps[i]!;
+    if (step.operational || step.statusText !== status) break;
+    since = i;
+  }
+  return since;
 }
 
 /** Las estadías de un equipo, en orden de tiempo. Un paso instalado sin hito previo abre la estadía. */
@@ -190,13 +211,14 @@ function staysOf(team: number, steps: readonly PlanGanttStep[]): Stay[] {
       if (step.milestone === "relocate") {
         open.leftStatus = step.leftStatus ?? null;
         open.reason = step.reason ?? null;
+        open.since = open.leftStatus === null ? i : brokenSince(steps, open, open.leftStatus);
       }
       open = null;
     }
     if (!opens) return;
     open = {
       team, from: i, to: last, where: step.where ?? null, cota: finiteOrNull(step.cota), entry: step.milestone,
-      leftStatus: null, exit: "end", reason: null,
+      leftStatus: null, since: i, exit: "end", reason: null,
     };
     stays.push(open);
   });
@@ -218,9 +240,16 @@ function durationText(days: number): string {
 
 const groupThousands = (n: number): string =>
   `${n < 0 ? "-" : ""}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")}`;
+/** La cota en metros enteros, como `roundTenths`: la mitad se aleja del cero y el cero no lleva signo. */
+function roundCota(cota: number): number {
+  const rounded = Math.sign(cota) * Math.round(Math.abs(cota));
+  return rounded === 0 ? 0 : rounded;
+}
 /** «Cota 964 m», con espacio duro como separador de miles («Cota 1 010 m»). */
 const cotaName = (cota: number | null): string | null =>
-  cota === null ? null : `Cota ${groupThousands(Math.round(cota))} m`;
+  cota === null ? null : `Cota ${groupThousands(roundCota(cota))} m`;
+/** Cómo se dice en el rayado el estado que dejó de servir: «Fuera» es «Fuera del terreno». */
+const FATE_PHRASE: Readonly<Record<string, string>> = { Fuera: "Fuera del terreno" };
 
 /** Las barras de una estadía: un tramo por par de fotos vecinas, fundidos si tienen el mismo estado. */
 function stayBars(
@@ -244,7 +273,7 @@ function stayBars(
 const occupiedTo = (stay: Stay): number => (stay.exit === "end" ? stay.to + 1 : stay.to);
 const overlaps = (a: Stay, b: Stay): boolean => a.from < occupiedTo(b) && b.from < occupiedTo(a);
 
-/** Una ubicación (un texto de coordenadas) con sus estadías, y las filas («carriles») que ocupa. */
+/** Una ubicación (coordenadas y cota en metros) con sus estadías, y las filas («carriles») que ocupa. */
 interface Place {
   name: string | null;
   where: string | null;
@@ -254,7 +283,8 @@ interface Place {
 
 /**
  * Las ubicaciones, en el orden del plan (equipo por equipo y, dentro de cada uno, por tiempo). Dos estadías con el
- * mismo `where` comparten ubicación; `where` nulo no se comparte. Si dos estadías de una ubicación se cruzan en el
+ * mismo `where` y la misma cota en metros comparten ubicación (otra cota en las mismas coordenadas, como pasa tras
+ * minar, es otra fila); `where` nulo no se comparte. Si dos estadías de una ubicación se cruzan en el
  * tiempo, la segunda va en otra fila de la misma ubicación (otro carril), justo debajo y con el mismo nombre.
  */
 function placesOf(stays: readonly (readonly Stay[])[]): Place[] {
@@ -262,11 +292,13 @@ function placesOf(stays: readonly (readonly Stay[])[]): Place[] {
   const byWhere = new Map<string, Place>();
   for (const own of stays) {
     for (const stay of own) {
-      let place = stay.where === null ? undefined : byWhere.get(stay.where);
+      const level = stay.cota === null ? "sin cota" : roundCota(stay.cota);
+      const key = stay.where === null ? null : `${stay.where}|${level}`;
+      let place = key === null ? undefined : byWhere.get(key);
       if (!place) {
         place = { name: cotaName(stay.cota), where: stay.where, stays: [], lanes: [] };
         places.push(place);
-        if (stay.where !== null) byWhere.set(stay.where, place);
+        if (key !== null) byWhere.set(key, place);
       }
       place.stays.push(stay);
       const lane = place.lanes.find((own_) => !own_.some((other) => overlaps(stay, other)));
@@ -295,7 +327,8 @@ function fateOf(place: Place, stay: Stay, photos: PlanGanttInput["periods"]): Pl
   const next = place.stays.filter((other) => other.from > at).map((other) => other.from);
   const to = next.length ? Math.min(...next) : photos.length - 1;
   if (to <= at) return null;
-  return { from: at, to, text: `${stay.leftStatus} desde ${photos[at]!.name}`, short: stay.leftStatus };
+  const phrase = FATE_PHRASE[stay.leftStatus] ?? stay.leftStatus;
+  return { from: at, to, since: stay.since, text: `${phrase} en ${photos[stay.since]!.name}`, short: stay.leftStatus };
 }
 
 /** Los huecos entre una estadía y la siguiente del lugar que ninguna marca de ubicación que ya no sirve cubre. */

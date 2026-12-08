@@ -370,19 +370,22 @@ CSV header MUST state the classification thresholds as provisional and not certi
 The PDF "Plan de monitoreo" MUST include the page "Carta Gantt de los equipos" right after the title page and before the
 page "Línea de tiempo de instalaciones y reubicaciones". Each period MUST be a snapshot of the pit at its date. The
 chart MUST have one row per location, not one per radar, so that a radar that moves is not read as one that stays: a bar
-shows which radar occupies the location and for how long, an arrow marks each move with its reason, hatching says that
-the location no longer serves and "Libre" says that it is empty until another radar arrives. A bar that starts at a
-snapshot where the radar is not operational MUST be drawn faded. Installing, relocating, retiring and "falta planificar
-la reubicación" MUST be marked with the same classification as "Qué pasa y cuándo". The page MUST use only lines,
-rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let text overlap or leave the margins. The
-"Informe para reunión" MUST NOT change.
+shows which radar occupies the location and for how long, an arrow marks each move with its reason, hatching marks a
+location that was left because it no longer served and "Libre" says that it is empty until another radar arrives. A bar
+that starts at a snapshot where the radar is not operational MUST be drawn faded. Installing, relocating, retiring and
+"falta planificar la reubicación" MUST be marked with the same classification as "Qué pasa y cuándo". The page MUST use
+only lines, rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let text overlap or leave the
+margins. The "Informe para reunión" MUST NOT change.
 
 #### Scenario: One row per location
 
 - GIVEN a plan with radars installed in positions
 - WHEN the PDF is exported
-- THEN the chart MUST have one row for each distinct text of coordinates "E x · N y", shared by every stay of any radar
-  at that text, and a stay without coordinates MUST have a row of its own
+- THEN the chart MUST have one row for each distinct text of coordinates "E x · N y" together with the elevation in
+  whole metres ("no elevation" when there is none), shared by every stay of any radar at that text and elevation, and a
+  stay without coordinates MUST have a row of its own
+- AND the same coordinates at another elevation, as happens after mining, MUST be another row, each with its own name
+  and the same coordinates
 - AND the rows MUST follow the order of the plan: radar by radar and, within each radar, in time order, each location
   placed the first time a stay uses it, so that the origin and the destination of a move are together whenever the
   destination was not used by an earlier radar
@@ -395,9 +398,9 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - GIVEN a row
 - WHEN the PDF is exported
 - THEN the left column MUST be 30 mm wide and carry the name "Cota n m", with n the installation ground elevation of the
-  first stay of that location rounded to metres and a non-breaking space as thousands separator ("Cota 1 010 m"), in
-  12 pt bold, down to 9 pt to fit, and the coordinates below in 8 pt, in one line when they fit in 28 mm and otherwise
-  split at " · " into two lines ("E x" and "N y")
+  stays of that row rounded to metres like `roundTenths` (a half goes away from zero and the sign is kept) and a
+  non-breaking space as thousands separator ("Cota 1 010 m"), in 12 pt bold, down to 9 pt to fit, and the coordinates
+  below in 8 pt, in one line when they fit in 28 mm and otherwise split at " · " into two lines ("E x" and "N y")
 - AND the name MUST go down in size, to 9 pt at least, when the block does not fit in the row height minus 1 mm, and the
   coordinates MUST never be smaller than 8 pt nor cut
 - AND without an elevation the row MUST carry only the coordinates, and without coordinates "Sin coordenadas"
@@ -421,8 +424,11 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - WHEN the PDF is exported
 - THEN the row of that location MUST show hatching, at the height of the bar, from the snapshot of the move to the start
   of the next stay in that location or to the last snapshot, made of lines at 45 degrees of 0.25 mm every 2.2 mm cut to
-  the rectangle by computing the segments, with a text "Minada desde Año 1" or, when it does not fit, "Minada", in 9 pt
-  over a white patch
+  the rectangle by computing the segments, with a text "Minada en Año 1" ("Fuera del terreno en Año 1" for "Fuera") or,
+  when it does not fit, "Minada", in 9 pt over a white patch
+- AND the snapshot in the text MUST be the first one in which the position stopped serving, counted backwards from the
+  move within the stay while the state is the same, and the snapshot of the move when it stopped serving at that very
+  one; the hatching MUST still start at the snapshot of the move
 - AND there MUST NOT be hatching when another stay occupies the location at the snapshot of the move, nor when the
   stretch has no length
 - AND each gap between two stays in the same location that no hatching covers MUST be drawn as a rectangle of the height
@@ -524,8 +530,8 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - WHEN the PDF is exported
 - THEN the legend MUST list, in this order, a colour square with the name of every radar of the plan; then "Instalar",
   "Reubicar (antes de esa fecha)", "Traslado" (a short arrow), "Retirar" and "Falta planificar la reubicación"; then
-  "Equipo en una ubicación que ya no sirve" (a grey bar at 0.45), "Ubicación que ya no sirve" (hatching) and "Libre"
-  (a dashed edge), in at most 3 lines of 9 pt
+  "Equipo en una ubicación que ya no sirve" (a grey bar at 0.45), "Ubicación que se dejó porque ya no servía" (hatching)
+  and "Libre" (a dashed edge), in at most 3 lines of 9 pt
 
 #### Scenario: What does not fit is counted
 
@@ -577,6 +583,7 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - WHEN the PDF is exported
 - THEN the annex MUST say that each row of the Gantt chart is a location with its elevation and its coordinates, that
   the bar shows which radar occupies it and for how long, that the arrow marks each move with its reason, that the
-  hatching says that the location no longer serves from that date and that "Libre" says that it stays empty until
-  another radar arrives, with "Libre" between « and »
+  hatching marks a location that was left because it no longer served, with the snapshot in which it stopped serving and
+  without evaluating it again afterwards, and that "Libre" says that it stays empty until another radar arrives, with
+  "Libre" between « and »
 

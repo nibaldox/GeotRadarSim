@@ -1106,7 +1106,7 @@ const U_REFERRAL = (page: number): string =>
   `El detalle de cada cambio está en la línea de tiempo (página ${page}) y en la página de cada período.`;
 const U_LEGEND_TAIL = ["Instalar", "Reubicar (antes de esa fecha)", "Traslado", "Retirar",
   "Falta planificar la reubicación",
-  "Equipo en una ubicación que ya no sirve", "Ubicación que ya no sirve", "Libre"];
+  "Equipo en una ubicación que ya no sirve", "Ubicación que se dejó porque ya no servía", "Libre"];
 
 /**
  * El color del texto de una barra: blanco o INK, el de mayor contraste WCAG contra el relleno (mezclado si es tenue).
@@ -1473,7 +1473,9 @@ describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
 
   it("el rectángulo es del alto de la barra, de la foto del traslado a la última, y lleva su texto", async () => {
     const gantt = maquetaFates();
-    expect(gantt.locations[0]!.fates).toEqual([{ from: 4, to: 8, text: "Minada desde Año 1", short: "Minada" }]);
+    expect(gantt.locations[0]!.fates).toEqual([
+      { from: 4, to: 8, since: 4, text: "Minada en Año 1", short: "Minada" },
+    ]);
     const r = await render(gantt);
     const sheet = sheetOf(r, 2, 6);
     const rects = uFateRects(sheet);
@@ -1486,8 +1488,8 @@ describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
     expect(first.y1 - first.y0).toBeCloseTo(barH, 5);
     expect(near(centerY(first), rowMid(sheet, 0))).toBe(true);
     expect(near(centerY(second), rowMid(sheet, 2))).toBe(true);
-    const [t1] = uTextsOf(sheet, "Minada desde Año 1");
-    const [t2] = uTextsOf(sheet, "Cubierta desde Año 3");
+    const [t1] = uTextsOf(sheet, "Minada en Año 1");
+    const [t2] = uTextsOf(sheet, "Cubierta en Año 3");
     for (const t of [t1!, t2!]) {
       expect(t.size).toBe(9);
       expect(t.color).toBe(U_BODY);
@@ -1500,7 +1502,7 @@ describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
     const gantt = maquetaFates();
     const r = await render(gantt);
     const sheet = sheetOf(r, 2, 6);
-    const [text] = uTextsOf(sheet, "Minada desde Año 1");
+    const [text] = uTextsOf(sheet, "Minada en Año 1");
     const rect = uFateRects(sheet).sort((a, b) => a.y0 - b.y0)[0]!;
     const patch = sheet.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === "255,255,255"
       && s.seq < text!.seq && s.x0 <= text!.left && s.x1 >= text!.right && s.y0 >= rect.y0 - EPS && s.y1 <= rect.y1
@@ -1541,7 +1543,7 @@ describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
     expect(r.text).not.toContain("/Pattern");
   });
 
-  it("si «Minada desde Año 1» no cabe, dice «Minada»; si tampoco, queda solo el rayado", async () => {
+  it("si «Minada en Año 1» no cabe, dice «Minada»; si tampoco, queda solo el rayado", async () => {
     const dates = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
     const make = (names: readonly string[], d: readonly string[]) => uGantt(names, d, [
       uLife(4, [{ where: UA, from: 0, to: 0, entry: "install" },
@@ -1550,7 +1552,7 @@ describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
     const long = make(["Actual", "T1", "T2", "T3"], dates);
     const r = await render(long);
     const strings = r.gantt.map((d) => d.s);
-    expect(strings.includes("Minada desde T1")).toBe(true);
+    expect(strings.includes("Minada en T1")).toBe(true);
     const tight = make(["Actual", "T1", "T2", "T3"], ["2027-01-01", "2027-01-05", "2027-01-08", "2031-01-01"]);
     const r2 = await render(tight);
     const sheet2 = sheetOf(r2, 2, 2);
