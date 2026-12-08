@@ -45,8 +45,22 @@ export interface PlanReportGanttYear {
   readonly label: string;
 }
 
-/** Filas de la carta Gantt que caben en una hoja. */
-export const GANTT_ROWS_PER_PAGE = 10;
+/** Filas de la carta Gantt que caben en una hoja: con 9 el motivo de un traslado cabe en la fila (X5). */
+export const GANTT_ROWS_PER_PAGE = 9;
+/** Entre dos hitos de una misma foto y fila hay 0,4 mm entre bordes (V4). */
+export const GANTT_MARK_GAP = 0.4;
+/**
+ * Con fotos tan juntas que los hitos no caben a su tamaño, se achican hasta este lado en mm (X10), siempre que dejen
+ * `GANTT_MARK_CLEARANCE_SHRUNK` mm libres con los hitos de las fotos vecinas de su fila.
+ */
+export const GANTT_MARK_MIN_SHRUNK = 2.4;
+export const GANTT_MARK_CLEARANCE_SHRUNK = 0.3;
+/**
+ * La menor distancia en mm entre fotos vecinas con la que un grupo de `extra + 1` hitos en una misma foto y fila
+ * cabe achicado al mínimo con su holgura; con menos, la carta admite que los hitos se toquen.
+ */
+export const ganttMarkRoom = (extra: number): number => (
+  GANTT_MARK_MIN_SHRUNK * (1 + extra) + GANTT_MARK_GAP * extra + GANTT_MARK_CLEARANCE_SHRUNK);
 export interface PlanReportGanttTeam {
   readonly label: string;
   readonly color: string;

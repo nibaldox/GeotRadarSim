@@ -438,20 +438,35 @@ margins. The "Informe para reunión" MUST NOT change.
 
 - GIVEN a relocation to another location
 - WHEN the PDF is exported
-- THEN the chart MUST draw an arrow at the snapshot of the move, from the edge of the bar of the origin to the tip of
-  the milestone of the destination (to the edge of the bar when there is none), first a white halo of 1.4 mm and then a
-  line of 0.5 mm with an arrowhead of 2.6 by 2 mm
-- AND there MUST NOT be an arrow when origin and destination are the same row or are on different sheets
-- AND arrows of the same snapshot on the same sheet whose vertical stretches touch or cross MUST be spread in x, ordered
-  by the row of origin, the i-th of k at x + (i - (k - 1) / 2) · 1.8 mm, and a lone arrow MUST stay at x
-- AND the reason, from the same classification as the event in "Qué pasa y cuándo" ("Se mina", "Cubierta por relleno",
-  "Sin datos del terreno", "Fuera del terreno" or "Cambio planificado"), MUST be written next to the bar of origin, to
-  the left of its arrow and ending 1.2 mm before it or, when it would leave the axis, to the right of it from 1.2 mm,
-  below the bar when the arrow goes down and above it when it goes up, with a background patch
-- AND when the destination is on another sheet the reason MUST try first "reason · destino en la página N", with N the
-  page of the PDF where the destination row is, and then the reason alone
-- AND a reason that does not fit in its row or that touches a bar, a milestone, an arrow or a text already drawn MUST be
+- THEN the chart MUST draw a full arrow at the snapshot of the move when the destination is on the same sheet, the
+  arrow reaches its diamond and its vertical stretch does not pass through the box of a milestone of an intermediate
+  row: it goes from the edge of the bar of the origin to the edge of the destination diamond measured at its own x (its
+  tip when the arrow is not shifted), with a white halo of 1.4 mm and a line of 0.5 mm with an arrowhead of 2.6 by 2 mm
+- AND the arrows of one sheet MUST be drawn with all the halos first and then all the lines
+- AND arrows of the same snapshot on the same sheet whose vertical stretches touch MUST be spread in x, ordered by the
+  row of origin, with a step of `clamp((milestone - 0.8) / (k - 1), 1, 1.8)` mm for k of them, the whole group shifted
+  to stay 0.5 mm inside the axis, and a lone arrow MUST stay at x
+- AND an arrow that ends up farther than half the milestone minus 0.4 mm from the tip of its diamond MUST become a move
+  with a label
+- AND any other move (the full arrow would pass through a milestone of another row, or the destination is on another
+  sheet) MUST be a move with a label: a short arrow of 3.5 mm with a halo from the edge of the bar of the origin towards
+  the destination, and next to it, trying the texts in order, "reason · pasa a destination", "Pasa a destination"
+  and "reason" (on the same sheet) or "reason · pasa a destination, pág. N", "Pasa a destination, pág. N" and
+  "Pasa a la pág. N" (on another sheet, with N the page of the PDF of the destination row), where the destination is
+  the name of the row or "otra ubicación"; the arrow stays even when no text fits, and then the move counts as left
+  out
+- AND the arrival from another sheet MUST say "Viene de la pág. N" (N the page of the origin) to the left of its
+  diamond when it fits, and when it does not it MUST be left out without being counted
+- AND the reason, from the same classification as the event in "Qué pasa y cuándo" ("Se mina", "Cubierta por
+  relleno", "Sin datos del terreno", "Fuera del terreno" or "Cambio planificado"), MUST try four places in order
+  and keep the first that does not clash: to the left of its arrow next to the bar of the origin, ending 1.2 mm before
+  it; to its right, from 1.2 mm; and the same two sides next to the bar of the destination, on the side that faces the
+  origin; the text goes below the bar when the move goes down and above it when it goes up, with a background patch
+- AND a text that does not fit in its row or that touches a bar, a milestone, an arrow or a text already drawn MUST be
   left out and counted in the note under the legend
+- AND the text of a bar, of a hatching and of "Libre" MUST go in the widest stretch of its rectangle that no arrow or
+  milestone takes (the arrow box is its line plus half the halo and 0.3 mm), and the patch of a hatching MUST NOT cover
+  an arrow
 
 #### Scenario: Order of drawing and milestones
 
@@ -463,6 +478,9 @@ margins. The "Informe para reunión" MUST NOT change.
   others to its left, 0.4 mm apart and in the order retirement, then pending
 - AND a milestone MUST NOT be larger than the distance to the next milestone of the same row minus 1 mm (never below
   3.2 mm), counting those placed side by side
+- AND when the snapshots are so close that milestones do not fit at 3.2 mm, the milestones MUST shrink together down to
+  2.4 mm to leave 0.3 mm free next to the milestones of the neighbouring snapshots, and only below that minimum MAY they
+  touch
 
 #### Scenario: Complete dates in order
 
@@ -506,11 +524,11 @@ margins. The "Informe para reunión" MUST NOT change.
 - THEN the Gantt page MUST exist and show only the milestones
 - AND it MUST say "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos."
 
-#### Scenario: More than 10 locations
+#### Scenario: More than 9 locations
 
-- GIVEN a plan with more than 10 locations
+- GIVEN a plan with more than 9 locations
 - WHEN the PDF is exported
-- THEN the chart MUST go on as many sheets as `max(1, ceil(rows / 10))`, the rows shared in order and evenly (the sheets
+- THEN the chart MUST go on as many sheets as `max(1, ceil(rows / 9))`, the rows shared in order and evenly (the sheets
   differ by at most one row and the first ones carry the extra row, so that 25 rows give 9, 8 and 8)
 - AND the first sheet MUST be titled "Carta Gantt de los equipos" and the next ones "Carta Gantt de los equipos
   (continuación)", each with the scale note, the period labels, the years, the legend, the note and the pointer
@@ -551,12 +569,14 @@ margins. The "Informe para reunión" MUST NOT change.
 
 #### Scenario: Rows that adapt to the number of locations
 
-- GIVEN a sheet with between 1 and 10 rows
+- GIVEN a sheet with between 1 and 9 rows
 - WHEN the PDF is exported
 - THEN the rows MUST be up to 45 mm tall and share the space left by the legend of up to 3 lines, the note and the
   pointer, without going below y = 192 mm, and in the worst case (two levels of labels, a legend of 3 lines and 8
-  radars) each row MUST be at least 11 mm tall
-- AND the bars MUST be between 5 and 13 mm tall and the milestones between 3.2 and 8 mm, in proportion to the row
+  radars) each row MUST be at least 11.85 mm tall, what the reason of a move needs (a bar of 5 mm and, on each side,
+  0.7 mm, the 8 pt text and 0.1 mm)
+- AND the bars MUST be between 5 and 13 mm tall and the milestones between 3.2 and 8 mm (down to 2.4 mm when the
+  snapshots are close), in proportion to the row
 - AND the reason of a move MUST be 10 pt when the row is at least 36 mm tall, 9 pt from 18 mm and 8 pt otherwise
 
 #### Scenario: Type for projecting

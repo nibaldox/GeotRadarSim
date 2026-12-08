@@ -1352,18 +1352,19 @@ describe("modelo por ubicación: páginas", () => {
     expect(ganttPageSlices(25, gantt.pages)).toEqual([[0, 9], [9, 17], [17, 25]]);
   });
 
-  it.each([[0, 1], [1, 1], [10, 1], [11, 2], [20, 2], [21, 3], [30, 3], [31, 4]])(
+  it.each([[0, 1], [1, 1], [9, 1], [10, 2], [18, 2], [19, 3], [27, 3], [28, 4]])(
     "%i filas dan %i página(s)", (rows, pages) => {
       expect(ganttPagesFor(rows)).toBe(pages);
     });
 
-  it.each([[11, [6, 5]], [10, [10]], [20, [10, 10]], [31, [8, 8, 8, 7]], [0, [0]]])(
+  it.each([[10, [5, 5]], [9, [9]], [18, [9, 9]], [28, [7, 7, 7, 7]], [11, [6, 5]], [0, [0]]])(
     "%i filas se reparten parejo y las primeras llevan la fila extra", (rows, sizes) => {
       expect(ganttPageSlices(rows, ganttPagesFor(rows)).map(([a, b]) => b - a)).toEqual(sizes);
     });
 
-  it("GANTT_ROWS_PER_PAGE es 10", () => {
-    expect(GANTT_ROWS_PER_PAGE).toBe(10);
+  it("X5: GANTT_ROWS_PER_PAGE es 9: con 10 filas la carta ocupa 2 hojas de 5", () => {
+    expect(GANTT_ROWS_PER_PAGE).toBe(9);
+    expect(ganttPageSlices(10, ganttPagesFor(10))).toEqual([[0, 5], [5, 10]]);
   });
 });
 
@@ -1422,21 +1423,21 @@ describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos 
     expect(mined.gantt.locations.map((l) => [...new Set(l.stays.map((s) => s.team))])).toEqual([[0], [1]]);
   });
 
-  it("con más de 10 ubicaciones `pageCount` suma una página por cada hoja de continuación", () => {
+  it("con más de 9 ubicaciones `pageCount` suma una página por cada hoja de continuación", () => {
     const many = (count: number) => buildPlanReportModel(realInput(
       Array.from({ length: count }, (_, k) => stay(0, 10 + k * 7, 20 + k * 5))));
     const twelve = many(12);
     expect(twelve.gantt.locations).toHaveLength(12);
     expect(twelve.gantt.pages).toBe(2);
     expect(twelve.pageCount).toBe(twelve.periods.length + 4 + 2);
-    const ten = many(10);
-    expect(ten.gantt.pages).toBe(1);
-    expect(ten.pageCount).toBe(ten.periods.length + 5);
+    const nine = many(9);
+    expect(nine.gantt.pages).toBe(1);
+    expect(nine.pageCount).toBe(nine.periods.length + 5);
   });
 
-  it("con una hoja de Gantt, `pageCount` queda igual que hoy", () => {
-    expect(model.gantt.pages).toBe(1);
-    expect(model.pageCount).toBe(model.periods.length + 5);
+  it("X5: con 10 filas (5 equipos con 2 ubicaciones) la carta ocupa 2 hojas y `pageCount` suma una página", () => {
+    expect(model.gantt.pages).toBe(2);
+    expect(model.pageCount).toBe(model.periods.length + 6);
   });
 });
 
