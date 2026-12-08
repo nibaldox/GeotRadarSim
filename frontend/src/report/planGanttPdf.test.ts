@@ -36,6 +36,8 @@ interface Draw {
   readonly size: number;
   readonly page: number;
   readonly color: string;
+  /** El orden de dibujo, común a textos y formas. */
+  readonly seq: number;
 }
 interface Shape {
   readonly kind: "rect" | "line" | "lines" | "triangle";
@@ -49,8 +51,9 @@ interface Shape {
   readonly opacity: number;
   readonly mode: string;
   readonly lineWidth: number;
+  readonly seq: number;
 }
-const captured = vi.hoisted(() => ({ draws: [] as Draw[], shapes: [] as Shape[] }));
+const captured = vi.hoisted(() => ({ draws: [] as Draw[], shapes: [] as Shape[], next: 0 }));
 
 type Method = (...a: unknown[]) => unknown;
 const SHAPE_KINDS = ["rect", "line", "lines", "triangle"] as const;
@@ -93,7 +96,7 @@ vi.mock("jspdf", async (importOriginal) => {
       captured.shapes.push({
         kind, page: page(), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys),
         fill: state.fill, draw: state.draw, opacity: state.opacity, mode: String(mode ?? "S"),
-        lineWidth: state.lineWidth,
+        lineWidth: state.lineWidth, seq: captured.next++,
       });
     };
     wrap("rect", (x, y, w, h, mode) => {
@@ -118,7 +121,7 @@ vi.mock("jspdf", async (importOriginal) => {
           // El visor dibuja U+00A0 con el ancho de un espacio (0,28 em); jsPDF lo mide a 0,53 em.
           s: piece, left: Number(x), right: Number(x) + doc.getTextWidth(piece.replace(/\u00a0/g, " ")),
           y: Number(y), size: doc.getFontSize(),
-          page: page(), color: state.text,
+          page: page(), color: state.text, seq: captured.next++,
         });
       }
     });
@@ -2091,7 +2094,7 @@ const LOCAL = (position: number): string => `E 1${NB}${position}00,0 · N 1${NB}
 const UTM77 = (position: number): string => `E 1${NB}234${NB}5${position}7,8 · N 7${NB}654${NB}3${position}1,0`;
 /** Lo que dice el aviso «En el gráfico no caben N motivos y M ubicaciones.»; ceros si la página no lo trae. */
 function omittedNote(page: readonly Draw[]): { reasons: number; places: number; line: Draw | null } {
-  const line = page.find((d) => d.s.startsWith("En el gráfico no caben")) ?? null;
+  const line = page.find((d) => d.s.startsWith("En el gráfico no cab")) ?? null;
   const count = (noun: RegExp): number => Number(noun.exec(line?.s ?? "")?.[1] ?? 0);
   return { reasons: count(/(\d+) motivos?/), places: count(/(\d+) ubicaci(?:ón|ones)/), line };
 }
@@ -2255,18 +2258,17 @@ describe("c6 · F4: nada desaparece sin aviso, y el aviso cuenta lo mismo que se
     expect(sign.y).toBeLessThan(170);
   });
 
-  it("con aviso, el texto es una sola línea si cabe en 273 mm y, si no, dos con la leyenda más arriba", async () => {
+  it("con aviso, el texto y la remisión van siempre en una línea, 6 mm bajo la leyenda, a 9 pt", async () => {
     const life2: Spec[] = [INSTALL, RELOCATE, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP];
     const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life2], () => `E 1${NB}100,0 · N 1${NB}100,0`));
     const { gantt: page } = await render(gantt);
     const note = omittedNote(page).line!;
     expect(note.size).toBe(9);
     expect(note.color).toBe("#343c49");
+    expect(note.s.endsWith(SIGN_PAGE)).toBe(true);
     const legend = page.find((d) => d.s === "Posición operativa")!;
     expect(note.y).toBeCloseTo(legend.y + 6, 5);
-    if (!note.s.includes(SIGN_PAGE)) {
-      expect(page.find((d) => d.s === SIGN_PAGE)!.y).toBeCloseTo(note.y + 5, 5);
-    }
+    expect(page.filter((d) => d.s.includes(SIGN_PAGE))).toHaveLength(1);
     for (const d of page.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
   });
 
@@ -2314,16 +2316,19 @@ function notDrawn(
     const lo = top + k * rowH;
     const cy = lo + rowH / 2;
     const inRow = page.filter((d) => d.y > lo && d.y < lo + rowH && d.left >= AXIS_X0 - EPS);
-    for (const bar of row.bars) {
-      if (bar.muted || bar.where === null) continue;
+    row.bars.forEach((bar, at) => {
+      if (bar.where === null) return;
+      // Un tramo tenue cuenta solo si es la primera barra de su posición: ahí debe decir sus coordenadas (G2).
+      const first = !row.bars.slice(0, at).some((other) => other.position === bar.position);
+      if (bar.muted && !first) return;
       const x0 = xOf(gantt.photos[bar.from]!.at);
       const x1 = xOf(gantt.photos[bar.to]!.at);
       const inside = inRow.filter((d) => d.left >= x0 - EPS && d.right <= x1 + EPS && d.y < cy + 7);
       const [east, north] = bar.where.split(" · ") as [string, string];
-      const whole = inside.some((d) => d.s === bar.where);
+      const whole = inside.some((d) => d.s === bar.where || (bar.muted && d.s.endsWith(`· ${bar.where}`)));
       const split = inside.some((d) => d.s === east) && inside.some((d) => d.s === north);
       if (!whole && !split) places++;
-    }
+    });
     const lastPhoto = gantt.photos.length - 1;
     const below = inRow.filter((d) => d.y > cy + 5);
     const wanted = row.milestones.filter((m) => m.kind === "relocate" && m.reason !== null);
@@ -2354,7 +2359,8 @@ describe("c6 · F7: la etiqueta de cada año va centrada en su tramo, y se omite
     const gantt = ganttOf(["Actual", "Final"], ["2026-12-01", "2029-01-15"], [[INSTALL, KEEP]]);
     expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029"]);
     const { gantt: page, shapes } = await render(gantt);
-    expect(page.filter((d) => /^20\d\d$/.test(d.s)).map((d) => d.s)).toEqual(["2027", "2028"]);
+    // «2026» (G5): el plan empieza el 1 dic 2026, a 9,4 mm de la primera línea, y la etiqueta cabe con 2 mm de aire.
+    expect(page.filter((d) => /^20\d\d$/.test(d.s)).map((d) => d.s)).toEqual(["2026", "2027", "2028"]);
     const lines = shapes.filter((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, x.x1)
       && near(x.x0, xOf(gantt.years[2]!.at)));
     expect(lines).toHaveLength(1);
@@ -2414,6 +2420,252 @@ describe("c6 · F8: cada texto bajo un rombo tiene su fondo para que la línea d
   });
 });
 
+// ---- Commit 7: choques del texto de la última foto, tramo tenue contado, concordancia y año inicial ----
+
+/** Los fondos de los textos bajo un rombo: rectángulos del color de la banda o blancos, más chicos que la hoja. */
+const backsOf = (shapes: readonly Shape[]): Shape[] =>
+  shapes.filter((x) => x.kind === "rect" && x.mode === "F" && (x.fill === BAND_FILL || x.fill === "255,255,255")
+    && x.x1 - x.x0 < W - 2 * M - 1 && x.y1 - x.y0 < 10);
+/** Ningún texto de las filas pisa a otro, y el fondo de un texto no tapa la tinta de otro (G1). */
+function expectNoPisados(r: Rendered): void {
+  const texts = rowTexts(r);
+  texts.forEach((a, i) => {
+    for (const b of texts.slice(i + 1)) expect(crosses(inkOf(a), inkOf(b)), `«${a.s}» pisa a «${b.s}»`).toBe(false);
+  });
+  for (const back of backsOf(r.shapes)) {
+    const own = texts.filter((d) => near(d.left - 0.6, back.x0) && near(d.right + 0.6, back.x1));
+    for (const d of texts) {
+      if (own.includes(d)) continue;
+      expect(crosses(back, inkOf(d)), `el fondo de ${own.map((o) => o.s).join(", ")} tapa «${d.s}»`).toBe(false);
+    }
+  }
+}
+const midOf = (d: Draw): number => (d.left + d.right) / 2;
+const noWhere = (steps: readonly PlanGanttStep[]): PlanGanttStep[] => steps.map((st) => ({ ...st, where: null }));
+
+describe("c7 · G1: las coordenadas de la última foto no pisan ningún texto ni le tapan su fondo", () => {
+  const names = ["Actual", "Año 1", "Año 2", "T1", "T2"];
+  const dates = ["2026-12-01", "2027-12-01", "2028-12-01", "2029-03-01", "2029-06-01"];
+  const reinstall = (): PlanReportGantt => gridGantt(names, dates, [
+    withWhere([INSTALL, KEEP, KEEP, KEEP, KEEP], LOCAL),
+    withWhere([INSTALL, KEEP, RELOCATE, RETIRE, INSTALL], LOCAL, ["Cubierta por relleno"]),
+  ]);
+
+  it("N-1: reubicar, retirar y reinstalar al final: el motivo queda entero y las coordenadas se cuentan", async () => {
+    const r = await render(reinstall(), "gantt-legible-c7-n1");
+    expect(r.gantt.filter((d) => d.s === "Cubierta por relleno")).toHaveLength(1);
+    expect(r.gantt.some((d) => d.s === LOCAL(3))).toBe(false);
+    const note = omittedNote(r.gantt);
+    expect([note.reasons, note.places]).toEqual([0, 1]);
+    expect(note.line!.s).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
+    expectNoPisados(r);
+    expectCleanPage(r.gantt);
+  });
+
+  it("el motivo omitido por choque no sube las coordenadas: van en la segunda línea", async () => {
+    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE], LOCAL, ["Se mina", "Se mina"]);
+    const r = await render(oneTeam([0, 1000, 2200, 2350], steps), "gantt-legible-c7-motivo-omitido");
+    expect(r.gantt.filter((d) => d.s === "Se mina")).toHaveLength(1);
+    const where = r.gantt.filter((d) => d.s === LOCAL(3));
+    expect(where).toHaveLength(1);
+    const cy = rowCenter(r.gantt, 0);
+    expect(where[0]!.y).toBeCloseTo(cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10 + LINE * 10, 5);
+    expect(omittedNote(r.gantt).reasons).toBe(1);
+    expectNoPisados(r);
+  });
+
+  it("dos reubicaciones al final, la última en la última foto: gana la anterior y se cuenta el otro", async () => {
+    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE], LOCAL, ["Se mina", "Sin datos del terreno"]);
+    const r = await render(oneTeam([0, 1000, 2200, 2350], steps));
+    expect(r.gantt.some((d) => d.s === "Sin datos del terreno")).toBe(false);
+    expect(omittedNote(r.gantt).reasons).toBe(1);
+    expectNoPisados(r);
+  });
+});
+
+describe("c7 · G2: el tramo tenue que es la primera barra de su posición y no dijo sus coordenadas se cuenta", () => {
+  const bad = (where: string, milestone: PlanGanttMilestoneKind | null): PlanGanttStep =>
+    ({ installed: true, operational: false, milestone, where, statusText: "Minada", reason: null });
+  const good = (where: string, milestone: PlanGanttMilestoneKind | null, reason: string | null = null): PlanGanttStep =>
+    ({ installed: true, operational: true, milestone, where, statusText: null, reason });
+
+  it("instalar en una posición que ya no sirve, con la barra corta: dice «Minada» y el aviso la cuenta", async () => {
+    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)];
+    const r = await render(oneTeam([0, 300, 2350], steps), "gantt-legible-c7-tenue-corto");
+    expect(r.gantt.some((d) => d.s === "Minada")).toBe(true);
+    expect(r.gantt.some((d) => d.s.includes(LOCAL(1)))).toBe(false);
+    expect(omittedNote(r.gantt)).toMatchObject({ reasons: 0, places: 1 });
+    expect(omittedNote(r.gantt).line!.s).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
+    expect(notDrawn(r.gantt, r.shapes, oneTeam([0, 300, 2350], steps))).toEqual({ reasons: 0, places: 1 });
+  });
+
+  it("con la barra ancha, «Minada · E … · N …» cabe y no hay aviso", async () => {
+    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)];
+    const r = await render(oneTeam([0, 1500, 2350], steps));
+    expect(r.gantt.some((d) => d.s === `Minada · ${LOCAL(1)}`)).toBe(true);
+    expect(omittedNote(r.gantt).line).toBeNull();
+  });
+
+  it("un tramo tenue que no es el primero de su posición dice solo el estado y no se cuenta", async () => {
+    const steps = [good(LOCAL(1), "install"), bad(LOCAL(1), null), bad(LOCAL(1), null)];
+    const gantt = oneTeam([0, 2000, 2350], steps);
+    const r = await render(gantt);
+    expect(gantt.rows[0]!.bars.map((b) => [b.muted, b.position])).toEqual([[false, 1], [true, 1]]);
+    expect(r.gantt.some((d) => d.s === "Minada")).toBe(true);
+    expect(r.gantt.filter((d) => d.s.includes(LOCAL(1)))).toHaveLength(1);
+    expect(omittedNote(r.gantt).line).toBeNull();
+  });
+
+  it("una barra tenue corta, sin estado ni coordenadas, también se cuenta", async () => {
+    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)]
+      .map((st, i) => (i === 0 ? { ...st, statusText: null } : st));
+    const gantt = oneTeam([0, 100, 2350], steps);
+    const r = await render(gantt);
+    expect(omittedNote(r.gantt).places).toBe(1);
+    expect(notDrawn(r.gantt, r.shapes, gantt).places).toBe(1);
+  });
+});
+
+describe("c7 · G3: el verbo concuerda: «cabe» con una sola parte de conteo 1 y «caben» en los demás casos", () => {
+  const noteOf = async (gantt: PlanReportGantt): Promise<string> => {
+    const { gantt: page } = await render(gantt);
+    return omittedNote(page).line!.s;
+  };
+  const reasons = (spread: readonly number[], specs: readonly Spec[]): PlanReportGantt =>
+    oneTeam(spread, noWhere(withWhere(specs, LOCAL)));
+
+  it("1 motivo: «En el gráfico no cabe 1 motivo.»", async () => {
+    const gantt = reasons([0, 1000, 1030, 2350], [INSTALL, RELOCATE, RELOCATE, KEEP]);
+    expect(await noteOf(gantt)).toBe(`En el gráfico no cabe 1 motivo. ${SIGN_PAGE}`);
+  });
+
+  it("1 ubicación: «En el gráfico no cabe 1 ubicación.»", async () => {
+    const gantt = oneTeam([0, 100, 2350], withWhere([INSTALL, RELOCATE, KEEP], LOCAL));
+    expect(await noteOf(gantt)).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
+  });
+
+  it("2 motivos: «En el gráfico no caben 2 motivos.»", async () => {
+    const gantt = reasons([0, 1000, 1030, 1060, 2350], [INSTALL, RELOCATE, RELOCATE, RELOCATE, KEEP]);
+    expect(await noteOf(gantt)).toBe(`En el gráfico no caben 2 motivos. ${SIGN_PAGE}`);
+  });
+
+  it("1 motivo y 1 ubicación: «En el gráfico no caben 1 motivo y 1 ubicación.»", async () => {
+    const placed = withWhere([INSTALL, RELOCATE, RELOCATE, KEEP], LOCAL);
+    const steps = placed.map((st, i) => (i === 0 ? st : { ...st, where: null }));
+    const gantt = oneTeam([0, 100, 130, 2350], steps);
+    expect(await noteOf(gantt)).toBe(`En el gráfico no caben 1 motivo y 1 ubicación. ${SIGN_PAGE}`);
+  });
+});
+
+describe("c7 · G4: el aviso va siempre en una línea", () => {
+  it("con 999 motivos y 999 ubicaciones, el aviso y la remisión caben en una línea de 273 mm", () => {
+    const whole = `En el gráfico no caben 999 motivos y 999 ubicaciones. ${SIGN_PAGE}`;
+    expect(measure(whole, 9)).toBeLessThan(W - 2 * M);
+    expect(measure(whole, 9)).toBeGreaterThan(200);
+  });
+
+  it("con 8 equipos y 10 períodos el aviso sigue en una línea, dentro de la hoja y de y = 192", async () => {
+    const lives = Array.from({ length: 8 }, (_, k) => lifeOfLast(k, 10));
+    const gantt = gridGantt(Array.from({ length: 10 }, (_, i) => `P${i + 1}`), monthly(10), livesWhere(lives, UTM77));
+    const { gantt: page } = await render(gantt);
+    const note = omittedNote(page);
+    expect(note.reasons + note.places).toBeGreaterThan(0);
+    const line = note.line!;
+    expect(line.s.endsWith(SIGN_PAGE)).toBe(true);
+    expect(line.left).toBeGreaterThanOrEqual(M - EPS);
+    expect(line.right).toBeLessThanOrEqual(W - M + EPS);
+    expect(line.y).toBeLessThanOrEqual(PAGE_LAST_Y);
+    expect(page.filter((d) => d.s.includes(SIGN_PAGE))).toHaveLength(1);
+  });
+});
+
+describe("c7 · G5: el tramo anterior al primer 1 de enero lleva la etiqueta del año anterior", () => {
+  it("un plan que empieza en julio: «2026» centrada en su tramo y «2027» en el suyo", async () => {
+    const gantt = ganttOf(["P1", "P2", "P3", "P4"], ["2026-07-01", "2026-10-01", "2027-02-01", "2027-06-01"],
+      [[INSTALL, KEEP, KEEP, KEEP]]);
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027"]);
+    const { gantt: page } = await render(gantt, "gantt-legible-c7-julio");
+    const before = page.find((d) => d.s === "2026")!;
+    const after = page.find((d) => d.s === "2027")!;
+    const january = xOf(gantt.years[0]!.at);
+    expect(midOf(before)).toBeCloseTo((AXIS_X0 + january) / 2, 2);
+    expect(midOf(after)).toBeCloseTo((january + AXIS_X1) / 2, 2);
+    expect(before.y).toBeCloseTo(after.y, 5);
+    expect(before.size).toBe(after.size);
+  });
+
+  it("si el eje no cruza ningún 1 de enero no hay etiquetas de año", async () => {
+    const gantt = ganttOf(["P1", "P2"], ["2027-03-01", "2027-10-01"], [[INSTALL, KEEP]]);
+    expect(gantt.years).toEqual([]);
+    const { gantt: page } = await render(gantt);
+    expect(page.filter((d) => /^20\d\d$/.test(d.s))).toEqual([]);
+  });
+
+  it("un plan que empieza el 1 de enero no lleva etiqueta antes de su primer año", async () => {
+    const gantt = ganttOf(["P1", "P2"], ["2027-01-01", "2029-06-01"], [[INSTALL, KEEP]]);
+    const { gantt: page } = await render(gantt);
+    expect(page.filter((d) => /^20\d\d$/.test(d.s)).map((d) => d.s)).toEqual(["2027", "2028", "2029"]);
+  });
+
+  it("la etiqueta se omite si su tramo no deja 2 mm de aire, al principio y al final del eje", async () => {
+    // El eje dura 2 350 días sobre 235 mm: cada día son 0,1 mm.
+    const width = measure("2026", 9);
+    const days = (extra: number): number => Math.ceil((width + extra) / 0.1);
+    const head = async (lead: number): Promise<string[]> => {
+      const end = plusDays("2027-01-01", 2350 - lead);
+      const gantt = ganttOf(["A", "B"], [plusDays("2027-01-01", -lead), end], [[INSTALL, KEEP]]);
+      return (await render(gantt)).gantt.filter((d) => d.s === "2026").map((d) => d.s);
+    };
+    expect(await head(days(1))).toEqual([]);
+    expect(await head(days(3))).toEqual(["2026"]);
+    const tail = async (span: number): Promise<string[]> => {
+      const end = plusDays("2033-01-01", span);
+      const gantt = ganttOf(["A", "B"], [plusDays(end, -2350), end], [[INSTALL, KEEP]]);
+      return (await render(gantt)).gantt.filter((d) => d.s === "2033").map((d) => d.s);
+    };
+    expect(await tail(days(1))).toEqual([]);
+    expect(await tail(days(3))).toEqual(["2033"]);
+  });
+});
+
+describe("c7 · G6: el fondo va antes que su texto, y las dos líneas de UTM 6+7 caben en la barra", () => {
+  it("C25: el fondo del motivo y el de las coordenadas se dibujan antes que su texto", async () => {
+    const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
+      ({ ...step(spec), where, reason });
+    const gantt = gridGantt(...EXAMPLE_PERIODS, [
+      [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
+    ]);
+    const { gantt: page, shapes } = await render(gantt);
+    for (const text of [page.find((d) => d.s === "Se mina")!, page.find((d) => d.s === WHERE_B)!]) {
+      const back = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
+        && near(x.x0, text.left - 0.6) && near(x.x1, text.right + 0.6))!;
+      expect(back, text.s).toBeTruthy();
+      expect(back.seq, text.s).toBeLessThan(text.seq);
+    }
+  });
+
+  it("C6: con UTM 6+7 («N» es la más ancha) las dos líneas caben en la barra y no tocan sus hitos", async () => {
+    const [east, north] = UTM(1).split(" · ") as [string, string];
+    expect(measure(north, 10)).toBeGreaterThan(measure(east, 10) + 3);
+    // Que quepa «E …» a 10 pt pero no «N …»: la barra deja 0,5 mm menos de lo que pide la más ancha.
+    const room = twoLinesWidth(UTM(1), 10) - 0.5;
+    const days = Math.ceil((room + 2 + MARK) * 10);
+    const gantt = oneTeam([0, days, 2350], withWhere([INSTALL, RELOCATE, KEEP], UTM));
+    expect(measure(UTM(1), 8)).toBeGreaterThan(room);
+    const { gantt: page } = await render(gantt, "gantt-legible-c7-utm67");
+    const up = page.find((d) => d.s === east)!;
+    const down = page.find((d) => d.s === north)!;
+    expect(up && down).toBeTruthy();
+    expect(up.size).toBeLessThan(10);
+    expect(up.size).toBe(down.size);
+    for (const d of [up, down]) {
+      expect(d.left, d.s).toBeGreaterThanOrEqual(photoX(gantt, 0) + MARK / 2 + 1 - EPS);
+      expect(d.right, d.s).toBeLessThanOrEqual(photoX(gantt, 1) - MARK / 2 - 1 + EPS);
+    }
+    expect(omittedNote(page).places).toBe(0);
+  });
+});
+
 // ---- Barrido de seguridad ----
 
 describe("barrido: 1 a 8 equipos con 2, 5 y 10 períodos, con y sin fechas, con coordenadas locales y UTM", () => {
@@ -2427,6 +2679,7 @@ describe("barrido: 1 a 8 equipos con 2, 5 y 10 períodos, con y sin fechas, con 
             const gantt = gridGantt(names, dated ? monthly(count) : [], livesWhere(lives, whereOf));
             const r = await render(gantt);
             expectCleanPage(r.gantt);
+            expectNoPisados(r);
             expectNoOverlapInMargins(r.gantt);
             const body = r.gantt.filter((x) => !isFooter(x));
             for (const d of body) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);

@@ -383,7 +383,8 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - THEN the Gantt page MUST place each snapshot on a time scale proportional to the days between the dates
 - AND it MUST draw a line at each 1 January that falls strictly between the first and the last date
 - AND it MUST label each of those years centred on its span (from its 1 January to the next 1 January, cut at the end of
-  the axis), and MUST leave out a label that does not fit in its span with 2 mm to spare, keeping the line
+  the axis), and the span before the first of those lines with the previous year, and MUST leave out a label that does
+  not fit in its span with 2 mm to spare, keeping the line
 
 #### Scenario: Snapshot labels that do not fit
 
@@ -440,6 +441,7 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - AND the first bar of each position in a row, even when faded, MUST say where it is, as "Minada · E x · N y", trying
   each size down to 8 pt before falling back to the state alone, which is also what a later faded bar of the same
   position says
+- AND a first bar of its position that did not say where it is MUST be counted in the note under the legend
 - AND two consecutive faded stretches in the same position with a different state MUST be two bars
 
 #### Scenario: Reason below a relocation
@@ -449,8 +451,8 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - THEN the page MUST write its reason below the diamond, centred on it and moved inside the axis when it would leave it:
   "Se mina", "Cubierta por relleno", "Sin datos del terreno", "Fuera del terreno" or "Cambio planificado"
 - AND the reason MUST come from the same classification as the event in "Qué pasa y cuándo"
-- AND a reason that does not fit in its row MUST be left out, and so MUST one that comes within 1.5 mm of the previous
-  reason of the same row, the one on the left winning
+- AND a reason that does not fit in its row MUST be left out, and so MUST one that comes within 1.5 mm of a text already
+  drawn on the same line, the one drawn first winning
 - AND a reason that is left out MUST NOT be cut, and MUST be counted in the note under the legend
 - AND the text under a diamond MUST have a background of the colour of its row, 0.6 mm wider on every side, so that the
   line of the period does not cross it
@@ -460,8 +462,10 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - GIVEN a radar installed or relocated in the last period, which has no bar after it
 - WHEN the PDF is exported
 - THEN the page MUST write its coordinates below the diamond, on the line after the reason (on the first line when
-  there is no reason), with the same size, colour, inward shift and fit rule as the reason
-- AND coordinates that do not fit MUST be left out and counted in the note under the legend
+  the diamond has no reason, and on the second even when its reason was left out), with the same size, colour, inward
+  shift and fit rule as the reason
+- AND coordinates that do not fit MUST be left out and counted in the note under the legend, and so MUST coordinates
+  that would touch a text already drawn under the row (a reason or other coordinates) or put their background over it
 
 #### Scenario: What does not fit is counted
 
@@ -470,8 +474,10 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - WHEN the PDF is exported
 - THEN the page MUST say below the legend "En el gráfico no caben N motivos y M ubicaciones." (without the part that
   is zero, and with "1 motivo" and "1 ubicación" in the singular), counting exactly what was not drawn
+- AND the verb MUST be "cabe" when there is a single part and its count is 1 ("En el gráfico no cabe 1 motivo."), and
+  "caben" otherwise
 - AND it MUST follow it with "El detalle de cada cambio está en la línea de tiempo (página 3) y en la página de cada
-  período.", on the same line if both fit in one and on the next line otherwise
+  período.", on the same line
 
 #### Scenario: The date of a relocation
 
@@ -505,6 +511,5 @@ where it fits, and MUST count what does not fit. The "Informe para reunión" MUS
 - GIVEN any plan
 - WHEN the PDF is exported
 - THEN the page MUST end with "El detalle de cada cambio está en la línea de tiempo (página 3) y en la página de cada
-  período.", in 9 pt body colour and, when the count of what does not fit goes with it in two lines, with the legend
-  moved up
+  período.", in 9 pt body colour, in one line, which carries the count of what does not fit when there is one
 - AND no element of the page MUST go below y = 192 mm
