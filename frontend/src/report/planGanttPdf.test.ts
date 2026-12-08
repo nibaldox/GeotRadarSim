@@ -115,7 +115,9 @@ vi.mock("jspdf", async (importOriginal) => {
       for (const piece of Array.isArray(first) ? first : [first]) {
         if (typeof piece !== "string") continue;
         captured.draws.push({
-          s: piece, left: Number(x), right: Number(x) + doc.getTextWidth(piece), y: Number(y), size: doc.getFontSize(),
+          // El visor dibuja U+00A0 con el ancho de un espacio (0,28 em); jsPDF lo mide a 0,53 em.
+          s: piece, left: Number(x), right: Number(x) + doc.getTextWidth(piece.replace(/\u00a0/g, " ")),
+          y: Number(y), size: doc.getFontSize(),
           page: page(), color: state.text,
         });
       }
@@ -972,12 +974,12 @@ const FOOTERS = ["Uso interno: contiene coordenadas de ubicación"];
 const PAGE_LAST_Y = 192;
 const BAND_FILL = "245,246,248";
 
-/** Ancho en mm de un texto de la página, medido con el mismo jsPDF (Helvetica). */
+/** Ancho en mm de un texto de la página, medido con el mismo jsPDF (Helvetica) y con U+00A0 como un espacio. */
 function measure(text: string, size: number, bold = false): number {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   doc.setFont("helvetica", bold ? "bold" : "normal");
   doc.setFontSize(size);
-  return doc.getTextWidth(winAnsiText(text));
+  return doc.getTextWidth(winAnsiText(text).replace(/\u00a0/g, " "));
 }
 const isFooter = (d: Draw): boolean => FOOTERS.includes(d.s) || /^Página \d+ de \d+$/.test(d.s);
 const bandHeights = (r: Rendered): number[] =>
@@ -1285,7 +1287,16 @@ describe("el motivo bajo el rombo de reubicación", () => {
     }
   });
 
-  it("el motivo es de 10 pt desde filas de 36 mm, de 9 pt desde 18 mm y de 8 pt con menos", async () => {
+  it("el motivo es de 10 pt desde filas de 36 mm, de 9 pt desde 18 mm y de 8 pt con menos (con uno y dos niveles)",
+    async () => {
+    // Con dos niveles de rótulos (filas desde y = 55) 3 equipos miden 38,3 mm y 4 miden 28,75 mm.
+    for (const [count, size] of [[3, 10], [4, 9]] as const) {
+      const lives = Array.from({ length: count }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]);
+      const { gantt: page } = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
+      const reasons = page.filter((d) => d.s === "Se mina");
+      expect(reasons, `${count} equipos`).toHaveLength(count);
+      for (const d of reasons) expect(d.size, `${count} equipos`).toBe(size);
+    }
     const seven = await renderTeams(7);
     expect(seven.page.filter((d) => d.s === "Se mina")).toHaveLength(7);
     expect(seven.page.find((d) => d.s === "Se mina")!.size).toBe(8);
@@ -1293,7 +1304,7 @@ describe("el motivo bajo el rombo de reubicación", () => {
     expect(five.page.find((d) => d.s === "Se mina")!.size).toBe(9);
     const two = await renderTeams(2);
     expect(two.page.find((d) => d.s === "Se mina")!.size).toBe(10);
-  });
+    });
 
   it("con dos niveles de rótulos las filas son más bajas y con 8 equipos el motivo ya no cabe", async () => {
     // Dos niveles de 10 mm: las filas empiezan en 55 y miden (170 − 55) / 8 = 14,4 mm; la línea base del motivo
@@ -1323,10 +1334,14 @@ describe("filas y tipografía adaptables", () => {
   );
 
   it("la barra y el hito crecen con la fila: 0,32 y 0,7 de ahí, entre 5 y 13 mm y entre 3,2 y 8 mm", async () => {
-    for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, 5));
-      const r = await render(richGanttOf(names, monthly(5), lives));
-      const rowH = Math.min(45, (170 - 45) / count);
+    // Con un nivel de rótulos las filas empiezan en 45 y con dos, en 55; con 8 equipos y dos niveles actúa el piso.
+    for (const [count, top, dates, labels] of [
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, 45, monthly(5), names] as const),
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, 55, EXAMPLE_DATES, EXAMPLE_NAMES] as const),
+    ]) {
+      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, labels.length));
+      const r = await render(richGanttOf(labels, dates, lives));
+      const rowH = Math.min(45, (170 - top) / count);
       const barH = Math.min(13, Math.max(5, 0.32 * rowH));
       const mark = Math.min(8, Math.max(3.2, 0.7 * barH));
       for (const bar of barRects(r)) expect(bar.y1 - bar.y0, `${count} equipos`).toBeCloseTo(barH, 3);
@@ -1792,6 +1807,262 @@ describe("c4: las fechas de período tienen su propio hueco de 1,5 mm y ninguna 
       onRow(NAME_YS)(x))!.y)).sort((a, b) => a.left - b.left);
     expect(sameLevel[0]!.s).toBe("Actual");
     expect(sameLevel[1]!.left - sameLevel[0]!.right).toBeGreaterThanOrEqual(NAME_GAP - EPS);
+  });
+});
+
+// ---- Commit 5: medidas con el ancho real del espacio duro, hitos que no se pisan y pruebas de lo que faltaba ----
+
+/** Los hitos de las filas: rombos, triángulos y los dos trazos de cada ×; sin los de la leyenda. */
+function rowMarks(r: Rendered): Shape[] {
+  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
+  return r.shapes.filter((s) => s.y1 < legendY - 4
+    && (s.kind === "lines" || s.kind === "triangle" || (s.kind === "line" && s.lineWidth === 0.5)));
+}
+/** La caja de tinta aproximada de un texto: mayúsculas (0,72 em) arriba y descendentes (0,21 em) abajo. */
+const inkOf = (d: Draw) => ({
+  x0: d.left, x1: d.right, y0: d.y - 0.72 * d.size * PT_MM, y1: d.y + 0.21 * d.size * PT_MM,
+});
+const crosses = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a): boolean =>
+  !(a.x1 <= b.x0 + EPS || b.x1 <= a.x0 + EPS || a.y1 <= b.y0 + EPS || b.y1 <= a.y0 + EPS);
+/** Los textos que se dibujan sobre las barras y bajo los rombos de las filas (a la derecha de las etiquetas). */
+const rowTexts = (r: Rendered): Draw[] => {
+  const top = Math.min(...r.shapes.filter((s) => s.kind === "rect" && s.fill === BAND_FILL).map((s) => s.y0));
+  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
+  return r.gantt.filter((d) => d.y > top && d.y < legendY - 4 && d.left >= AXIS_X0 - EPS);
+};
+/** Una posición por paso, con coordenadas que dependen de la posición, como las de un plan con UTM. */
+function withWhere(life: readonly Spec[], whereOf: (position: number) => string, reasons: readonly string[] = []):
+  PlanGanttStep[] {
+  let position = 0;
+  let relocation = 0;
+  return life.map((spec) => {
+    if (spec[2] === "install" || spec[2] === "relocate") position++;
+    if (spec[0] && position === 0) position = 1;
+    const reason = spec[2] === "relocate" ? reasons[relocation++] ?? "Se mina" : null;
+    return { ...step(spec), where: spec[0] ? whereOf(position) : null, statusText: null, reason };
+  });
+}
+const UTM = (position: number): string => `E 34${position}${NB}178,9 · N 7${NB}654${NB}311,0`;
+/** Cada milímetro del eje son 10 días: el eje de 235 mm dura 2 350 días. */
+const spread = (offsets: readonly number[]): string[] => offsets.map((d) => plusDays("2027-01-01", d));
+function oneTeam(offsets: readonly number[], steps: readonly PlanGanttStep[], label = "Equipo 1"): PlanReportGantt {
+  return buildPlanGantt({
+    periods: spread(offsets).map((date, i) => ({ name: `P${i + 1}`, date })),
+    radars: [{ label, color: COLORS[0]!, steps }],
+  });
+}
+
+describe("c5 · F1: el texto de la página 2 se mide con el espacio duro a 0,28 em, como lo dibuja el visor", () => {
+  it("jsPDF mide U+00A0 más ancho que el espacio; el PDF lo dibuja como un espacio", () => {
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    doc.setFontSize(10);
+    const hard = doc.getTextWidth(`1${NB}2`);
+    const soft = doc.getTextWidth("1 2");
+    expect(hard).toBeGreaterThan(soft + 0.8);
+    expect(measure(`1${NB}2`, 10)).toBeCloseTo(soft, 5);
+  });
+
+  it("UTM de 6+7 cifras, 2 equipos, barra de 1 año: las coordenadas caben a 8 pt y no cae a «Posición 1»", async () => {
+    const life: Spec[] = [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP];
+    const gantt = buildPlanGantt({
+      periods: EXAMPLE_NAMES.map((name, i) => ({ name, date: EXAMPLE_DATES[i]! })),
+      radars: [0, 1].map((k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k]!, steps: withWhere(life, UTM) })),
+    });
+    const room = (photoX(gantt, 4) - photoX(gantt, 0)) - 2 - 8;
+    const where = UTM(1);
+    expect(measure(where, 8)).toBeLessThanOrEqual(room);
+    expect(measure(where, 9)).toBeGreaterThan(room);
+    const { gantt: page } = await render(gantt, "gantt-legible-c5-utm");
+    const found = page.filter((d) => d.s === where);
+    expect(found).toHaveLength(2);
+    for (const d of found) expect(d.size).toBe(8);
+    expect(page.some((d) => d.s === "Posición 1")).toBe(false);
+  });
+
+  it("instalar en una posición ya cubierta: «Cubierta · E … · N …» cabe a 8 pt con 0,3 mm de sobra", async () => {
+    const text = `Cubierta · ${WHERE_A}`;
+    const room = measure(text, 8) + 0.3;
+    const installed = { ...step(INSTALL_MINED), where: WHERE_A, statusText: "Cubierta" };
+    const moved = { ...step(RELOCATE), where: WHERE_B, reason: "Se mina" };
+    const steps = [installed, moved, { ...step(KEEP), where: WHERE_B }];
+    const gantt = oneTeam([0, Math.round((room + 2 + 8) * 10), 2350], steps);
+    // Medido con el espacio duro a 0,53 em el texto no cabría: son dos separadores de miles.
+    expect(room - measure(text, 8)).toBeLessThan(0.5);
+    const { gantt: page } = await render(gantt);
+    expect(page.filter((d) => d.s === text).map((d) => d.size)).toEqual([8]);
+    expect(page.some((d) => d.s === "Cubierta")).toBe(false);
+  });
+
+  it("todo texto de coordenadas queda centrado en el espacio de su barra, con su ancho real", async () => {
+    const gantt = exampleGantt();
+    const { gantt: page } = await render(gantt);
+    const marked = (row: number, photo: number): number =>
+      gantt.rows[row]!.milestones.some((m) => m.photo === photo) ? MARK / 2 : 0;
+    const cases: [string, number, number, number][] = [[WHERE_A, 0, 0, 4], [WHERE_B, 0, 4, 8], [WHERE_C, 1, 0, 8]];
+    for (const [where, row, from, to] of cases) {
+      const d = page.find((x) => x.s === where)!;
+      const x1 = photoX(gantt, from);
+      const x2 = photoX(gantt, to);
+      const room = x2 - x1 - 2 - marked(row, from) - marked(row, to);
+      const center = x1 + marked(row, from) + 1 + room / 2;
+      expect((d.left + d.right) / 2, where).toBeCloseTo(center, 2);
+    }
+  });
+});
+
+describe("c5 · F5: el hito no pasa de la distancia al hito vecino de su fila menos 1 mm", () => {
+  const A = `E 1${NB}100,0 · N 1${NB}100,0`;
+  const at = (spec: Spec): PlanGanttStep =>
+    ({ ...step(spec), where: A, reason: spec[2] === "relocate" ? "Se mina" : null });
+  const side = (r: Rendered): number[] => rowMarks(r).map((m) => +(m.x1 - m.x0).toFixed(3));
+
+  it("dos hitos a 7 mm: los rombos miden 6 mm, y no se pisan", async () => {
+    const gantt = oneTeam([0, 600, 670, 1200, 2350], [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)]);
+    const apart = (gantt.photos[2]!.at - gantt.photos[1]!.at) * (AXIS_X1 - AXIS_X0);
+    expect(apart).toBeCloseTo(7, 1);
+    const r = await render(gantt);
+    const expected = Math.min(0.7 * BAR_HEIGHT, apart - 1);
+    for (const w of side(r)) expect(w).toBeCloseTo(expected, 2);
+    const marks = rowMarks(r).sort((a, b) => a.x0 - b.x0);
+    marks.slice(1).forEach((m, k) => expect(m.x0).toBeGreaterThanOrEqual(marks[k]!.x1 - EPS));
+  });
+
+  it("la distancia más corta de cualquier fila fija el hito de todas las filas", async () => {
+    const near2 = [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)];
+    const far = [at(INSTALL), at(KEEP), at(KEEP), at(KEEP), at(KEEP)];
+    const gantt = buildPlanGantt({
+      periods: spread([0, 600, 670, 1200, 2350]).map((date, i) => ({ name: `P${i + 1}`, date })),
+      radars: [
+        { label: "Equipo 1", color: COLORS[0]!, steps: far }, { label: "Equipo 2", color: COLORS[1]!, steps: near2 },
+      ],
+    });
+    const r = await render(gantt);
+    expect(new Set(side(r)).size).toBe(1);
+    expect(side(r)[0]).toBeCloseTo(6, 1);
+  });
+
+  it("dos reubicaciones a 4 mm (un mes y medio): el hito baja al mínimo de 3,2 mm y quedan separados", async () => {
+    const gantt = oneTeam([0, 1100, 1140, 1500, 2350],
+      [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)]);
+    const r = await render(gantt);
+    for (const w of side(r)) expect(w).toBeCloseTo(3.2, 3);
+    const marks = rowMarks(r).sort((a, b) => a.x0 - b.x0);
+    marks.slice(1).forEach((m, k) => expect(m.x0, `hito ${k + 1}`).toBeGreaterThanOrEqual(marks[k]!.x1 - EPS));
+  });
+
+  it("sin dos hitos en una misma fila, o con todos a más de 9 mm, el hito mide lo de siempre (8 mm)", async () => {
+    const lone = oneTeam([0, 1000, 2350], [at(INSTALL), at(KEEP), at(KEEP)]);
+    const spaced = oneTeam([0, 600, 1200, 2350], [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP)]);
+    for (const gantt of [lone, spaced]) for (const w of side(await render(gantt))) expect(w).toBeCloseTo(8, 3);
+  });
+
+  it("hitos de filas distintas en la misma foto no cuentan: no hay distancia entre filas", async () => {
+    const gantt = ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
+    for (const w of side(await render(gantt))) expect(w).toBeCloseTo(8, 3);
+  });
+});
+
+describe("c5 · F10: lo que las pruebas no protegían (B3, W4, G5, R3, R7, W1, W3)", () => {
+  /** Cuatro barras seguidas con hito en los dos extremos y el texto al límite: sobran 0,3 mm de espacio. */
+  function tightGantt(): PlanReportGantt {
+    const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
+    const rooms = [measure(whereOf(1), 10), measure(whereOf(2), 9), measure(whereOf(3), 12), measure(whereOf(4), 8)];
+    const days = rooms.map((room) => Math.round((room + 0.3 + 2 + 8) * 10));
+    const offsets = [0, ...days.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], [])];
+    const steps = withWhere([INSTALL, RELOCATE, RELOCATE, RELOCATE, RELOCATE, KEEP], (p) => whereOf(Math.min(p, 4)));
+    return oneTeam([...offsets, 2350], steps);
+  }
+
+  it("B3: ningún texto de una barra toca un hito, ni con el texto al límite ni en el ejemplo ni con UTM", async () => {
+    const utm = buildPlanGantt({
+      periods: EXAMPLE_NAMES.map((name, i) => ({ name, date: EXAMPLE_DATES[i]! })),
+      radars: [0, 1].map((k) => ({
+        label: `Equipo ${k + 1}`, color: COLORS[k]!,
+        steps: withWhere([INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP], UTM),
+      })),
+    });
+    let texts = 0;
+    for (const gantt of [tightGantt(), exampleGantt(), utm]) {
+      const r = await render(gantt);
+      const marks = rowMarks(r);
+      expect(marks.length).toBeGreaterThan(0);
+      for (const d of rowTexts(r).filter((x) => x.s.includes("·") || /^Posición/.test(x.s))) {
+        texts++;
+        for (const m of marks) expect(crosses(inkOf(d), m), `«${d.s}» y un hito en ${m.x0.toFixed(1)}`).toBe(false);
+      }
+    }
+    expect(texts).toBeGreaterThan(6);
+  });
+
+  it("W4: cada hito se dibuja después de la barra que cruza", async () => {
+    const lives: Spec[][] = [
+      [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, PENDING, BAD],
+      [INSTALL, KEEP, KEEP, RETIRE, OUT, INSTALL, KEEP, KEEP, KEEP],
+    ];
+    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
+    const bars = barRects(r);
+    let pairs = 0;
+    for (const mark of rowMarks(r)) {
+      const under = bars.filter((b) => b.x0 - EPS <= centerX(mark) && centerX(mark) <= b.x1 + EPS
+        && Math.abs(centerY(b) - centerY(mark)) < 1);
+      for (const bar of under) {
+        pairs++;
+        expect(r.shapes.indexOf(bar), `hito en ${centerX(mark).toFixed(1)}`).toBeLessThan(r.shapes.indexOf(mark));
+      }
+    }
+    expect(pairs).toBeGreaterThan(5);
+  });
+
+  it("G5: con 8 equipos y dos niveles de rótulos la barra mide 5 mm y el hito 3,5 mm", async () => {
+    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 9));
+    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
+    for (const h of bandHeights(r)) expect(h).toBeCloseTo((170 - 55) / 8, 3);
+    for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeCloseTo(5, 3);
+    for (const d of rowDiamonds(r)) expect(d.x1 - d.x0).toBeCloseTo(3.5, 3);
+  });
+
+  it("R3: con 3 equipos y dos niveles (filas de 38,3 mm) el motivo es de 10 pt", async () => {
+    const lives = Array.from({ length: 3 }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]);
+    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
+    for (const h of bandHeights(r)) expect(h).toBeCloseTo(115 / 3, 3);
+    const reasons = r.gantt.filter((d) => d.s === "Se mina");
+    expect(reasons).toHaveLength(3);
+    for (const d of reasons) expect(d.size).toBe(10);
+  });
+
+  it("R7: con tres motivos en una fila, el de en medio se omite y el tercero se dibuja tras el primero", async () => {
+    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE, RELOCATE, KEEP], () => `E 1${NB}100,0 · N 1${NB}100,0`,
+      ["Se mina", "Sin datos", "Se mina"]);
+    // Los rombos van a 10 y a 22 mm del primero: el segundo choca con el primero y el tercero no.
+    const gantt = oneTeam([0, 800, 1200, 1300, 1420, 2350], steps);
+    const apart = (gantt.photos[3]!.at - gantt.photos[2]!.at) * (AXIS_X1 - AXIS_X0);
+    expect(apart).toBeLessThan((measure("Se mina", 10) + measure("Sin datos", 10)) / 2 + 1.5);
+    const { gantt: page } = await render(gantt);
+    const drawn = page.filter((d) => ["Se mina", "Sin datos"].includes(d.s) && d.size === 10);
+    expect(drawn.map((d) => d.s)).toEqual(["Se mina", "Se mina"]);
+    const third = drawn[1]!;
+    expect(third.left).toBeGreaterThanOrEqual(drawn[0]!.right + 1.5 - EPS);
+    expect((third.left + third.right) / 2).toBeCloseTo(photoX(gantt, 4), 2);
+  });
+
+  it("W1: el nombre del equipo, aunque sea muy largo, termina antes del eje", async () => {
+    const steps = withWhere([INSTALL, KEEP, KEEP], () => `E 1${NB}100,0 · N 1${NB}100,0`);
+    for (const label of ["W".repeat(60), "Radar interferométrico del sector norte de la mina"]) {
+      const { gantt: page } = await render(oneTeam([0, 1000, 2350], steps, label));
+      const name = page.find((d) => d.size >= 8 && d.left < AXIS_X0 && d.y > 60 && d.s !== "Posición operativa"
+        && d.left >= M + 4 - EPS)!;
+      expect(name.right).toBeLessThanOrEqual(M + 4 + 25 + EPS);
+      expect(name.right).toBeLessThan(AXIS_X0);
+    }
+  });
+
+  it("W3: cada fila lleva su franja de color a la izquierda", async () => {
+    const gantt = exampleGantt();
+    const r = await render(gantt);
+    const stripes = r.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && near(s.x0, M + 0.8)
+      && near(s.x1 - s.x0, 1.2));
+    expect(stripes.map((s) => s.fill)).toEqual(gantt.rows.map((row) => row.color));
+    stripes.forEach((s, k) => expect(centerY(s)).toBeCloseTo(rowCenter(r.gantt, k), 3));
   });
 });
 

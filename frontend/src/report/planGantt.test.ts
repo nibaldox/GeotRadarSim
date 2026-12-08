@@ -742,3 +742,36 @@ describe("coordenadas, estado y motivo con un plan real (terrenos distintos por 
     expect(row.milestones.map((m) => [m.photo, m.kind, m.reason])).toEqual([[0, "install", null], [2, "retire", null]]);
   });
 });
+
+describe("coordenadas del límite: el cero negativo y las posiciones no finitas (B6 y B7 de la revisión)", () => {
+  /** Un equipo instalado en el período 0 y copiado hasta el final; las coordenadas las fija la prueba. */
+  const model = (x: number, y: number) => buildPlanReportModel(realInput([stay(0, x, y)]));
+
+  it("B6: una coordenada entre −0,05 y 0 dice «0,0», sin signo, en la Gantt, la página 3 y la del período", () => {
+    const built = model(-0.04, 120.04);
+    const bar = built.gantt.rows[0]!.bars[0]!;
+    expect(bar.where).toBe("E 0,0 · N 120,0");
+    expect(built.timeline.events[0]).toBe("Equipo 1: instalar en «Actual» → Este 0,0, Norte 120,0");
+    expect(built.periods[0]!.rows[0]!.position).toEqual({ x: -0.04, y: 120.04 });
+    expect(formatPlanCoord(-0.04)).toBe("0,0");
+    expect(bar.where).not.toContain("-0,0");
+  });
+
+  it("B6: −0,06 sí lleva signo y se redondea a un decimal igual en las tres superficies", () => {
+    const built = model(-0.06, 1234700.449);
+    expect(built.gantt.rows[0]!.bars[0]!.where).toBe("E -0,1 · N 1\u00a0234\u00a0700,4");
+    expect(built.timeline.events[0]).toContain("Este -0,1, Norte 1\u00a0234\u00a0700,4");
+  });
+
+  it("B7: una coordenada no finita deja la barra sin `where`, y ninguna página escribe NaN ni Infinity", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const built = model(bad, 150);
+      const row = built.gantt.rows[0]!;
+      expect(row.bars.length).toBeGreaterThan(0);
+      for (const bar of row.bars) expect(bar.where).toBeNull();
+      const all = JSON.stringify([built.gantt, built.timeline, built.periods.map((p) => p.rows)]);
+      expect(all).not.toMatch(/NaN|Infinity|undefined/);
+      expect(all).not.toContain("E Sin datos");
+    }
+  });
+});
