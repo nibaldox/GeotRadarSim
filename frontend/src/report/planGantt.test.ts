@@ -1449,3 +1449,38 @@ describe("B8: la Gantt nombra a los equipos por su número, como el resto del PD
     expect(model.timeline.rows.map((r) => r.cells[0])).toEqual(["Equipo 2", "Equipo 3"]);
   });
 });
+
+describe("brechas de las mutaciones de los revisores (commit 6): A15 y A22", () => {
+  const at = (
+    milestone: PlanGanttMilestoneKind | null, where: string, extra: Partial<PlanGanttStep> = {},
+  ): PlanGanttStep => ({ installed: true, operational: true, milestone, where, cota: 900, ...extra });
+  const dates = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01"];
+  const periods = dates.map((date, i) => ({ name: `P${i + 1}`, date }));
+  const team = (k: number, steps: PlanGanttStep[]) => ({ label: `Equipo ${k}`, color: `#00000${k}`, steps });
+
+  it("A15: los traslados salen ordenados por foto y, en la misma foto, por equipo", () => {
+    const gantt = buildPlanGantt({
+      periods,
+      radars: [
+        team(1, [at("install", "A"), at(null, "A"), at(null, "A"), at("relocate", "B", { reason: "Se mina" })]),
+        team(2, [
+          at("install", "C"), at("relocate", "D", { reason: "Cambio planificado" }), at(null, "D"), at(null, "D"),
+        ]),
+        team(3, [at("install", "E"), at("relocate", "F", { reason: "Se mina" }), at(null, "F"), at(null, "F")]),
+      ],
+    });
+    expect(gantt.moves.map((m) => [m.photo, m.team])).toEqual([[1, 1], [1, 2], [3, 0]]);
+  });
+
+  it("A22: una cota que no es finita se descarta: la fila queda sin nombre de cota", () => {
+    for (const cota of [Infinity, -Infinity, NaN]) {
+      const gantt = buildPlanGantt({
+        periods,
+        radars: [team(1, [
+          at("install", "A", { cota }), at(null, "A", { cota }), at(null, "A", { cota }), at(null, "A", { cota }),
+        ])],
+      });
+      expect(gantt.locations.map((l) => l.name), `cota ${cota}`).toEqual([null]);
+    }
+  });
+});
