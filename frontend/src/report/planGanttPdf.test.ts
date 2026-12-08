@@ -2789,6 +2789,11 @@ describe("U · casos de evidencia visual (con GANTT_PDF_DIR escriben los PDF)", 
       uLife(10, [{ where: UA, from: 1, to: 1, entry: "install" }], 2),
       uLife(10, [{ where: UA, from: 2, to: 9, entry: "install" }]),
     ])],
+    ["alpha-1-pendiente-y-reubicar", () => uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 5, entry: "install", bad: [3, "Minada"] },
+        { where: UB, from: 6, to: 8, entry: "relocate", reason: "Se mina", left: "Minada" }]),
+      uLife(9, [{ where: UC, from: 0, to: 8, entry: "install" }]),
+    ])],
     ["alpha-2-mismo-punto-otro-banco", () => uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
       uLife(9, [{ where: UA, from: 0, to: 8, entry: "install" }]),
       uLife(9, [{ where: UA, from: 4, to: 8, entry: "install", cota: 958 }]),
@@ -2802,5 +2807,39 @@ describe("U · casos de evidencia visual (con GANTT_PDF_DIR escriben los PDF)", 
     const gantt = make();
     const r = await render(gantt, name);
     expectSafeSheets(r, gantt, name);
+  });
+});
+
+describe("brechas de las mutaciones de los revisores (commit 5): B-M42 y B-M41", () => {
+  it("B-M42: un texto que pisaría a otro ya dibujado va al lugar siguiente y los dos quedan separados", async () => {
+    // Fotos 1 y 2 a 56 y 99 mm. El motivo del primer traslado no cabe a la izquierda de su flecha (saldría del eje) y
+    // va a su derecha, hasta cerca de los 92 mm. El del segundo, a la izquierda de la suya, caería sobre la cola del
+    // primero sin tocar su flecha: solo lo frena el texto ya dibujado, así que va al otro lado de su flecha.
+    const days = (n: number): string => new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10);
+    const g = uGantt(["A", "B", "C", "D"], [days(0), days(100), days(530), days(2350)], [
+      uLife(4, [{ where: UA, from: 0, to: 0, entry: "install" },
+        { where: UB, from: 1, to: 3, entry: "relocate", reason: "Cubierta por relleno" }]),
+      uLife(4, [{ where: UA, from: 1, to: 1, entry: "install" },
+        { where: UC, from: 2, to: 3, entry: "relocate", reason: "Se mina" }]),
+    ]);
+    expect(g.moves.map((m) => [m.team, m.photo, m.from, m.to])).toEqual([[0, 1, 0, 1], [1, 2, 0, 2]]);
+    const sheet = sheetOf(await render(g), 2, g.locations.length);
+    const [first] = uTextsOf(sheet, "Cubierta por relleno");
+    const [second] = uTextsOf(sheet, "Se mina");
+    expect(first!.left).toBeCloseTo(uPhotoX(g, 1) + 1.2, 3);
+    // A la izquierda de su flecha, el segundo empezaría antes de donde termina el primero.
+    expect(first!.right).toBeGreaterThan(uPhotoX(g, 2) - 1.2 - (second!.right - second!.left));
+    expect(uCut(uInk(first!), uInk(second!))).toBe(false);
+    expect(second!.left).toBeCloseTo(uPhotoX(g, 2) + 1.2, 3);
+    expect(noticeCount(sheet)).toBe(0);
+  });
+
+  it("B-M41: ningún texto de un traslado pasa del margen derecho, aunque sea el único lugar libre", async () => {
+    // Un intercambio en la última foto (x = 281 mm): a la derecha de la flecha, «Se mina» llegaría a unos 294 mm.
+    const swap = swapGantt(true);
+    const sheet = sheetOf(await render(swap), 2, 2);
+    const texts = moveTextsOf(sheet);
+    for (const d of texts) expect(d.right, `«${d.s}» pasa del margen`).toBeLessThanOrEqual(W - M + EPS);
+    expect(texts.length + noticeCount(sheet)).toBe(2);
   });
 });
