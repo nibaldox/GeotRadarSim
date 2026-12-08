@@ -15,6 +15,7 @@ GeotRadarSim is a geometric terrain-analysis aid, not a validated radar or radio
 - [LOS metrics](#los-metrics)
 - [Geometric quality layers (geometric-v2)](#geometric-quality-layers-geometric-v2)
 - [Area to monitor and placement suggestion](#area-to-monitor-and-placement-suggestion)
+- [Radar plan by pit periods](#radar-plan-by-pit-periods)
 - [Exports](#exports)
 - [Bundled radar profiles](#bundled-radar-profiles)
 - [Terrain input and gridding](#terrain-input-and-gridding)
@@ -156,6 +157,77 @@ propagation model or validated radar quality.
   - For the visibility and incidence objectives, the greedy selection guarantees at least 63 % of the optimum
     (`1 − 1/e`); there is no such guarantee for projection. The default time budget is 90 seconds and the calculation
     can be stopped with **Detener**. A result is discarded if the terrain, the band policy or the area changes.
+
+## Radar plan by pit periods
+
+The collapsible **Planificación** (planning) section plans where each radar goes as the pit is excavated. A **period**
+is one topography of the same pit, with a name (up to 60 characters), an optional date and one terrain; a plan holds up
+to 10 periods and 8 radars (**Equipo n**, a stable identity across periods). All periods share one grid resolution and
+one local coordinate frame; the app does not reproject terrains. It is a geometric aid for placement, not a mine plan:
+it does not schedule excavation, model benches or slope stability, and it does not calculate signal, SNR or detection
+probability. The topographies of future periods are assumptions made by whoever prepares them.
+
+### Example plan
+
+**Plan de ejemplo** (example plan) loads nine synthetic periods, «Actual», «T1», «T2», «T3», «Año 1» to «Año 5», and
+two radars on synthetic topographies with benches and ramps. «Actual» is the first day of the current month and the
+others fall 3, 6, 9, 12, 24, 36, 48 and 60 months later. «Equipo 1» starts on the suggested crest, which is mined in
+«Año 1»: earlier periods warn «Se mina en Año 1» and the radar is relocated in «Año 1». «Equipo 2» stays operational
+at its position throughout. **Nuevo plan** (new plan) starts empty.
+
+### State of a radar in a period
+
+Each installed radar is compared with the terrain of each period using the **Umbral de minado (m)** (mining threshold,
+2 m by default, from 0.1 m to 50 m). The comparison is strict: a change equal to the threshold is still **Operativa**.
+The other states are **Minada: reubicar** (ground lower than the installation elevation by more than the threshold),
+**Cubierta por relleno: reubicar** (higher by more than the threshold), **Sin datos: reubicar**, **Fuera del terreno:
+reubicar**, **Sin instalar** and **Sin terreno**. Figures are shown for operational radars only. **Cobertura útil**
+uses the same useful-coverage metric as **Resultados**; the network's value («Red (unión)») appears on each period row
+as `red x %`. A figure that does not match the current configuration reads **Sin calcular**.
+
+### What it produces
+
+- **Calcular todos** (compute all) calculates every period with a terrain whose figures are missing or outdated, on a
+  channel of its own: it does not change the history, the active terrain or the viewer.
+- Clicking a period shows it in the viewer. That makes its terrain the active terrain, so it clears the history, the
+  radar position, the deployed radars and the area drawn in the viewer (the app asks first when the history has
+  entries that do not match the period). The operational radars' coverage is then calculated and painted.
+  **Analizar en el visor** (analyse in the viewer) runs the normal analysis of each operational radar of that period;
+  each result enters the history as **R n**.
+- **PDF del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: a title page, the Gantt chart, a timeline of
+  installations and relocations, one map page per period with its figures, and an annex with definitions and limits.
+  It is for internal use and contains location coordinates.
+- **CSV del plan** creates one row per period and radar, plus a «Red (unión)» row per period.
+- **Guardar plan** (save plan) downloads the editable plan as JSON, with a SHA-256 fingerprint for each terrain. It
+  stores neither the terrain grids nor results. **Abrir plan** (open plan) reads it back after confirmation; terrains
+  loaded from a file must be chosen again.
+
+### Reading the Gantt chart
+
+The page «Carta Gantt de los equipos» comes right after the title page. Each period is a snapshot of the pit at its
+date; the time axis is to scale when every period has a date and evenly spaced otherwise.
+
+- **Row.** One row per location, not per radar. It is named by the installation elevation («Cota 964 m») with the
+  coordinates below. The same coordinates at another elevation, as happens after mining, are another row.
+- **Bar.** It shows which radar occupies the location and for how long («Equipo 1 · 12 meses»). A bar that starts where
+  the radar is not operational is drawn faded.
+- **Arrow and reason.** An arrow marks each move to another location with its reason («Se mina», «Cubierta por
+  relleno», «Sin datos del terreno», «Fuera del terreno» or «Cambio planificado»). When the long arrow would cross
+  another row's marker, or the destination is on another sheet, it is a short arrow with a text: «pasa a …».
+- **Hatching.** A location that was left because it no longer served is hatched from the move, with the snapshot where
+  it stopped serving («Minada en Año 1»). The plan does not evaluate that position again afterwards.
+- **«Libre».** A dashed box says that a location stays empty until another radar arrives.
+- **Continuation sheets.** With more than 9 locations the chart goes on to further sheets with the same axis and title
+  «Carta Gantt de los equipos (continuación)». A move to another sheet says «pasa a …, pág. N» and the arrival says
+  «Viene de la pág. N». What does not fit is counted under the legend, which also lists every radar.
+
+### Limits of the plan
+
+- Figures are calculated one period at a time; a plan with many radars and a full 360° sweep can take a long time
+  (**Cancelar** stops it).
+- Each period has at most one area to monitor. Scan time per period, costs, access and power are not included.
+- The suggestion looks only at the periods already in the plan; it does not optimise positions across periods.
+- The plan is not saved automatically in the browser; use **Guardar plan**.
 
 ## Exports
 

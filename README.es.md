@@ -35,18 +35,24 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 
 ## Qué hace
 
-- Estima el tiempo de escaneo de la pared a partir del arco visible y del tiempo configurable; en una red en paralelo cuenta el radar más lento.
-
 - **Línea de visión por celda.** Cada celda del terreno se clasifica como visible, en sombra, fuera de rango, fuera
   del campo de visión o sin datos, según la posición y los límites del radar que configures.
 - **Capas de calidad.** Las celdas visibles se pintan por incidencia superficial o por la proyección de un movimiento
   supuesto de máxima pendiente, con bandas de calidad ajustables.
+- **Tiempo de escaneo de la pared.** Se estima a partir del arco visible y del tiempo configurable; en una red en
+  paralelo cuenta el radar más lento.
 - **Área a monitorear.** Dibujas un polígono sobre el terreno y ves qué parte es visible y qué parte tiene cobertura
   útil.
 - **Sugerencia de ubicación.** «Sugerir ubicación» propone de 1 a 4 posiciones de radar y comprueba cada una con el
   cálculo completo de línea de visión.
 - **Varios radares.** Combinas análisis del historial para ver la cobertura conjunta.
-- **Plan de radares por períodos.** Planifica dónde va cada radar en hasta diez topografías del rajo: marca las posiciones que se minan o quedan cubiertas por relleno, sugiere reubicaciones y genera un PDF, un CSV y un plan JSON editable.
+- **Plan de radares por períodos.** Compara hasta diez topografías del rajo y muestra, para cada radar y período, si su
+  posición sigue siendo útil: marca las posiciones que se minan, quedan cubiertas por relleno o sin datos, y sugiere
+  reubicaciones. Suma la cobertura útil de la red por período y genera un PDF «Plan de monitoreo» con una carta Gantt por
+  ubicación, un CSV y un plan JSON editable.
+  [Cómo funciona](#planifica-los-radares-por-períodos-del-rajo).
+- **Identidad estable del análisis.** Un análisis conserva su nombre y su color (**R 3**) en el historial, el visor,
+  **Resultados**, el informe y el CSV.
 - **Informe y exportes.** «Informe para reunión» genera un PDF con portada 3D, tabla de radares y mapas; también hay
   PDF técnico, CSV y PNG.
 
@@ -61,6 +67,46 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 6. Presiona **Informe para reunión**, al pie de la barra lateral, para descargar el PDF.
 
 Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**.
+
+## Planifica los radares por períodos del rajo
+
+El plan compara hasta diez topografías del mismo rajo (períodos) y muestra cuándo una posición de radar deja de servir.
+Es una ayuda de ubicación, no un plan minero: no programa la excavación ni calcula señal.
+
+1. Abre la aplicación, despliega **Planificación** en la barra lateral y presiona **Plan de ejemplo**. Carga nueve
+   períodos sintéticos, desde «Actual» (el primer día del mes en curso) hasta «Año 5» (cinco años después), y dos
+   radares, «Equipo 1» y «Equipo 2».
+2. Presiona **Calcular todos**. Cada fila de período muestra sus radares operativos y la cobertura útil de la red
+   (`red x %`).
+3. Haz clic en un período, o en un botón de la barra al pie del visor, para verlo: el visor pinta la cobertura de sus
+   radares operativos. En los períodos anteriores, el detalle de «Equipo 1» avisa «Se mina en Año 1».
+4. En el detalle del período que estás viendo, presiona **Analizar en el visor**. Cada radar operativo entra al
+   historial como **R n**.
+5. Presiona **PDF del plan** para descargar el «Plan de monitoreo». Al lado están **CSV del plan** y **Guardar plan**
+   (un JSON editable).
+
+<p align="center">
+  <img src="./docs/readme/plan-periods.png" width="100%" alt="La sección «Planificación» con el plan de ejemplo: nueve períodos desde «Actual» hasta «Año 5», cada fila con sus radares operativos y la cobertura útil de la red, y los dos radares «Equipo 1» y «Equipo 2» con su estado. El visor 3D muestra el rajo sintético pintado por incidencia con los dos marcadores de radar, y la barra de períodos al borde inferior.">
+</p>
+
+<p align="center">
+  <img src="./docs/readme/plan-gantt.png" width="100%" alt="Página «Carta Gantt de los equipos» del PDF «Plan de monitoreo» del plan de ejemplo, con tres filas nombradas por su cota. En «Cota 964 m», «Equipo 1 · 12 meses» y un tramo rayado «Minada en Año 1»; una flecha rotulada «Se mina» lleva a «Cota 989 m», donde sigue «Equipo 1 · 48 meses». En «Cota 954 m», «Equipo 2 · 60 meses».">
+</p>
+
+<p align="center"><sub>Las dos imágenes usan el rajo sintético incluido. La página del PDF es la «Carta Gantt de los equipos».</sub></p>
+
+Cómo leer la carta Gantt:
+
+- **Una fila por ubicación, no por radar.** Cada fila lleva su cota («Cota 964 m») y debajo sus coordenadas, así un radar
+  que se traslada no se lee como uno que se queda. Cada período es una foto del rajo en su fecha.
+- **La barra dice qué radar y por cuánto tiempo** («Equipo 1 · 12 meses»). Una **flecha** marca cada traslado a otra
+  ubicación y dice su motivo («Se mina»).
+- **El tramo rayado** marca una ubicación que se dejó porque ya no servía, con la foto en que dejó de servir
+  («Minada en Año 1»). **«Libre»** indica que una ubicación queda vacía hasta que llegue otro radar.
+- Si la carta no cabe en una hoja, sigue en hojas de continuación con el mismo eje; un traslado a otra hoja dice
+  «pasa a …, pág. N» y la llegada «Viene de la pág. N».
+
+Más detalle en la [referencia técnica](docs/tecnico.md#plan-de-radares-por-períodos-del-rajo).
 
 ## Cómo funciona
 
@@ -120,8 +166,6 @@ cargo test --locked
 - [ ] Etiquetas de curvas de nivel en el visor
 - [ ] Visualización del cono del haz del radar
 - [ ] Importar y exportar la configuración de una red de radares (JSON)
-- [x] Perfiles de radar personalizados guardados
-- [ ] Diseño para móviles
 
 ## Contribuir
 

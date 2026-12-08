@@ -15,6 +15,7 @@ validado. **No** calcula ni mide SNR, potencia recibida, probabilidad de detecci
 - [Métricas de LOS](#métricas-de-los)
 - [Capas de calidad geométrica (geometric-v2)](#capas-de-calidad-geométrica-geometric-v2)
 - [Área a monitorear y sugerencia de ubicación](#área-a-monitorear-y-sugerencia-de-ubicación)
+- [Plan de radares por períodos del rajo](#plan-de-radares-por-períodos-del-rajo)
 - [Exportes](#exportes)
 - [Perfiles de radar incluidos](#perfiles-de-radar-incluidos)
 - [Entrada y grillado del terreno](#entrada-y-grillado-del-terreno)
@@ -155,6 +156,77 @@ modelo de propagación ni una calidad de radar validada.
     (`1 − 1/e`); para proyección no existe esa garantía. El presupuesto de tiempo por defecto es de 90 segundos y el
     cálculo se puede detener con **Detener**. El resultado se descarta si cambia el terreno, la política de bandas o
     el área.
+
+## Plan de radares por períodos del rajo
+
+La sección plegable **Planificación** planifica dónde va cada radar a medida que se excava el rajo. Un **período** es una
+topografía del mismo rajo, con un nombre (hasta 60 caracteres), una fecha opcional y un terreno; un plan admite hasta 10
+períodos y 8 radares (**Equipo n**, una identidad estable entre períodos). Todos los períodos comparten una resolución de
+grilla y un marco local de coordenadas; la aplicación no reproyecta los terrenos. Es una ayuda geométrica de ubicación,
+no un plan minero: no programa la excavación, no modela bancos ni estabilidad de taludes, y no calcula señal, SNR ni
+probabilidad de detección. Las topografías de los períodos futuros son supuestos de quien las prepara.
+
+### Plan de ejemplo
+
+**Plan de ejemplo** carga nueve períodos sintéticos, «Actual», «T1», «T2», «T3», «Año 1» a «Año 5», y dos radares sobre
+topografías sintéticas con bancos y rampas. «Actual» es el primer día del mes en curso y los demás caen 3, 6, 9, 12, 24,
+36, 48 y 60 meses después. «Equipo 1» parte en la cresta sugerida, que se mina en «Año 1»: los períodos anteriores
+avisan «Se mina en Año 1» y el radar se reubica en «Año 1». «Equipo 2» sigue operativo en su posición durante todo el
+plan. **Nuevo plan** parte vacío.
+
+### Estado de un radar en un período
+
+Cada radar instalado se compara con el terreno de cada período usando el **Umbral de minado (m)** (2 m por defecto, de
+0,1 m a 50 m). La comparación es estricta: un cambio igual al umbral sigue siendo **Operativa**. Los otros estados son
+**Minada: reubicar** (el terreno está más bajo que la cota de instalación por más del umbral), **Cubierta por relleno:
+reubicar** (más alto por más del umbral), **Sin datos: reubicar**, **Fuera del terreno: reubicar**, **Sin instalar** y
+**Sin terreno**. Las cifras se muestran solo para los radares operativos. **Cobertura útil** usa la misma métrica de
+cobertura útil que **Resultados**; el valor de la red («Red (unión)») aparece en cada fila de período como `red x %`.
+Una cifra que no coincide con la configuración vigente dice **Sin calcular**.
+
+### Qué produce
+
+- **Calcular todos** calcula cada período con terreno cuyas cifras faltan o están desactualizadas, en un canal propio:
+  no cambia el historial, el terreno activo ni el visor.
+- Al hacer clic en un período se ve en el visor. Eso hace de su terreno el terreno activo, así que borra el historial,
+  la posición del radar, los radares desplegados y el área dibujada en el visor (la aplicación pregunta antes si el
+  historial tiene entradas que no corresponden al período). Luego se calcula y se pinta la cobertura de sus radares
+  operativos. **Analizar en el visor** ejecuta el análisis normal de cada radar operativo de ese período; cada resultado
+  entra al historial como **R n**.
+- **PDF del plan** crea `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: una portada, la carta Gantt, una línea de tiempo de
+  instalaciones y reubicaciones, una página de mapa por período con sus cifras, y un anexo con definiciones y límites.
+  Es de uso interno y contiene coordenadas de ubicación.
+- **CSV del plan** crea una fila por período y radar, más una fila «Red (unión)» por período.
+- **Guardar plan** descarga el plan editable como JSON, con una huella SHA-256 de cada terreno. No guarda las grillas
+  de terreno ni los resultados. **Abrir plan** lo lee de vuelta tras una confirmación; los terrenos cargados desde un
+  archivo hay que elegirlos otra vez.
+
+### Cómo leer la carta Gantt
+
+La página «Carta Gantt de los equipos» va justo después de la portada. Cada período es una foto del rajo en su fecha; el
+eje de tiempo va a escala cuando todos los períodos tienen fecha y con espaciado uniforme si no.
+
+- **Fila.** Una fila por ubicación, no por radar. Lleva el nombre de la cota de instalación («Cota 964 m») y debajo las
+  coordenadas. Las mismas coordenadas a otra cota, como ocurre después de minar, son otra fila.
+- **Barra.** Dice qué radar ocupa la ubicación y por cuánto tiempo («Equipo 1 · 12 meses»). Una barra que parte donde el
+  radar no está operativo se dibuja atenuada.
+- **Flecha y motivo.** Una flecha marca cada traslado a otra ubicación con su motivo («Se mina», «Cubierta por relleno»,
+  «Sin datos del terreno», «Fuera del terreno» o «Cambio planificado»). Cuando la flecha larga cruzaría el marcador de
+  otra fila, o el destino está en otra hoja, es una flecha corta con un texto: «pasa a …».
+- **Rayado.** Una ubicación que se dejó porque ya no servía queda rayada desde el traslado, con la foto en que dejó de
+  servir («Minada en Año 1»). El plan no vuelve a evaluar esa posición después.
+- **«Libre».** Un recuadro discontinuo indica que una ubicación queda vacía hasta que llegue otro radar.
+- **Hojas de continuación.** Con más de 9 ubicaciones la carta sigue en otras hojas con el mismo eje y el título «Carta
+  Gantt de los equipos (continuación)». Un traslado a otra hoja dice «pasa a …, pág. N» y la llegada dice «Viene de la
+  pág. N». Lo que no cabe se cuenta bajo la leyenda, que también lista todos los radares.
+
+### Límites del plan
+
+- Las cifras se calculan un período a la vez; un plan con muchos radares y un barrido completo de 360° puede tardar
+  mucho (**Cancelar** lo detiene).
+- Cada período tiene a lo más un área a monitorear. No incluye tiempo de escaneo por período, costos, accesos ni energía.
+- La sugerencia mira solo los períodos que ya están en el plan; no optimiza posiciones entre períodos.
+- El plan no se guarda solo en el navegador; usa **Guardar plan**.
 
 ## Exportes
 

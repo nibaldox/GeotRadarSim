@@ -35,17 +35,23 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 
 ## What it does
 
-- Estimates wall scan time from the visible azimuth arc and configurable scan time; parallel networks take the slowest radar.
-
 - **Line of sight per cell.** Each terrain cell is classified as visible, in shadow, out of range, outside the field
   of view or without data, for the radar position and limits you set.
 - **Quality layers.** Visible cells are painted by surface incidence or by the projection of an assumed
   maximum-slope movement, with quality bands you can adjust.
+- **Wall scan time.** Estimated from the visible azimuth arc and a configurable scan time; a parallel network counts the
+  slowest radar.
 - **Area to monitor.** Draw a polygon on the terrain and get how much of it is visible and usefully covered.
 - **Placement suggestion.** «Sugerir ubicación» (suggest location) proposes 1–4 radar positions and checks each one
   with the full line-of-sight calculation.
 - **Several radars.** Combine analyses from the history to see the joint coverage.
-- **Radar plan by pit periods.** Plans where each radar goes across up to ten pit topographies: flags positions that get mined or covered by fill, suggests relocations, and produces a PDF, a CSV and an editable JSON plan.
+- **Radar plan by pit periods.** Compares up to ten topographies of the pit and shows, for each radar and period, whether
+  its position is still usable: it flags positions that get mined, covered by fill or left without data, and suggests
+  relocations. It adds the network's useful coverage per period and produces a «Plan de monitoreo» (monitoring plan) PDF
+  with a Gantt chart by location, a CSV and an editable JSON plan.
+  [How it works](#plan-radars-across-pit-periods).
+- **Stable analysis identity.** An analysis keeps its name and colour (**R 3**) in the history, the viewer, **Resultados**,
+  the report and the CSV.
 - **Meeting report and exports.** «Informe para reunión» (meeting report) builds a PDF with a 3D cover, a radar table
   and maps; a technical PDF, CSV and PNG are also available.
 
@@ -60,6 +66,46 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 6. Press **Informe para reunión** at the bottom of the sidebar to download the PDF.
 
 To use your own topography, load a DXF or STL file with **Cargar STL / DXF**.
+
+## Plan radars across pit periods
+
+The plan compares up to ten topographies of the same pit (periods) and shows when a radar position stops being usable.
+It is a placement aid, not a mine plan: it does not schedule excavation or calculate signal.
+
+1. Open the app, expand **Planificación** (planning) in the sidebar and press **Plan de ejemplo** (example plan). It loads
+   nine synthetic periods, from «Actual» (the first day of the current month) to «Año 5» (five years later), and two radars,
+   «Equipo 1» and «Equipo 2».
+2. Press **Calcular todos** (compute all). Each period row shows its operational radars and the network's useful coverage
+   (`red x %`).
+3. Click a period, or a button of the bar at the bottom of the viewer, to view it: the viewer paints the coverage
+   of its operational radars. In the earlier periods, the detail of «Equipo 1» warns «Se mina en Año 1» (mined in Año 1).
+4. In the detail of the period in view, press **Analizar en el visor** (analyse in the viewer). Each operational radar
+   enters the history as **R n**.
+5. Press **PDF del plan** (plan PDF) to download the «Plan de monitoreo». **CSV del plan** and **Guardar plan** (save plan, an
+   editable JSON) are next to it.
+
+<p align="center">
+  <img src="./docs/readme/plan-periods.png" width="100%" alt="The «Planificación» section with the example plan: nine periods from «Actual» to «Año 5», each row with its operational radars and the network's useful coverage, and the two radars «Equipo 1» and «Equipo 2» with their state. The 3D viewer shows the synthetic pit painted by incidence with the two radar markers, and the period bar along its bottom edge.">
+</p>
+
+<p align="center">
+  <img src="./docs/readme/plan-gantt.png" width="100%" alt="Page «Carta Gantt de los equipos» of the «Plan de monitoreo» PDF for the example plan, with three rows named by elevation. In «Cota 964 m», «Equipo 1 · 12 meses», then a hatched stretch «Minada en Año 1»; an arrow marked «Se mina» leads to «Cota 989 m», where «Equipo 1 · 48 meses» goes on. In «Cota 954 m», «Equipo 2 · 60 meses».">
+</p>
+
+<p align="center"><sub>Both images use the bundled synthetic pit. The PDF page is the «Carta Gantt de los equipos»; its labels are in Spanish, as in the app.</sub></p>
+
+How to read the Gantt chart:
+
+- **One row per location, not per radar.** Each row is named by its elevation («Cota 964 m») with its coordinates below, so a
+  radar that moves is not read as one that stays. Each period is a snapshot of the pit at its date.
+- **The bar says which radar and for how long** («Equipo 1 · 12 meses»). An **arrow** marks each move to another location and
+  names its reason («Se mina»).
+- **The hatched stretch** marks a location that was left because it no longer served, with the snapshot where it stopped
+  («Minada en Año 1»). **«Libre»** (free) says that a location stays empty until another radar arrives.
+- If the chart does not fit on one sheet, it continues on further sheets with the same axis; a move across sheets reads
+  «pasa a …, pág. N» and the arrival «Viene de la pág. N».
+
+More detail in the [technical reference](docs/technical.md#radar-plan-by-pit-periods).
 
 ## How it works
 
@@ -117,8 +163,6 @@ cargo test --locked
 - [ ] Contour labels in the viewer
 - [ ] Radar beam-cone visualization
 - [ ] Import/export of a radar network configuration (JSON)
-- [x] Saved custom radar profiles
-- [ ] Mobile layout
 
 ## Contributing
 
