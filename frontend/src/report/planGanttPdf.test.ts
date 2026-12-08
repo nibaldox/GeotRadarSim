@@ -807,18 +807,19 @@ describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () 
     expect(expectOmittedNote(page, gantt)).toBe(8);
   });
 
-  it("una fecha que no cabe entera no se dibuja, aunque su nombre sí (con 3 mm pasa a 9/8 pt)", async () => {
+  it("una fecha que no cabe entera no se dibuja, aunque su nombre sí, y la nota cuenta ese período", async () => {
     const names = ["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"];
     const dates = [0, 61, 122, 183].map((d) => plusDays("2026-12-01", d)).concat(["2027-12-01", "2031-12-01"]);
     const gantt = ganttOf(names, dates, [lifeOf(0, 6)]);
     const { gantt: page } = await render(gantt);
     expectCleanPage(page);
     expectWholeOrAbsent(page, gantt);
-    // Con 3 mm de hueco «Mes 2» ya no cabe a 10 pt: se rehace a 9/8 pt y la nota cuenta 1. «31 ene 2027», la fecha de
-    // «Mes 1», no cabe entera (sin año quedaría «31 ene…»): no se dibuja aunque su nombre sí.
+    // Con 3 mm entre nombres «Mes 2» no cabe: se rehace a 9/8 pt. La fecha de «Mes 3» («2 jun 2027») no cabe entera
+    // en su hueco de 1,5 mm (sin año quedaría «2 jun…»): no se dibuja aunque su nombre sí, y la nota cuenta ese período
+    // junto con el de «Mes 2»: 2.
     expect(namesDrawn(page)).toEqual(["Actual", "Mes 1", "Mes 3", "Año 1", "Año 5"]);
-    expect(datesDrawn(page)).toEqual(["1 dic 2026", "1 dic 2027", "1 dic 2031"]);
-    expect(expectOmittedNote(page, gantt)).toBe(1);
+    expect(datesDrawn(page)).toEqual(["1 dic 2026", "31 ene 2027", "1 dic 2027", "1 dic 2031"]);
+    expect(expectNoteCounts(page, gantt)).toBe(2);
   });
 
   it("con un solo período omitido la nota va en singular", async () => {
@@ -835,13 +836,14 @@ describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () 
 
 /**
  * Cada rótulo de foto del ejemplo real, a 10/9 pt y en dos niveles de 10 mm: [texto, izquierda, derecha, y, tamaño].
- * Con el hueco de 3 mm, la fecha de «Actual» baja a 8 pt (para dejar 3 mm a la de «T2») y la de «T2» no cabe entera y
- * no se dibuja; los 9 nombres salen y no hay nota.
+ * Los nombres van a 3 mm unos de otros y las fechas a 1,5 mm; la fecha de «T2» baja a 8 pt para caber a 2,35 mm de la
+ * de «Actual». Salen los 9 nombres y las 9 fechas, y no hay nota.
  */
 const EXAMPLE_LABEL_BOXES: readonly (readonly [string, number, number, number, number])[] = [
-  ["Actual", 46, 56.724, 36.9, 10], ["1 dic 2026", 46, 58.926, 41.3, 8], ["T1", 55.537, 59.629, 46.9, 10],
+  ["Actual", 46, 56.724, 36.9, 10], ["1 dic 2026", 46, 60.541, 41.3, 9], ["T1", 55.537, 59.629, 46.9, 10],
   ["1 mar 2027", 49.613, 65.552, 51.3, 9], ["T2", 67.377, 71.469, 36.9, 10],
-  ["T3", 79.217, 83.309, 46.9, 10], ["1 sep 2027", 73.468, 89.057, 51.3, 9], ["Año 1", 88.088, 97.86, 36.9, 10],
+  ["1 jun 2027", 62.889, 75.956, 41.3, 8], ["T3", 79.217, 83.309, 46.9, 10], ["1 sep 2027", 73.468, 89.057, 51.3, 9],
+  ["Año 1", 88.088, 97.86, 36.9, 10],
   ["1 dic 2027", 85.704, 100.245, 41.3, 9], ["Año 2", 135.191, 144.963, 46.9, 10],
   ["1 dic 2028", 132.806, 147.348, 51.3, 9], ["Año 3", 182.166, 191.937, 36.9, 10],
   ["1 dic 2029", 179.781, 194.322, 41.3, 9], ["Año 4", 229.14, 238.912, 46.9, 10],
@@ -881,7 +883,7 @@ describe("el primer y el último período siempre llevan rótulo", () => {
     expect(drawn).toContain("Actual");
     expect(drawn).toContain("Año 5");
     expect(datesDrawn(page)).toContain("1 dic 2026");
-    expect(expectOmittedNote(page, gantt)).toBe(9 - drawn.length);
+    expect(expectNoteCounts(page, gantt)).toBe(3);
     const actual = page.find((d) => d.s === "Actual" && onRow(NAME_YS)(d))!;
     // A 9 pt y con el hueco de 3 mm cabe a la derecha de su foto: ya no hace falta extenderlo sobre la columna.
     expect(actual.left).toBeGreaterThanOrEqual(M - EPS);
@@ -924,7 +926,7 @@ describe("el primer y el último período siempre llevan rótulo", () => {
     expect(namesDrawn(page)).toContain("Actual");
     expect(namesDrawn(page)).toContain("Final");
     expect(datesDrawn(page)).toContain("1 ene 2032");
-    expect(expectOmittedNote(page, gantt)).toBe(8 - namesDrawn(page).length);
+    expect(expectNoteCounts(page, gantt)).toBe(3);
   });
 
   it("dos períodos pegados al final y dos al inicio: los extremos ganan a sus vecinos interiores", async () => {
@@ -936,7 +938,7 @@ describe("el primer y el último período siempre llevan rótulo", () => {
     expect(namesDrawn(page)).toContain("Actual");
     expect(namesDrawn(page)).toContain("Final");
     expect(namesDrawn(page)).toContain("Medio");
-    expectOmittedNote(page, gantt);
+    expectNoteCounts(page, gantt);
   });
 
   it("c4: semana + 5 años, mensual + 5 años y 10 trimestres dan lo mismo o algo mejor", async () => {
@@ -1064,9 +1066,9 @@ describe("el ejemplo real: cuándo, dónde y por qué", () => {
     for (const m of rowDiamonds(r)) expect(m.x1 - m.x0).toBeCloseTo(MARK, 5);
     expect(r.gantt.filter((d) => EXAMPLE_NAMES.includes(d.s) && d.y < 55).map((d) => d.size)).toEqual(
       EXAMPLE_NAMES.map(() => 10));
-    // La fecha de «T2» ya no cabe entera con el hueco de 3 mm y la de «Actual» baja a 8 pt (ver `EXAMPLE_LABEL_BOXES`).
+    // Las 9 fechas salen, con su hueco propio de 1,5 mm (ver `EXAMPLE_LABEL_BOXES`).
     const dates = r.gantt.filter((d) => /^\d+ [a-z]{3} 20\d\d$/.test(d.s));
-    expect(dates).toHaveLength(8);
+    expect(dates).toHaveLength(9);
     for (const d of dates) expect(d.size, d.s).toBeGreaterThanOrEqual(8);
     expect(r.gantt.some((d) => d.s.includes("sin rótulo"))).toBe(false);
   });
@@ -1379,18 +1381,19 @@ describe("rótulos de período a 10/9 pt, con vuelta a 9/8 pt si omiten algo", (
     }
   });
 
-  it("mensual + 5 años, semana + 5 años y QA omitirían a 10/9: se rehacen a 9/8 y la nota cuenta eso", async () => {
+  it("mensual + 5 años, semana + 5 años y QA omitirían a 10/9: pasan a 9/8 y la nota cuenta todo", async () => {
     const monthly5 = ganttOf(["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"],
       ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"], [lifeOf(0, 6)]);
     const week = ganttOf(["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"],
       Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]),
       [lifeOf(0, 10), lifeOf(1, 10)]);
     const qa = ganttOf(QA_NAMES, QA_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
-    for (const [gantt, missing] of [[monthly5, 3], [week, 8], [qa, 1]] as const) {
+    // [caso, nombres sin dibujar, períodos sin rótulo completo (nombre o fecha) que cuenta la nota]
+    for (const [gantt, missing, noted] of [[monthly5, 3, 3], [week, 8, 8], [qa, 1, 3]] as const) {
       const { gantt: page } = await render(gantt);
       expect(page.filter(onRow(NAME_YS_LARGE))).toEqual([]);
       expect(page.filter(onRow(NAME_YS_SMALL)).length).toBe(gantt.photos.length - missing);
-      expect(expectOmittedNote(page, gantt)).toBe(missing);
+      expect(expectNoteCounts(page, gantt)).toBe(noted);
       const { names, dates } = sizesOf(page);
       expect(names.every((size) => size === 9)).toBe(true);
       expect(dates.every((size) => size === 8)).toBe(true);
@@ -1509,16 +1512,17 @@ describe("c3: la cadena de alternativas baja de 1 pt en 1 pt antes de pasar a la
 });
 
 describe("c3: hueco de 3 mm entre rótulos de período del mismo nivel", () => {
-  /** Los rótulos de período de un mismo nivel y de una misma clase (nombre o fecha) que quedan a menos de 3 mm. */
+  /** Los rótulos de período de un mismo nivel y clase a menos de su hueco: 3 mm los nombres, 1,5 mm las fechas. */
   function tooClose(page: readonly Draw[]): string[] {
     const labels = page.filter((d) => d.y > 33 && d.y < 56 && !/^Equipo \d$/.test(d.s));
     const lines = new Set(labels.map((d) => d.y.toFixed(2)));
     const found: string[] = [];
     for (const y of lines) {
       const line = labels.filter((d) => d.y.toFixed(2) === y).sort((a, b) => a.left - b.left);
+      const need = onRow(DATE_YS)(line[0]!) ? 1.5 : 3;
       line.slice(1).forEach((d, k) => {
         const gap = d.left - line[k]!.right;
-        if (gap < 3 - EPS) found.push(`«${line[k]!.s}» y «${d.s}» a ${gap.toFixed(2)} mm (y ${y})`);
+        if (gap < need - EPS) found.push(`«${line[k]!.s}» y «${d.s}» a ${gap.toFixed(2)} mm (y ${y})`);
       });
     }
     return found;
@@ -1536,7 +1540,7 @@ describe("c3: hueco de 3 mm entre rótulos de período del mismo nivel", () => {
     expect(tooClose(page)).toEqual([]);
   });
 
-  it("el ejemplo, la semana y el mensual + 5 años, los trimestres y la QA: ningún par a menos de 3 mm", async () => {
+  it("el ejemplo, la semana, el mensual, los trimestres y la QA: nombres a 3 mm, fechas a 1,5 mm", async () => {
     const week = ganttOf(["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"],
       Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]),
       [lifeOf(0, 10), lifeOf(1, 10)]);
@@ -1658,6 +1662,139 @@ describe("c3: la primera barra de cada posición dice dónde está, aunque sea t
   });
 });
 
+// ---- Commit 4 (C5): las fechas tienen su propio hueco y ninguna desaparece sin contarse ----
+
+/** Por cada período: si se dibujó su nombre y, si tiene fecha, si se dibujó su fecha (`null` si no tiene). */
+interface LabelState {
+  readonly name: string;
+  readonly named: boolean;
+  readonly dated: boolean | null;
+}
+function labelState(page: readonly Draw[], gantt: PlanReportGantt): LabelState[] {
+  const names = page.filter(onRow(NAME_YS));
+  const dates = page.filter(onRow(DATE_YS));
+  return gantt.photos.map((photo) => ({
+    name: photo.name,
+    named: names.some((d) => d.s === photo.name || (d.s.endsWith("…") && photo.name.startsWith(d.s.slice(0, -1)))),
+    dated: photo.dateText === null ? null : dates.some((d) => d.s === photo.dateText),
+  }));
+}
+/** Los períodos sin rótulo completo: sin nombre dibujado o con fecha y sin ella dibujada. */
+const unlabeled = (page: readonly Draw[], gantt: PlanReportGantt): number =>
+  labelState(page, gantt).filter((state) => !state.named || state.dated === false).length;
+
+/** La nota cuenta exactamente los períodos sin rótulo completo (nombre o fecha); devuelve esa cuenta. */
+function expectNoteCounts(page: readonly Draw[], gantt: PlanReportGantt): number {
+  const missing = unlabeled(page, gantt);
+  const notes = page.filter((d) => d.s.includes("sin rótulo"));
+  if (missing === 0) {
+    expect(notes).toHaveLength(0);
+    return 0;
+  }
+  expect(notes.map((d) => d.s)).toEqual([missing === 1 ? OMITTED_ONE : omitted(missing)]);
+  return missing;
+}
+
+const NAME_GAP = 3;
+const DATE_GAP = 1.5;
+/** Los rótulos de período de un mismo nivel y clase más cerca que su hueco: 3 mm los nombres, 1,5 mm las fechas. */
+function gapViolations(page: readonly Draw[]): string[] {
+  const labels = page.filter((d) => onRow(NAME_YS)(d) || onRow(DATE_YS)(d));
+  const found: string[] = [];
+  for (const y of new Set(labels.map((d) => d.y.toFixed(2)))) {
+    const line = labels.filter((d) => d.y.toFixed(2) === y).sort((a, b) => a.left - b.left);
+    const need = onRow(DATE_YS)(line[0]!) ? DATE_GAP : NAME_GAP;
+    line.slice(1).forEach((d, k) => {
+      const gap = d.left - line[k]!.right;
+      if (gap < need - EPS) found.push(`«${line[k]!.s}» y «${d.s}» a ${gap.toFixed(2)} mm (y ${y}, mínimo ${need})`);
+    });
+  }
+  return found;
+}
+
+describe("c4: las fechas de período tienen su propio hueco de 1,5 mm y ninguna desaparece sin contarse", () => {
+  const exampleDates = ["1 dic 2026", "1 mar 2027", "1 jun 2027", "1 sep 2027", "1 dic 2027", "1 dic 2028",
+    "1 dic 2029", "1 dic 2030", "1 dic 2031"];
+
+  it("el ejemplo real: los 9 nombres a 10 pt, las 9 fechas y ninguna nota", async () => {
+    const gantt = ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
+    const { gantt: page } = await render(gantt, "gantt-legible-c4-ejemplo");
+    expect(namesDrawn(page)).toEqual(EXAMPLE_NAMES);
+    for (const d of page.filter(onRow(NAME_YS))) expect(d.size, d.s).toBe(10);
+    expect(datesDrawn(page)).toEqual(exampleDates);
+    for (const d of page.filter(onRow(DATE_YS))) expect(d.size, d.s).toBeGreaterThanOrEqual(8);
+    expect(labelState(page, gantt).every((state) => state.named && state.dated)).toBe(true);
+    expect(expectNoteCounts(page, gantt)).toBe(0);
+    expect(gapViolations(page)).toEqual([]);
+    expectCleanPage(page);
+  });
+
+  it("con 1 y con 3 equipos el ejemplo también trae las 9 fechas", async () => {
+    for (const count of [1, 3]) {
+      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, 9));
+      const gantt = richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives);
+      const { gantt: page } = await render(gantt);
+      expect(datesDrawn(page), `${count} equipos`).toEqual(exampleDates);
+      expect(expectNoteCounts(page, gantt)).toBe(0);
+    }
+  });
+
+  it("una fecha que no cabe ni a 8 pt, con su nombre dibujado, se cuenta en la nota", async () => {
+    // A 11,7 mm una de otra, la fecha del tercer período (14,5 mm) no cabe en su hueco, pero su nombre «C» sí.
+    const names = ["A", "B", "C", "Z"];
+    const dates = ["2026-12-01", "2027-01-16", "2027-03-02", "2031-12-01"];
+    const gantt = ganttOf(names, dates, [lifeOf(0, 4)]);
+    const { gantt: page } = await render(gantt, "gantt-legible-c4-fecha-omitida");
+    const state = labelState(page, gantt);
+    expect(state.filter((x) => x.named && x.dated === false).length).toBeGreaterThanOrEqual(1);
+    expect(state.every((x) => x.named)).toBe(true);
+    const missing = expectNoteCounts(page, gantt);
+    expect(missing).toBeGreaterThanOrEqual(1);
+    expect(page.some((d) => d.s.includes("sin rótulo") && d.size === 8)).toBe(true);
+    expectCleanPage(page);
+  });
+
+  it("si a 10/9 pt cabe todo nombre pero una fecha no, se rehace a 9/8 pt y la nota cuenta la que falta", async () => {
+    // 30 y 40 días entre las tres primeras fotos: los 4 nombres caben a 10 pt y la fecha de la tercera no.
+    const names = ["A", "B", "C", "Z"];
+    const dates = [0, 30, 70].map((d) => plusDays("2026-12-01", d)).concat(["2031-12-01"]);
+    const gantt = ganttOf(names, dates, [lifeOf(0, 4)]);
+    const { gantt: page } = await render(gantt);
+    expect(labelState(page, gantt).every((state) => state.named)).toBe(true);
+    expect(page.filter(onRow(NAME_YS_LARGE))).toEqual([]);
+    expect(page.filter(onRow(NAME_YS_SMALL)).map((d) => d.size)).toEqual([9, 9, 9, 9]);
+    expect(expectNoteCounts(page, gantt)).toBe(1);
+  });
+
+  it("nombres a 3 mm y fechas a 1,5 mm: los casos de rótulos de plan-gantt los cumplen", async () => {
+    const week = ganttOf(["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"],
+      Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]),
+      [lifeOf(0, 10), lifeOf(1, 10)]);
+    const monthly5 = ganttOf(["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"],
+      ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"], [lifeOf(0, 6)]);
+    const quarterNames = Array.from({ length: 10 }, (_, i) => `Trimestre ${(i % 4) + 1} ${2027 + Math.floor(i / 4)}`);
+    const cases = [
+      ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]), week, monthly5,
+      ganttOf(quarterNames, [], [lifeOf(0, 10), lifeOf(1, 10)]),
+      ganttOf(QA_NAMES, QA_DATES, [lifeOf(0, 9), lifeOf(1, 9)]),
+    ];
+    for (const gantt of cases) {
+      const { gantt: page } = await render(gantt);
+      expect(gapViolations(page)).toEqual([]);
+      expectNoteCounts(page, gantt);
+    }
+  });
+
+  it("QA mensual: «Actual» y el nombre siguiente de su nivel quedan a 3 mm o más", async () => {
+    const gantt = ganttOf(QA_NAMES, QA_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
+    const { gantt: page } = await render(gantt);
+    const sameLevel = page.filter((d) => onRow(NAME_YS)(d) && near(d.y, page.find((x) => x.s === "Actual" &&
+      onRow(NAME_YS)(x))!.y)).sort((a, b) => a.left - b.left);
+    expect(sameLevel[0]!.s).toBe("Actual");
+    expect(sameLevel[1]!.left - sameLevel[0]!.right).toBeGreaterThanOrEqual(NAME_GAP - EPS);
+  });
+});
+
 // ---- Barrido de seguridad ----
 
 describe("barrido: 1, 2, 4 y 8 equipos con 2, 5 y 10 períodos, con y sin fechas", () => {
@@ -1667,12 +1804,15 @@ describe("barrido: 1, 2, 4 y 8 equipos con 2, 5 y 10 períodos, con y sin fechas
         it(`${teams} equipos × ${count} períodos ${dated ? "con" : "sin"} fechas`, async () => {
           const names = Array.from({ length: count }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance` : `P${i + 1}`));
           const lives = Array.from({ length: teams }, (_, k) => lifeOf(k, count));
-          const r = await render(richGanttOf(names, dated ? monthly(count) : [], lives));
+          const gantt = richGanttOf(names, dated ? monthly(count) : [], lives);
+          const r = await render(gantt);
           expectCleanPage(r.gantt);
           expectNoOverlapInMargins(r.gantt);
           for (const d of r.gantt.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
           for (const shape of r.shapes.filter((x) => x.y0 < 195)) expect(shape.y1).toBeLessThanOrEqual(PAGE_LAST_Y);
           expect(r.gantt.filter((d) => d.s === SIGN_PAGE)).toHaveLength(1);
+          expect(gapViolations(r.gantt)).toEqual([]);
+          expectNoteCounts(r.gantt, gantt);
           for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeLessThanOrEqual(13 + EPS);
           for (const h of bandHeights(r)) expect(h).toBeLessThanOrEqual(45 + EPS);
         });

@@ -390,12 +390,15 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 - WHEN the PDF is exported
 - THEN the page MUST NOT draw a name that keeps fewer than 3 characters of the original before the ellipsis
 - AND it MUST draw a date whole or not at all
-- AND two labels of the same level and kind (names or dates) MUST be at least 3 mm apart, and snapshots closer than that
-  MUST go on two levels
+- AND two names of the same level MUST be at least 3 mm apart, and snapshots closer than that MUST go on two levels
+- AND two dates of the same level MUST be at least 1.5 mm apart
 - AND the first and the last period MUST always carry a label, reserved before the interior periods: when it does not
   fit at once, the interior neighbour at the same level MUST be left out instead
 - AND the label of the first period MAY extend to the left over the column of radar names, never past the left margin
-- AND it MUST say how many periods were left without a label and that their names and dates are in the timeline, using
+- AND a period whose name is drawn but whose date does not fit, even at 8 pt, MUST count as a period left without a
+  label
+- AND it MUST say how many periods were left without a label (name or date) and that their names and dates are in the
+  timeline, using
   "Un período quedó sin rótulo por falta de espacio; su nombre y su fecha están en la línea de tiempo." or
   "N períodos quedaron sin rótulo por falta de espacio; sus nombres y fechas están en la línea de tiempo."
 
@@ -459,8 +462,9 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 
 - GIVEN any plan
 - WHEN the PDF is exported
-- THEN the period names MUST be 10 pt bold and their dates 9 pt, unless that leaves a period without a label, in which
-  case the page MUST be laid out again at 9 pt and 8 pt and the note MUST count what that layout leaves out
+- THEN the period names MUST be 10 pt bold and their dates 9 pt, unless that leaves a period without its name or its
+  date, in which case the page MUST be laid out again at 9 pt and 8 pt and the note MUST count what that layout leaves
+  out
 - AND the year labels and the legend MUST be 9 pt
 
 #### Scenario: Pointer to the timeline page

@@ -537,8 +537,10 @@ const GANTT_MARK_MAX = 8;
 /** Las muestras de la leyenda conservan el tamaño de la carta anterior. */
 const GANTT_LEGEND_BAR_H = 5;
 const GANTT_LEGEND_MARK = 3.2;
-/** Hueco mínimo entre dos rótulos de período del mismo nivel. */
-const GANTT_GAP = 3;
+/** Hueco mínimo entre dos nombres de período del mismo nivel (también decide los niveles). */
+const GANTT_NAME_GAP = 3;
+/** Hueco mínimo entre dos fechas de período del mismo nivel: tienen un formato fijo y se leen separadas con menos. */
+const GANTT_DATE_GAP = 1.5;
 /** Ningún elemento de la página pasa de aquí (el pie de página empieza en y = 198). */
 const GANTT_PAGE_LAST_Y = 192;
 /** La remisión va 6 mm bajo la última línea de la leyenda. */
@@ -625,7 +627,7 @@ function ganttLevels(widths: readonly number[], xs: readonly number[]): 1 | 2 {
   const tight = xs.slice(1).some((x, k) => {
     const reachRight = ganttReach(k, xs.length, widths[k]!).right;
     const reachLeft = ganttReach(k + 1, xs.length, widths[k + 1]!).left;
-    return x - xs[k]! < reachRight + reachLeft + GANTT_GAP;
+    return x - xs[k]! < reachRight + reachLeft + GANTT_NAME_GAP;
   });
   return tight ? 2 : 1;
 }
@@ -649,13 +651,13 @@ function ganttNeighbor(active: readonly boolean[], i: number, step: number): num
  * página). Un rótulo omitido no ocupa lugar: no es vecino de nadie.
  */
 function ganttSlot(
-  xs: readonly number[], widths: readonly number[], active: readonly boolean[], i: number, levels: 1 | 2,
+  xs: readonly number[], widths: readonly number[], active: readonly boolean[], i: number, levels: 1 | 2, gap: number,
 ): GanttSlot {
   const x = xs[i]!;
   const prev = ganttNeighbor(active, i, -levels);
   const next = ganttNeighbor(active, i, levels);
-  const lo = prev === null ? M : ganttBoundary(xs, widths, prev, i) + GANTT_GAP / 2;
-  const hi = next === null ? W - M : ganttBoundary(xs, widths, i, next) - GANTT_GAP / 2;
+  const lo = prev === null ? M : ganttBoundary(xs, widths, prev, i) + gap / 2;
+  const hi = next === null ? W - M : ganttBoundary(xs, widths, i, next) - gap / 2;
   if (i === 0) return { from: x, to: hi, align: "start" };
   if (i === xs.length - 1) return { from: lo, to: x, align: "end" };
   const half = Math.min(x - lo, hi - x);
@@ -709,7 +711,7 @@ function ganttNameFits(
 ): (GanttPlaced | null)[] {
   return gantt.photos.map((photo, i) => {
     if (!active[i]) return null;
-    const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels);
+    const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels, GANTT_NAME_GAP);
     return ganttPlaceLabel(doc, photo.name, geo.labels.nameSize, "bold", slot, true, geo.xs[i]!);
   });
 }
@@ -735,24 +737,46 @@ function ganttActiveLabels(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometr
   return active.map((on, i) => on && (fits[i] !== null || i === 0 || i === last));
 }
 
+/** Lo que se puede rotular: el nombre de cada foto y su fecha (`null` si no tiene o no cabe). */
+interface GanttLabelFits {
+  readonly active: readonly boolean[];
+  readonly names: readonly (GanttPlaced | null)[];
+  readonly dates: readonly (GanttPlaced | null)[];
+  /** Períodos sin rótulo completo: sin nombre dibujado, o con fecha y sin ella dibujada. */
+  readonly omitted: number;
+}
+
 /**
- * Dibuja el nombre y la fecha de cada foto y devuelve cuántos períodos quedaron sin rótulo. Un nombre se recorta solo
- * si conserva 3 caracteres; la fecha va entera o no va. El primero y el último tienen prioridad sobre los interiores.
+ * Los rótulos de cada foto. La fecha solo se dibuja si su nombre se dibuja, entera (hasta 8 pt) y en su propio
+ * hueco, de `GANTT_DATE_GAP`; si el período tiene fecha y no se dibuja, el período cuenta como sin rótulo completo.
+ */
+function ganttLabelFits(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): GanttLabelFits {
+  const active = ganttActiveLabels(doc, gantt, geo);
+  const names = ganttNameFits(doc, gantt, geo, active);
+  const dates = gantt.photos.map((photo, i) => {
+    if (!names[i] || !photo.dateText) return null;
+    const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels, GANTT_DATE_GAP);
+    return ganttPlaceLabel(doc, photo.dateText, geo.labels.dateSize, "normal", slot, false, geo.xs[i]!);
+  });
+  const omitted = gantt.photos.filter((photo, i) => !names[i] || (photo.dateText !== null && !dates[i])).length;
+  return { active, names, dates, omitted };
+}
+
+/**
+ * Dibuja el nombre y la fecha de cada foto y devuelve cuántos períodos quedaron sin rótulo completo. Un nombre se
+ * recorta solo si conserva 3 caracteres; la fecha va entera o no va. El primero y el último tienen prioridad.
  */
 function drawGanttPhotoLabels(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): number {
-  const active = ganttActiveLabels(doc, gantt, geo);
-  const finals = ganttNameFits(doc, gantt, geo, active);
-  finals.forEach((fit, i) => {
+  const { names, dates, omitted } = ganttLabelFits(doc, gantt, geo);
+  const { labels } = geo;
+  names.forEach((fit, i) => {
     if (!fit) return;
-    const slot = ganttSlot(geo.xs, geo.widths, active, i, geo.levels);
-    const { labels } = geo;
     const top = GANTT_LABELS_TOP + (geo.levels === 2 ? (i % 2) * labels.levelH : 0);
     drawText(doc, fit.text, fit.left, top + labels.nameY, fit.size, INK, "bold");
-    const dateText = gantt.photos[i]!.dateText;
-    const date = dateText ? ganttPlaceLabel(doc, dateText, labels.dateSize, "normal", slot, false, geo.xs[i]!) : null;
-    if (dateText && date) drawText(doc, date.text, date.left, top + labels.dateY, date.size, MUTED);
+    const date = dates[i];
+    if (date) drawText(doc, date.text, date.left, top + labels.dateY, date.size, MUTED);
   });
-  return finals.filter((fit) => fit === null).length;
+  return omitted;
 }
 
 /** El reparto de la página con los rótulos de período en el estilo dado. */
@@ -768,13 +792,12 @@ function ganttLayout(doc: jsPDF, gantt: PlanReportGantt, labels: GanttLabelStyle
 }
 
 /**
- * Se arma el reparto a 10/9 pt; si omite algún rótulo de período, se rehace con 9/8 pt (los tamaños de la carta
- * anterior) y se usa ese, aunque también omita.
+ * Se arma el reparto a 10/9 pt; si deja un nombre o una fecha de período sin dibujar, se rehace con 9/8 pt (los
+ * tamaños de la carta anterior) y se usa ese, aunque también omita.
  */
 function ganttGeometry(doc: jsPDF, gantt: PlanReportGantt): GanttGeometry {
   const large = ganttLayout(doc, gantt, GANTT_LABELS_LARGE);
-  const omitted = ganttNameFits(doc, gantt, large, ganttActiveLabels(doc, gantt, large)).some((fit) => fit === null);
-  return omitted ? ganttLayout(doc, gantt, GANTT_LABELS_SMALL) : large;
+  return ganttLabelFits(doc, gantt, large).omitted > 0 ? ganttLayout(doc, gantt, GANTT_LABELS_SMALL) : large;
 }
 
 /** Rombo, ×, o triángulo de un hito, centrado en (`cx`, `cy`). */
