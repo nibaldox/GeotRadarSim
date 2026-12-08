@@ -3,7 +3,7 @@
  * «Qué pasa y cuándo». Datos sintéticos.
  */
 import { describe, expect, it } from "vitest";
-import { buildPlanGantt } from "./planGantt";
+import { GANTT_ROWS_PER_PAGE, buildPlanGantt, ganttPageSlices, ganttPagesFor } from "./planGantt";
 import type {
   PlanGanttInput, PlanGanttMilestoneKind, PlanGanttStep, PlanReportGanttBar, PlanReportGanttMilestone,
 } from "./planGantt";
@@ -808,5 +808,356 @@ describe("F6 y F12: el anexo y el motivo «Sin datos del terreno»", () => {
     ]));
     expect(sinDatos.gantt.rows[0]!.milestones.find((m) => m.kind === "relocate")!.reason).toBe("Sin datos del terreno");
     expect(sinDatos.timeline.events.find((e) => e.includes("reubicar"))).toContain("(la posición queda sin datos)");
+  });
+});
+
+// ---- Modelo por ubicación (paquete U, DESIGN §2 y §3) ----
+
+describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones)", () => {
+  const NB_ = "\u00a0";
+  const where = (e: string, n: string): string => `E ${e} · N ${n}`;
+  const U1 = where(`2${NB_}093,3`, `1${NB_}732,0`);
+  const U2 = where(`1${NB_}591,3`, `1${NB_}200,0`);
+  const U3 = where(`1${NB_}321,3`, `1${NB_}250,0`);
+  const U4 = where(`1${NB_}812,0`, `1${NB_}455,7`);
+  const U5 = where(`1${NB_}402,6`, `1${NB_}318,4`);
+  const U6 = where(`2${NB_}210,5`, `1${NB_}160,2`);
+  const COTAS: Readonly<Record<string, number>> = { [U1]: 964, [U2]: 989, [U3]: 955, [U4]: 940, [U5]: 970, [U6]: 1010 };
+  const NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
+  const DATES_9 = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "2027-12-01", "2028-12-01", "2029-12-01",
+    "2030-12-01", "2031-12-01"];
+  const NONE: PlanGanttStep = { installed: false, operational: false, milestone: null, where: null, cota: null };
+  const at = (w: string, milestone: PlanGanttMilestoneKind | null, extra: Partial<PlanGanttStep> = {}): PlanGanttStep =>
+    ({ installed: true, operational: true, milestone, where: w, cota: COTAS[w]!, ...extra });
+  /** Un equipo en una ubicación desde `from` hasta `to` (índices de foto), con el hito de entrada si lo hay. */
+  const stayIn = (steps: PlanGanttStep[], w: string, from: number, to: number, entry: PlanGanttMilestoneKind | null,
+    extra: Partial<PlanGanttStep> = {}): void => {
+    for (let i = from; i <= to; i++) steps[i] = at(w, i === from ? entry : null, i === from ? extra : {});
+  };
+  const blank = (): PlanGanttStep[] => Array.from({ length: 9 }, () => NONE);
+
+  function team1(): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U1, 0, 3, "install");
+    stayIn(steps, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    return steps;
+  }
+  function team2(): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U3, 0, 5, "install");
+    stayIn(steps, U5, 6, 8, "relocate", { reason: "Cubierta por relleno", leftStatus: "Cubierta" });
+    return steps;
+  }
+  function team3(): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U4, 0, 8, "install");
+    return steps;
+  }
+  function team4(): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U5, 0, 4, "install");
+    steps[5] = { ...NONE, milestone: "retire" };
+    return steps;
+  }
+  function team5(): PlanGanttStep[] {
+    const steps = blank();
+    stayIn(steps, U6, 4, 8, "install");
+    return steps;
+  }
+  const build = (...teams: PlanGanttStep[][]) => buildPlanGantt({
+    periods: NAMES.map((name, i) => ({ name, date: DATES_9[i]! })),
+    radars: teams.map((steps, k) => ({ label: `Equipo ${k + 1}`, color: `#00000${k}`, steps })),
+  });
+  const gantt = build(team1(), team2(), team3(), team4(), team5());
+
+  it("una fila por ubicación y en el orden del plan: U1, U2, U3, U5, U4, U6", () => {
+    expect(gantt.locations.map((l) => l.where)).toEqual([U1, U2, U3, U5, U4, U6]);
+    expect(gantt.locations.map((l) => l.name)).toEqual(["Cota 964 m", "Cota 989 m", "Cota 955 m", "Cota 970 m",
+      "Cota 940 m", `Cota 1${NB_}010 m`]);
+    expect(gantt.teams).toEqual([0, 1, 2, 3, 4].map((k) => ({ label: `Equipo ${k + 1}`, color: `#00000${k}` })));
+  });
+
+  it("los traslados salen del paso `relocate`: 0→1 y 2→3, con su foto y su motivo", () => {
+    expect(gantt.moves).toEqual([
+      { team: 0, photo: 4, from: 0, to: 1, reason: "Se mina" },
+      { team: 1, photo: 6, from: 2, to: 3, reason: "Cubierta por relleno" },
+    ]);
+  });
+
+  it("la ubicación que ya no sirve: «Minada desde Año 1» y «Cubierta desde Año 3», hasta la última foto", () => {
+    expect(gantt.locations.map((l) => l.fates)).toEqual([
+      [{ from: 4, to: 8, text: "Minada desde Año 1", short: "Minada" }], [],
+      [{ from: 6, to: 8, text: "Cubierta desde Año 3", short: "Cubierta" }], [], [], [],
+    ]);
+  });
+
+  it("«Libre» es el hueco de Año 2 a Año 3 en U5, y solo ese", () => {
+    expect(gantt.locations.map((l) => l.free)).toEqual([[], [], [], [{ from: 5, to: 6 }], [], []]);
+  });
+
+  it("las barras dicen el equipo y la duración: 12 meses, 48 meses, 36 meses, 24 meses, 60 meses", () => {
+    const bars = gantt.locations.map((l) => l.stays.map((s) => [s.team, s.from, s.to, s.duration]));
+    expect(bars).toEqual([
+      [[0, 0, 4, "12 meses"]], [[0, 4, 8, "48 meses"]], [[1, 0, 6, "36 meses"]],
+      [[3, 0, 5, "24 meses"], [1, 6, 8, "24 meses"]], [[2, 0, 8, "60 meses"]], [[4, 4, 8, "48 meses"]],
+    ]);
+    const all = gantt.locations.flatMap((l) => l.stays);
+    for (const s of all) expect([s.muted, s.statusText]).toEqual([false, null]);
+  });
+
+  it("el Equipo 5 se instala en «Año 1»: su hito y su barra empiezan en la foto 4", () => {
+    const loc = gantt.locations[5]!;
+    expect(loc.marks).toEqual([{ team: 4, photo: 4, kind: "install" }]);
+    expect(loc.stays[0]!.from).toBe(4);
+  });
+
+  it("los hitos van en la fila de su ubicación: la reubicación en la nueva y el retiro en la que se deja", () => {
+    const marks = gantt.locations.map((l) => l.marks.map((m) => [m.team, m.photo, m.kind]));
+    expect(marks).toEqual([
+      [[0, 0, "install"]], [[0, 4, "relocate"]], [[1, 0, "install"]],
+      [[3, 0, "install"], [3, 5, "retire"], [1, 6, "relocate"]], [[2, 0, "install"]], [[4, 4, "install"]],
+    ]);
+  });
+
+  it("los años y las fotos no cambian", () => {
+    expect(gantt.photos.map((p) => p.name)).toEqual(NAMES);
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029", "2030", "2031"]);
+    expect(gantt.pages).toBe(1);
+  });
+
+  it("`rows` sigue igual en este commit: una fila por equipo", () => {
+    expect(gantt.rows.map((r) => r.label)).toEqual(["Equipo 1", "Equipo 2", "Equipo 3", "Equipo 4", "Equipo 5"]);
+  });
+
+  it("dos equipos en la misma ubicación comparten fila, y el nombre sale de la primera estadía", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 8, "install");
+    const b = blank();
+    for (let i = 2; i <= 8; i++) b[i] = { ...at(U1, i === 2 ? "install" : null), cota: 970 };
+    const shared = build(a, b);
+    expect(shared.locations).toHaveLength(1);
+    expect(shared.locations[0]!.name).toBe("Cota 964 m");
+    expect(shared.locations[0]!.stays.map((s) => s.team)).toEqual([0, 1]);
+    expect(shared.locations[0]!.marks.map((m) => [m.team, m.photo])).toEqual([[0, 0], [1, 2]]);
+  });
+
+  it("la misma ubicación vuelve a usarse por el mismo equipo: una sola fila", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 1, "install");
+    stayIn(steps, U2, 2, 3, "relocate", { reason: "Cambio planificado" });
+    stayIn(steps, U1, 4, 8, "relocate", { reason: "Cambio planificado" });
+    const back = build(steps);
+    expect(back.locations.map((l) => l.where)).toEqual([U1, U2]);
+    expect(back.moves.map((m) => [m.from, m.to, m.photo])).toEqual([[0, 1, 2], [1, 0, 4]]);
+    expect(back.locations[0]!.stays.map((s) => [s.from, s.to])).toEqual([[0, 2], [4, 8]]);
+  });
+
+  it("una reubicación en la última foto es un hito y un traslado, sin barra", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 7, "install");
+    steps[8] = at(U2, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    const last = build(steps);
+    expect(last.locations.map((l) => l.where)).toEqual([U1, U2]);
+    expect(last.locations[1]!.stays).toEqual([]);
+    expect(last.locations[1]!.marks).toEqual([{ team: 0, photo: 8, kind: "relocate" }]);
+    expect(last.moves).toEqual([{ team: 0, photo: 8, from: 0, to: 1, reason: "Se mina" }]);
+    expect(last.locations[0]!.fates).toEqual([]);
+    expect(last.locations[0]!.stays.map((s) => [s.from, s.to])).toEqual([[0, 8]]);
+  });
+
+  it("sin `where` cada estadía tiene su propia fila, aunque sea del mismo equipo", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 2, "install");
+    for (let i = 3; i <= 5; i++) steps[i] = { ...at(U1, i === 3 ? "relocate" : null), where: null, reason: "Se mina" };
+    for (let i = 0; i <= 2; i++) steps[i] = { ...steps[i]!, where: null };
+    const loose = build(steps, steps);
+    expect(loose.locations.map((l) => l.where)).toEqual([null, null, null, null]);
+    expect(loose.locations.map((l) => l.stays.map((s) => s.team))).toEqual([[0], [0], [1], [1]]);
+    expect(loose.moves.map((m) => [m.team, m.from, m.to])).toEqual([[0, 0, 1], [1, 2, 3]]);
+  });
+
+  it("sin cota la fila no tiene nombre", () => {
+    const steps = blank();
+    for (let i = 0; i <= 8; i++) steps[i] = { ...at(U1, i === 0 ? "install" : null), cota: null };
+    expect(build(steps).locations[0]!.name).toBeNull();
+  });
+
+  it("la cota se redondea: 963,5 da 964 y 1 009,6 da «1 010»", () => {
+    const one = (z: number) => {
+      const steps = blank();
+      for (let i = 0; i <= 8; i++) steps[i] = { ...at(U1, i === 0 ? "install" : null), cota: z };
+      return build(steps).locations[0]!.name;
+    };
+    expect(one(963.5)).toBe("Cota 964 m");
+    expect(one(1009.6)).toBe(`Cota 1${NB_}010 m`);
+    expect(one(99.4)).toBe("Cota 99 m");
+  });
+
+  it("un traslado con estado no pone marca si otro equipo llega a esa ubicación en la misma foto", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 3, "install");
+    stayIn(a, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    const b = blank();
+    stayIn(b, U2, 0, 3, "install");
+    stayIn(b, U1, 4, 8, "relocate", { reason: "Cambio planificado" });
+    const swap = build(a, b);
+    expect(swap.locations.map((l) => l.fates)).toEqual([[], []]);
+    expect(swap.locations.map((l) => l.free)).toEqual([[], []]);
+  });
+
+  it("un traslado sin estado (cambio planificado) deja «Libre» si nadie llega, y nada tras el último tramo", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 3, "install");
+    stayIn(a, U2, 4, 8, "relocate", { reason: "Cambio planificado" });
+    const b = blank();
+    stayIn(b, U3, 0, 1, "install");
+    stayIn(b, U1, 6, 8, "install");
+    const free = build(a, b);
+    expect(free.locations.map((l) => l.where)).toEqual([U1, U2, U3]);
+    expect(free.locations[0]!.free).toEqual([{ from: 4, to: 6 }]);
+    expect(free.locations[0]!.fates).toEqual([]);
+    expect(free.locations[2]!.free).toEqual([]);
+  });
+
+  it("el estado de la ubicación que ya no sirve cubre hasta que llega otro equipo, y ahí no hay «Libre»", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 3, "install");
+    stayIn(a, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    const b = blank();
+    stayIn(b, U1, 6, 8, "install");
+    const arrive = build(a, b);
+    expect(arrive.locations[0]!.fates).toEqual([{ from: 4, to: 6, text: "Minada desde Año 1", short: "Minada" }]);
+    expect(arrive.locations[0]!.free).toEqual([]);
+  });
+
+  it("la escala «uniform» no trae duraciones", () => {
+    const uniform = buildPlanGantt({
+      periods: NAMES.map((name) => ({ name, date: null })),
+      radars: [{ label: "Equipo 1", color: "#000000", steps: team3() }],
+    });
+    expect(uniform.scale).toBe("uniform");
+    expect(uniform.locations[0]!.stays.map((s) => s.duration)).toEqual([null]);
+  });
+
+  it("un tramo tenue lleva su estado, se funde con el siguiente igual y no lleva duración si no hay fechas", () => {
+    const steps = blank();
+    stayIn(steps, U1, 0, 8, "install");
+    steps[3] = at(U1, "pending", { operational: false, statusText: "Minada" });
+    steps[4] = at(U1, null, { operational: false, statusText: "Minada" });
+    steps[5] = at(U1, null, { operational: false, statusText: "Cubierta" });
+    const tenue = build(steps);
+    expect(tenue.locations[0]!.stays.map((s) => [s.from, s.to, s.muted, s.statusText])).toEqual([
+      [0, 3, false, null], [3, 5, true, "Minada"], [5, 6, true, "Cubierta"], [6, 8, false, null],
+    ]);
+    expect(tenue.locations[0]!.marks.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "pending"]]);
+  });
+
+  it("la duración: meses de 30,4375 días, «1 mes» y días si no llega a un mes", () => {
+    const dated = (dates: readonly string[]) => buildPlanGantt({
+      periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
+      radars: [{ label: "Equipo 1", color: "#000000", steps: dates.map((_, i) => at(U1, i === 0 ? "install" : null)) }],
+    }).locations[0]!.stays.map((s) => s.duration);
+    expect(dated(["2027-01-01", "2027-02-01"])).toEqual(["1 mes"]);
+    expect(dated(["2027-01-01", "2027-01-02"])).toEqual(["1 día"]);
+    // Menos de medio mes (15 días = 0,49 meses) se dice en días; desde 16 días (0,53 meses) ya es «1 mes».
+    expect(dated(["2027-01-01", "2027-01-16"])).toEqual(["15 días"]);
+    expect(dated(["2027-01-01", "2027-01-17"])).toEqual(["1 mes"]);
+    expect(dated(["2027-01-01", "2027-01-31"])).toEqual(["1 mes"]);
+    // 1 826 días son 59,99 meses de 30,4375 días y darían 60,87 con 30 días por mes.
+    expect(dated(["2027-01-01", "2032-01-01"])).toEqual(["60 meses"]);
+    expect(dated(["2027-01-01", "2027-12-01"])).toEqual(["11 meses"]);
+  });
+
+  it("rechaza un equipo cuyos pasos no son uno por período", () => {
+    expect(() => build([NONE, NONE])).toThrow(RangeError);
+  });
+
+  it("sin equipos instalados no hay filas y hay una página", () => {
+    const empty = build([...blank()], [...blank()]);
+    expect(empty.locations).toEqual([]);
+    expect(empty.moves).toEqual([]);
+    expect(empty.pages).toBe(1);
+  });
+});
+
+describe("modelo por ubicación: páginas", () => {
+  const many = (count: number) => {
+    const steps = (k: number): PlanGanttStep[] => [
+      { installed: true, operational: true, milestone: "install", where: `E ${k},0 · N 1,0`, cota: 900 + k },
+      { installed: true, operational: true, milestone: null, where: `E ${k},0 · N 1,0`, cota: 900 + k },
+    ];
+    return buildPlanGantt({
+      periods: [{ name: "A", date: null }, { name: "B", date: null }],
+      radars: Array.from({ length: count }, (_, k) => ({
+        label: `Equipo ${k + 1}`, color: "#000000", steps: steps(k),
+      })),
+    });
+  };
+
+  it("25 ubicaciones dan 3 páginas, repartidas 9, 8 y 8", () => {
+    const gantt = many(25);
+    expect(gantt.locations).toHaveLength(25);
+    expect(gantt.pages).toBe(3);
+    expect(ganttPageSlices(25, gantt.pages)).toEqual([[0, 9], [9, 17], [17, 25]]);
+  });
+
+  it.each([[0, 1], [1, 1], [10, 1], [11, 2], [20, 2], [21, 3], [30, 3], [31, 4]])(
+    "%i filas dan %i página(s)", (rows, pages) => {
+      expect(ganttPagesFor(rows)).toBe(pages);
+    });
+
+  it.each([[11, [6, 5]], [10, [10]], [20, [10, 10]], [31, [8, 8, 8, 7]], [0, [0]]])(
+    "%i filas se reparten parejo y las primeras llevan la fila extra", (rows, sizes) => {
+      expect(ganttPageSlices(rows, ganttPagesFor(rows)).map(([a, b]) => b - a)).toEqual(sizes);
+    });
+
+  it("GANTT_ROWS_PER_PAGE es 10", () => {
+    expect(GANTT_ROWS_PER_PAGE).toBe(10);
+  });
+});
+
+describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos distintos por período)", () => {
+  const relocations = LEGIBLE_RELOCATIONS.map(([, from, to]) => [
+    first(0, ...from), copy(0, ...from), copy(0, ...from), first(3, ...to), copy(3, ...to), copy(3, ...to),
+  ]);
+  const model = buildPlanReportModel(realInput(relocations));
+  const LEFT = ["Minada", "Cubierta", "Sin datos", "Fuera", null] as const;
+
+  it("las cinco razones: `reason` y `leftStatus` salen de la misma clasificación que «Qué pasa y cuándo»", () => {
+    LEGIBLE_RELOCATIONS.forEach(([name, , , short, long], k) => {
+      const move = model.gantt.moves.find((m) => m.team === k)!;
+      expect(move.reason, name).toBe(short);
+      const event = model.timeline.events.find((e) => e.startsWith(`Equipo ${k + 1}: reubicar`))!;
+      expect(event, name).toContain(`(${long})`);
+      const fate = model.gantt.locations[move.from]!.fates;
+      if (LEFT[k] === null) expect(fate, name).toEqual([]);
+      else expect(fate, name).toEqual([{ from: 3, to: 5, text: `${LEFT[k]} desde T3`, short: LEFT[k] }]);
+    });
+  });
+
+  it("cada equipo ocupa dos ubicaciones: 10 filas, y el traslado de cada uno va de la suya a la nueva", () => {
+    expect(model.gantt.locations).toHaveLength(10);
+    model.gantt.moves.forEach((move, k) => {
+      expect([move.from, move.to, move.photo]).toEqual([2 * k, 2 * k + 1, 3]);
+    });
+  });
+
+  it("la cota es la de instalación del equipo y el nombre la redondea", () => {
+    for (const loc of model.gantt.locations) expect(loc.name).toBe("Cota 100 m");
+  });
+
+  it("la cota es igual a `installGroundZ` de la colocación: 987,4 da «Cota 987 m» y un valor no finito da null", () => {
+    const at = (z: number): PlanPlacement[] => REAL_NAMES.map((_, i): PlanPlacement => ({
+      kind: "installed", x: 70, y: 70, heightAboveGroundM: 2, installGroundZ: z, installedInPeriodId: pid(0),
+      azCenterDeg: null, source: i === 0 ? "manual" : "copied",
+    }));
+    expect(buildPlanReportModel(realInput([at(987.4)])).gantt.locations.map((l) => l.name)).toEqual(["Cota 987 m"]);
+    expect(buildPlanReportModel(realInput([at(1009.6)])).gantt.locations[0]!.name).toBe("Cota 1\u00a0010 m");
+    expect(buildPlanReportModel(realInput([at(Number.NaN)])).gantt.locations[0]!.name).toBeNull();
+  });
+
+  it("con una hoja de Gantt, `pageCount` queda igual que hoy", () => {
+    expect(model.gantt.pages).toBe(1);
+    expect(model.pageCount).toBe(model.periods.length + 5);
   });
 });

@@ -349,6 +349,8 @@ interface TimelineStep {
   readonly milestone: PlanGanttMilestoneKind | null;
   /** El motivo corto de la reubicación (misma clasificación que `event`); `null` en los demás pasos. */
   readonly ganttReason: string | null;
+  /** El estado corto de la posición que deja una reubicación («Minada»), si ya no servía; `null` en los demás casos. */
+  readonly ganttLeftStatus: string | null;
 }
 
 /** Instalar, reubicar, retirar, o posición que deja de servir sin reubicación. */
@@ -364,6 +366,7 @@ function timelineStep(
     const event = retired ? `${radarLabel}: retirar en «${period.name}»` : null;
     return {
       cell: SHORT.NOT_INSTALLED, event, relocation: false, milestone: retired ? "retire" : null, ganttReason: null,
+      ganttLeftStatus: null,
     };
   }
   if (newLocation && before?.kind === "installed") {
@@ -373,16 +376,20 @@ function timelineStep(
       cell: "Reubicar", relocation: true, milestone: "relocate",
       event: `${radarLabel}: reubicar antes de «${period.name}» (${reason}) → ${where(here)}`,
       ganttReason: GANTT_REASON[beforeStatus] ?? GANTT_REASON_PLANNED,
+      ganttLeftStatus: beforeStatus === "OPERATIONAL" ? null : SHORT[beforeStatus],
     };
   }
   if (newLocation) {
     const event = `${radarLabel}: instalar en «${period.name}» → ${where(here)}`;
-    return { cell: "Instalar", event, relocation: false, milestone: "install", ganttReason: null };
+    return {
+      cell: "Instalar", event, relocation: false, milestone: "install", ganttReason: null, ganttLeftStatus: null,
+    };
   }
   const unusable = UNRESOLVED[view.status];
   const pending = !!unusable && (!previousView || previousView.status === "OPERATIONAL");
   return {
     cell: SHORT[view.status], relocation: false, milestone: pending ? "pending" : null, ganttReason: null,
+    ganttLeftStatus: null,
     event: pending ? `${radarLabel}: ${unusable} en «${period.name}»; falta planificar su reubicación` : null,
   };
 }
@@ -441,6 +448,8 @@ function buildTimeline(input: PlanReportInput): BuiltTimeline {
         where: ganttWhere(placement),
         statusText: placement.kind === "installed" && view.status !== "OPERATIONAL" ? SHORT[view.status] : null,
         reason: step.ganttReason,
+        cota: placement.kind === "installed" && isFinite_(placement.installGroundZ) ? placement.installGroundZ : null,
+        leftStatus: step.ganttLeftStatus,
       });
       if (step.event !== null) events.push(step.event);
       if (step.relocation) relocations++;
