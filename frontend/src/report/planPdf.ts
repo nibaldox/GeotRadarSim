@@ -543,9 +543,16 @@ const GANTT_NAME_GAP = 3;
 const GANTT_DATE_GAP = 1.5;
 /** Ningún elemento de la página pasa de aquí (el pie de página empieza en y = 198). */
 const GANTT_PAGE_LAST_Y = 192;
+const PT_MM = 25.4 / 72;
 /** La remisión va 6 mm bajo la última línea de la leyenda. */
 const GANTT_REFERRAL_GAP = 6;
-const GANTT_REFERRAL = "El detalle de cada cambio, con su motivo y sus coordenadas, está en la página 3.";
+const GANTT_REFERRAL =
+  "El detalle de cada cambio está en la línea de tiempo (página 3) y en la página de cada período.";
+/** Alto de línea de un texto de dos líneas, en veces su tamaño. */
+const GANTT_LINE_RATIO = 1.15;
+/** Margen del fondo que tapa la línea del período bajo un texto. */
+const GANTT_BACK_MARGIN = 0.6;
+const GANTT_WHITE: Rgb = [255, 255, 255];
 const GANTT_LEGEND_LINE = 5;
 const GANTT_LEGEND_SIZE = 9;
 /** Primera línea de la leyenda bajo las filas, con y sin etiquetas de año. */
@@ -886,39 +893,60 @@ const ganttNameFontSize = (rowH: number): number => (rowH >= 36 ? 14 : rowH >= 1
 /** Tamaño del motivo bajo el rombo: 10 pt desde filas de 36 mm, 9 pt desde 18 mm y 8 pt si son menores. */
 const ganttReasonFontSize = (rowH: number): number => (rowH >= 36 ? 10 : rowH >= 18 ? 9 : 8);
 
+/** Un texto candidato de una barra: una o dos líneas a un tamaño; `where` dice si son sus coordenadas. */
 interface GanttBarText {
-  readonly text: string;
+  readonly lines: readonly string[];
   readonly size: number;
+  readonly where: boolean;
 }
 
 /** Un texto a cada tamaño, del de la barra a `GANTT_TEXT_MIN`, bajando de 1 pt en 1 pt. */
-function ganttSizes(text: string, size: number): GanttBarText[] {
+function ganttSizes(text: string, size: number, where: boolean): GanttBarText[] {
   const sizes: GanttBarText[] = [];
-  for (let current = size; current > GANTT_TEXT_MIN; current--) sizes.push({ text, size: current });
-  sizes.push({ text, size: GANTT_TEXT_MIN });
+  for (let current = size; current >= GANTT_TEXT_MIN; current--) sizes.push({ lines: [text], size: current, where });
   return sizes;
+}
+
+/** El alto de dos líneas de `size` pt, en mm. */
+const ganttTwoLinesH = (size: number): number => 2 * GANTT_LINE_RATIO * size * PT_MM;
+
+/** Las coordenadas en dos líneas, partidas en « · » («E …» y «N …»), a cada tamaño en que caben en alto. */
+function ganttTwoLines(where: string, size: number, barH: number): GanttBarText[] {
+  const parts = where.split(" · ");
+  if (parts.length !== 2) return [];
+  return ganttSizes(where, size, true).filter((t) => ganttTwoLinesH(t.size) <= barH - 1)
+    .map((t) => ({ lines: parts, size: t.size, where: true }));
 }
 
 /**
  * Lo que dice una barra, en orden de preferencia; cada texto se prueba a todos los tamaños, del de la barra a 8 pt,
- * antes de pasar al siguiente. En la normal: las coordenadas y «Posición k». En la tenue: el estado de la posición y,
- * si es la primera barra de su posición en la fila (`first`), antes el estado con las coordenadas. Un dato `null` se
- * salta.
+ * antes de pasar al siguiente. En la normal: las coordenadas en una línea, en dos líneas y «Posición k».
+ * En la tenue: el estado de la posición y, si es la primera barra de su posición en la fila (`first`), antes el estado
+ * con las coordenadas. Un dato `null` se salta.
  */
-function ganttBarTexts(bar: PlanReportGanttRow["bars"][number], size: number, first: boolean): GanttBarText[] {
+function ganttBarTexts(
+  bar: PlanReportGanttRow["bars"][number], size: number, first: boolean, barH: number,
+): GanttBarText[] {
   if (bar.muted) {
     if (bar.statusText === null) return [];
-    const withWhere = first && bar.where !== null ? ganttSizes(`${bar.statusText} · ${bar.where}`, size) : [];
-    return [...withWhere, ...ganttSizes(bar.statusText, size)];
+    const withWhere = first && bar.where !== null ? ganttSizes(`${bar.statusText} · ${bar.where}`, size, false) : [];
+    return [...withWhere, ...ganttSizes(bar.statusText, size, false)];
   }
-  const where = bar.where === null ? [] : ganttSizes(bar.where, size);
-  return [...where, ...ganttSizes(`Posición ${bar.position}`, size)];
+  const where = bar.where === null ? [] : ganttSizes(bar.where, size, true);
+  const split = bar.where === null ? [] : ganttTwoLines(bar.where, size, barH);
+  return [...where, ...split, ...ganttSizes(`Posición ${bar.position}`, size, false)];
 }
 
-/** Una barra: relleno del color del equipo (tenue si la posición ya no sirve) y su rótulo, el primero que cabe. */
+const ganttLinesWidth = (doc: jsPDF, lines: readonly string[], size: number): number =>
+  Math.max(...lines.map((line) => ganttTextWidth(doc, line, size)));
+
+/**
+ * Una barra: relleno del color del equipo (tenue si la posición ya no sirve) y su rótulo, el primero que cabe. Devuelve
+ * si la barra es normal, tiene coordenadas y no las pudo decir (cayó a «Posición k» o a nada): una ubicación omitida.
+ */
 function drawGanttBar(
   doc: jsPDF, row: PlanReportGanttRow, bar: PlanReportGanttRow["bars"][number], geo: GanttGeometry, cy: number,
-): void {
+): boolean {
   const x1 = geo.xs[bar.from]!;
   const x2 = geo.xs[bar.to]!;
   doc.saveGraphicsState();
@@ -929,33 +957,84 @@ function drawGanttBar(
   const marked = (photo: number): number => (row.milestones.some((m) => m.photo === photo) ? geo.mark / 2 : 0);
   const room = x2 - x1 - 2 - marked(bar.from) - marked(bar.to);
   const first = !row.bars.slice(0, row.bars.indexOf(bar)).some((other) => other.position === bar.position);
-  const texts = ganttBarTexts(bar, ganttBarFontSize(geo.barH), first);
-  const label = texts.find((t) => ganttTextWidth(doc, t.text, t.size) <= room);
-  if (!label) return;
-  const left = x1 + marked(bar.from) + 1 + (room - ganttTextWidth(doc, label.text, label.size)) / 2;
-  drawText(doc, label.text, left, cy + 0.125 * label.size, label.size, ganttBarTextColor(row.color, bar.muted));
+  const texts = ganttBarTexts(bar, ganttBarFontSize(geo.barH), first, geo.barH);
+  const label = texts.find((t) => ganttLinesWidth(doc, t.lines, t.size) <= room);
+  const omitted = !bar.muted && bar.where !== null && !label?.where;
+  if (!label) return omitted;
+  const color = ganttBarTextColor(row.color, bar.muted);
+  const middle = x1 + marked(bar.from) + 1 + room / 2;
+  const pitch = GANTT_LINE_RATIO * label.size * PT_MM;
+  label.lines.forEach((line, k) => {
+    const shift = (k - (label.lines.length - 1) / 2) * pitch;
+    const left = middle - ganttTextWidth(doc, line, label.size) / 2;
+    drawText(doc, line, left, cy + shift + 0.125 * label.size, label.size, color);
+  });
+  return omitted;
+}
+
+/** Un texto bajo un rombo, con su fondo (el de su fila) para que la línea del período no lo cruce. */
+function drawGanttUnder(
+  doc: jsPDF, text: string, left: number, base: number, size: number, back: Rgb, rowBottom: number,
+): void {
+  const width = ganttTextWidth(doc, text, size);
+  const margin = GANTT_BACK_MARGIN;
+  const top = base - 0.72 * size * PT_MM - margin;
+  const bottom = Math.min(base + 0.21 * size * PT_MM + margin, rowBottom);
+  doc.setFillColor(...back);
+  doc.rect(left - margin, top, width + 2 * margin, bottom - top, "F");
+  drawText(doc, text, left, base, size, BODY);
+}
+
+/** Lo que una fila no pudo escribir: motivos de reubicación y ubicaciones (coordenadas). */
+interface GanttOmitted {
+  reasons: number;
+  places: number;
 }
 
 /**
- * El motivo de cada reubicación, centrado bajo su rombo y corrido hacia dentro del eje si se sale. Se omite el que no
- * cabe en la fila y el que se pisa con el anterior (gana el de la izquierda); no se recorta ni se cuenta.
+ * El motivo de cada reubicación, centrado bajo su rombo y corrido hacia dentro del eje si se sale, y, bajo el rombo de
+ * la última foto, las coordenadas del equipo en la línea siguiente (en la primera si no hay motivo). Se omite lo que no
+ * cabe en la fila y el motivo que se pisa con el anterior (gana el de la izquierda); no se recorta, y lo omitido se
+ * devuelve para contarlo.
  */
-function drawGanttReasons(doc: jsPDF, row: PlanReportGanttRow, geo: GanttGeometry, top: number): void {
+function drawGanttReasons(
+  doc: jsPDF, row: PlanReportGanttRow, geo: GanttGeometry, top: number, back: Rgb,
+): GanttOmitted {
   const size = ganttReasonFontSize(geo.rowH);
   const base = top + geo.rowH / 2 + geo.barH / 2 + 1.2 + 0.35 * size;
-  if (base + 0.1 * size > top + geo.rowH - 0.5) return;
+  const pitch = GANTT_LINE_RATIO * size * PT_MM;
+  const rowBottom = top + geo.rowH;
+  const fits = (line: number): boolean => base + line * pitch + 0.1 * size <= rowBottom - 0.5;
+  const lastPhoto = geo.xs.length - 1;
+  const omitted: GanttOmitted = { reasons: 0, places: 0 };
+  const inside = (x: number, width: number): number => Math.max(GANTT_X0, Math.min(x - width / 2, GANTT_X1 - width));
   let freeFrom = -Infinity;
-  for (const { photo, kind, reason } of row.milestones) {
-    if (kind !== "relocate" || reason === null) continue;
-    const width = ganttTextWidth(doc, reason, size);
-    const left = Math.max(GANTT_X0, Math.min(geo.xs[photo]! - width / 2, GANTT_X1 - width));
-    if (left < freeFrom + GANTT_REASON_GAP) continue;
-    freeFrom = left + width;
-    drawText(doc, reason, left, base, size, BODY);
+  for (const { photo, kind, reason, where } of row.milestones) {
+    const x = geo.xs[photo]!;
+    const hasReason = kind === "relocate" && reason !== null;
+    if (hasReason) {
+      const width = ganttTextWidth(doc, reason, size);
+      const left = inside(x, width);
+      if (!fits(0) || left < freeFrom + GANTT_REASON_GAP) {
+        omitted.reasons++;
+      } else {
+        freeFrom = left + width;
+        drawGanttUnder(doc, reason, left, base, size, back, rowBottom);
+      }
+    }
+    if (photo !== lastPhoto || where === null || (kind !== "install" && kind !== "relocate")) continue;
+    const line = hasReason ? 1 : 0;
+    if (!fits(line)) {
+      omitted.places++;
+      continue;
+    }
+    drawGanttUnder(doc, where, inside(x, ganttTextWidth(doc, where, size)), base + line * pitch, size, back, rowBottom);
   }
+  return omitted;
 }
 
-function drawGanttRow(doc: jsPDF, row: PlanReportGanttRow, k: number, geo: GanttGeometry): void {
+/** Una fila; devuelve lo que no pudo escribir. El fondo de sus textos es el de su banda (las pares) o el blanco. */
+function drawGanttRow(doc: jsPDF, row: PlanReportGanttRow, k: number, geo: GanttGeometry): GanttOmitted {
   const top = geo.rowsTop + k * geo.rowH;
   const cy = top + geo.rowH / 2;
   doc.setFillColor(row.color);
@@ -963,9 +1042,11 @@ function drawGanttRow(doc: jsPDF, row: PlanReportGanttRow, k: number, geo: Gantt
   const size = ganttNameFontSize(geo.rowH);
   const label = fitText(doc, row.label, size, GANTT_LABEL_W - 5, "bold", GANTT_TEXT_MIN, ganttTextWidth);
   drawText(doc, label.text, M + 4, cy + 0.12 * label.size, label.size, INK, "bold");
-  for (const bar of row.bars) drawGanttBar(doc, row, bar, geo, cy);
+  let places = 0;
+  for (const bar of row.bars) if (drawGanttBar(doc, row, bar, geo, cy)) places++;
   for (const { photo, kind } of row.milestones) drawGanttMilestone(doc, kind, geo.xs[photo]!, cy, row.color, geo.mark);
-  drawGanttReasons(doc, row, geo, top);
+  const omitted = drawGanttReasons(doc, row, geo, top, k % 2 === 0 ? GANTT_BAND : GANTT_WHITE);
+  return { reasons: omitted.reasons, places: omitted.places + places };
 }
 
 /** Bandas alternas de las filas y una línea fina por foto que las atraviesa. */
@@ -980,25 +1061,25 @@ function drawGanttGrid(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): 
 }
 
 /**
- * Una línea discontinua por cada 1 de enero, siempre; su etiqueta va bajo las filas, salvo la que se pisaría con la
- * anterior. Devuelve cuántas etiquetas dibujó.
+ * Una línea discontinua por cada 1 de enero, siempre; su etiqueta va bajo las filas, centrada en el tramo de su año
+ * (del 1 de enero al 1 de enero siguiente, recortado al eje), salvo la que no cabe en él con 2 mm de aire. Devuelve
+ * cuántas etiquetas dibujó.
  */
 function drawGanttYears(doc: jsPDF, gantt: PlanReportGantt, geo: GanttGeometry): number {
-  let freeFrom = -Infinity;
   let drawn = 0;
-  for (const year of gantt.years) {
+  gantt.years.forEach((year, k) => {
     const x = GANTT_X0 + year.at * (GANTT_X1 - GANTT_X0);
     doc.setDrawColor(GANTT_GRID);
     doc.setLineWidth(0.15);
     doc.setLineDashPattern([1, 1], 0);
     doc.line(x, geo.rowsTop, x, geo.rowsBottom);
     doc.setLineDashPattern([], 0);
+    const end = GANTT_X0 + (gantt.years[k + 1]?.at ?? 1) * (GANTT_X1 - GANTT_X0);
     const width = ganttTextWidth(doc, year.label, GANTT_YEAR_SIZE);
-    if (x - width / 2 < freeFrom + 1) continue;
-    freeFrom = x + width / 2;
+    if (end - x < width + 2) return;
     drawn++;
-    drawText(doc, year.label, x - width / 2, geo.rowsBottom + 4, GANTT_YEAR_SIZE, MUTED);
-  }
+    drawText(doc, year.label, (x + end) / 2 - width / 2, geo.rowsBottom + 4, GANTT_YEAR_SIZE, MUTED);
+  });
   return drawn;
 }
 
@@ -1024,7 +1105,7 @@ const GANTT_LEGEND: readonly GanttLegendItem[] = [
   { label: "Posición operativa", draw: legendBar(false) },
   { label: "Posición que ya no sirve", draw: legendBar(true) },
   { label: "Instalar", draw: legendMark("install") },
-  { label: "Reubicar", draw: legendMark("relocate") },
+  { label: "Reubicar (antes de esa fecha)", draw: legendMark("relocate") },
   { label: "Retirar", draw: legendMark("retire") },
   { label: "Falta planificar la reubicación", draw: legendMark("pending") },
 ];
@@ -1050,21 +1131,37 @@ function ganttLegendLayout(doc: jsPDF): { item: GanttLegendItem; x: number; line
 }
 
 /**
- * La leyenda justo bajo el gráfico, con las mismas formas, y la remisión a la página 3 seis milímetros bajo su última
- * línea. Si no entran bajo el gráfico, suben: la remisión nunca pasa de `GANTT_PAGE_LAST_Y` y la letra no se encoge.
+ * Lo que dice bajo la leyenda: la remisión a la línea de tiempo y a las páginas de período y, delante, lo que no cupo
+ * en el gráfico («En el gráfico no caben 1 motivo y 2 ubicaciones.»). Una línea si cabe en el ancho útil; si no, dos.
  */
-function drawGanttLegend(doc: jsPDF, geo: GanttGeometry, hasYears: boolean): void {
+function ganttReferralLines(doc: jsPDF, omitted: GanttOmitted): string[] {
+  const parts: string[] = [];
+  if (omitted.reasons > 0) parts.push(`${omitted.reasons} ${omitted.reasons === 1 ? "motivo" : "motivos"}`);
+  if (omitted.places > 0) parts.push(`${omitted.places} ${omitted.places === 1 ? "ubicación" : "ubicaciones"}`);
+  if (parts.length === 0) return [GANTT_REFERRAL];
+  const sentence = `En el gráfico no caben ${parts.join(" y ")}.`;
+  const whole = `${sentence} ${GANTT_REFERRAL}`;
+  return ganttTextWidth(doc, whole, 9) <= W - 2 * M ? [whole] : [sentence, GANTT_REFERRAL];
+}
+
+/**
+ * La leyenda justo bajo el gráfico, con las mismas formas, y la remisión seis milímetros bajo su última línea. Si no
+ * entran bajo el gráfico, suben: la última línea nunca pasa de `GANTT_PAGE_LAST_Y` y la letra no se encoge.
+ */
+function drawGanttLegend(doc: jsPDF, geo: GanttGeometry, hasYears: boolean, omitted: GanttOmitted): void {
   const placed = ganttLegendLayout(doc);
   const lines = placed.length ? placed[placed.length - 1]!.line + 1 : 1;
+  const referral = ganttReferralLines(doc, omitted);
   const wanted = geo.rowsBottom + (hasYears ? GANTT_LEGEND_GAP_YEARS : GANTT_LEGEND_GAP);
-  const lastLegendY = GANTT_PAGE_LAST_Y - GANTT_REFERRAL_GAP;
+  const lastLegendY = GANTT_PAGE_LAST_Y - GANTT_REFERRAL_GAP - (referral.length - 1) * GANTT_LEGEND_LINE;
   const first = Math.min(wanted, lastLegendY - (lines - 1) * GANTT_LEGEND_LINE);
   for (const { item, x, line } of placed) {
     const y = first + line * GANTT_LEGEND_LINE;
     item.draw(doc, x, y);
     drawText(doc, item.label, x + 8, y, GANTT_LEGEND_SIZE, BODY);
   }
-  drawText(doc, GANTT_REFERRAL, M, first + (lines - 1) * GANTT_LEGEND_LINE + GANTT_REFERRAL_GAP, 9, MUTED);
+  const below = first + (lines - 1) * GANTT_LEGEND_LINE + GANTT_REFERRAL_GAP;
+  referral.forEach((text, k) => drawText(doc, text, M, below + k * GANTT_LEGEND_LINE, 9, BODY));
 }
 
 /** Avisa cuántos períodos quedaron sin rótulo; sus nombres y fechas siguen en la línea de tiempo. */
@@ -1084,12 +1181,17 @@ function drawGanttPage(doc: jsPDF, model: PlanReportModel): void {
   const note = fitText(doc, gantt.note, 9, W - 2 * M, "normal", GANTT_TEXT_MIN, ganttTextWidth);
   drawText(doc, note.text, M, GANTT_NOTE_Y, note.size, MUTED);
   const geo = ganttGeometry(doc, gantt);
-  const omitted = drawGanttPhotoLabels(doc, gantt, geo);
-  if (omitted > 0) drawGanttOmittedNote(doc, omitted);
+  const unlabeled = drawGanttPhotoLabels(doc, gantt, geo);
+  if (unlabeled > 0) drawGanttOmittedNote(doc, unlabeled);
   drawGanttGrid(doc, gantt, geo);
   const years = drawGanttYears(doc, gantt, geo);
-  gantt.rows.forEach((row, k) => drawGanttRow(doc, row, k, geo));
-  drawGanttLegend(doc, geo, years > 0);
+  const omitted: GanttOmitted = { reasons: 0, places: 0 };
+  gantt.rows.forEach((row, k) => {
+    const found = drawGanttRow(doc, row, k, geo);
+    omitted.reasons += found.reasons;
+    omitted.places += found.places;
+  });
+  drawGanttLegend(doc, geo, years > 0, omitted);
 }
 
 /** 3. Línea de tiempo de instalaciones y reubicaciones. */

@@ -239,8 +239,8 @@ function monthly(count: number): string[] {
 const EXAMPLE_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
 const EXAMPLE_DATES = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "2027-12-01", "2028-12-01",
   "2029-12-01", "2030-12-01", "2031-12-01"];
-const LEGEND = ["Posición operativa", "Posición que ya no sirve", "Instalar", "Reubicar", "Retirar",
-  "Falta planificar la reubicación"];
+const LEGEND = ["Posición operativa", "Posición que ya no sirve", "Instalar", "Reubicar (antes de esa fecha)",
+  "Retirar", "Falta planificar la reubicación"];
 /** La x de una foto o de un año a escala: `at` va de 0 a 1 sobre el eje. */
 const xOf = (at: number): number => AXIS_X0 + at * (AXIS_X1 - AXIS_X0);
 const long = (n: number, fill = "Etapa de avance minero "): string => fill.repeat(n).slice(0, 60);
@@ -511,9 +511,8 @@ describe("años densos y tramos tenues", () => {
     const dates = ["2026-12-01", "2086-12-01"];
     const { gantt: page } = await render(ganttOf(["Actual", "Año 60"], dates, [[INSTALL, KEEP]]));
     expectCleanPage(page);
-    const years = page.filter((d) => /^20\d\d$/.test(d.s));
-    expect(years.length).toBeGreaterThan(5);
-    expect(years.length).toBeLessThan(60);
+    // Cada año mide 3,9 mm de eje y la etiqueta, 7,1 mm: ninguna cabe en su tramo.
+    expect(page.filter((d) => /^20\d\d$/.test(d.s))).toEqual([]);
   });
 
   it("cada tramo tenue activa un estado gráfico con opacidad 0,45; los normales no", async () => {
@@ -546,6 +545,12 @@ const centerY = (shape: Shape): number => (shape.y0 + shape.y1) / 2;
 function rowCenter(page: readonly Draw[], k: number): number {
   const label = page.find((d) => d.s === `Equipo ${k + 1}`)!;
   return label.y - 0.12 * label.size;
+}
+
+/** El centro del tramo de un año: del 1 de enero al 1 de enero siguiente, recortado al fin del eje. */
+function yearMiddle(gantt: PlanReportGantt, label: string): number {
+  const k = gantt.years.findIndex((y) => y.label === label);
+  return (xOf(gantt.years[k]!.at) + xOf(gantt.years[k + 1]?.at ?? 1)) / 2;
 }
 
 describe("las formas de la página 2 caen en su foto y en su fecha", () => {
@@ -616,13 +621,14 @@ describe("las formas de la página 2 caen en su foto y en su fecha", () => {
     for (const year of gantt.years) {
       expect(lines.filter((s) => near(s.x0, xOf(year.at))), `línea de ${year.label}`).toHaveLength(1);
       const label = r.gantt.find((d) => d.s === year.label)!;
-      expect(near((label.left + label.right) / 2, xOf(year.at)), `etiqueta de ${year.label}`).toBe(true);
+      const middle = yearMiddle(gantt, year.label);
+      expect(near((label.left + label.right) / 2, middle), `etiqueta de ${year.label}`).toBe(true);
     }
   });
 });
 
 describe("el año se dibuja siempre; solo se omite la etiqueta que se pisaría", () => {
-  it("en un eje de 60 años cada 1 de enero tiene su línea y las etiquetas son menos", async () => {
+  it("en un eje de 60 años cada 1 de enero tiene su línea y ninguna etiqueta cabe en su tramo", async () => {
     const gantt = ganttOf(["Actual", "Año 60"], ["2026-12-01", "2086-12-01"], [[INSTALL, KEEP]]);
     const r = await render(gantt);
     const photoXs = gantt.photos.map((p) => xOf(p.at));
@@ -630,10 +636,10 @@ describe("el año se dibuja siempre; solo se omite la etiqueta que se pisaría",
     const yearLines = vertical.filter((s) => photoXs.every((x) => !near(s.x0, x)));
     expect(gantt.years).toHaveLength(60);
     expect(yearLines).toHaveLength(60);
-    const labels = r.gantt.filter((d) => /^20\d\d$/.test(d.s));
-    expect(labels.length).toBeGreaterThan(5);
-    expect(labels.length).toBeLessThan(60);
-    expect(r.gantt.find((d) => d.s === "Posición operativa")!.y).toBeGreaterThan(0);
+    // Cada año mide 3,9 mm de eje: ninguna etiqueta cabe en su tramo (8,1 mm y 2 de aire); el eje sigue con sus líneas.
+    expect(r.gantt.filter((d) => /^20\d\d$/.test(d.s))).toEqual([]);
+    const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
+    expect(legendY).toBeCloseTo(r.gantt.find((d) => d.s === "Equipo 1")!.y - 0.12 * 14 + 22.5 + 7, 3);
   });
 });
 
@@ -969,7 +975,7 @@ describe("el primer y el último período siempre llevan rótulo", () => {
 
 // ---- Paquete L: coordenadas, estado, motivo, filas adaptables, tipografía y remisión ----
 
-const SIGN_PAGE = "El detalle de cada cambio, con su motivo y sus coordenadas, está en la página 3.";
+const SIGN_PAGE = "El detalle de cada cambio está en la línea de tiempo (página 3) y en la página de cada período.";
 const FOOTERS = ["Uso interno: contiene coordenadas de ubicación"];
 const PAGE_LAST_Y = 192;
 const BAND_FILL = "245,246,248";
@@ -981,9 +987,16 @@ function measure(text: string, size: number, bold = false): number {
   doc.setFontSize(size);
   return doc.getTextWidth(winAnsiText(text).replace(/\u00a0/g, " "));
 }
+/** El ancho de las coordenadas partidas en dos líneas («E …» y «N …»): el de la más ancha. */
+function twoLinesWidth(where: string, size: number): number {
+  const [east, north] = where.split(" · ") as [string, string];
+  return Math.max(measure(east, size), measure(north, size));
+}
 const isFooter = (d: Draw): boolean => FOOTERS.includes(d.s) || /^Página \d+ de \d+$/.test(d.s);
-const bandHeights = (r: Rendered): number[] =>
-  r.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === BAND_FILL).map((s) => s.y1 - s.y0);
+/** Las bandas de las filas pares: el ancho de la hoja útil; los fondos de los textos bajo un rombo son más chicos. */
+const bandsOf = (shapes: readonly Shape[]): Shape[] =>
+  shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === BAND_FILL && s.x1 - s.x0 > W - 2 * M - 1);
+const bandHeights = (r: Rendered): number[] => bandsOf(r.shapes).map((s) => s.y1 - s.y0);
 /** Las barras de la carta (los rectángulos de relleno que empiezan en el eje, sin la franja de color del equipo). */
 const barRects = (r: Rendered, color?: string): Shape[] => r.shapes.filter((s) =>
   s.kind === "rect" && s.mode === "F" && s.x0 >= AXIS_X0 - EPS && (color ? s.fill === color : COLORS.includes(s.fill)));
@@ -1050,12 +1063,12 @@ describe("el ejemplo real: cuándo, dónde y por qué", () => {
     expect(reason[0]!.y - 10 * PT_MM).toBeGreaterThan(cy + BAR_HEIGHT / 2);
   });
 
-  it("la remisión a la página 3 va 6 mm bajo la leyenda, a 9 pt gris, en el margen izquierdo", async () => {
+  it("la remisión va 6 mm bajo la leyenda, a 9 pt en el color del texto, en el margen izquierdo", async () => {
     const { gantt: page } = await render(gantt);
     const sign = page.filter((d) => d.s === SIGN_PAGE);
     expect(sign).toHaveLength(1);
     expect(sign[0]!.size).toBe(9);
-    expect(sign[0]!.color).toBe("#6b7280");
+    expect(sign[0]!.color).toBe("#343c49");
     expect(sign[0]!.left).toBeCloseTo(M, 5);
     expect(sign[0]!.y).toBeCloseTo(page.find((d) => d.s === "Posición operativa")!.y + 6, 5);
   });
@@ -1139,10 +1152,11 @@ describe("la cadena de alternativas del rótulo de una barra", () => {
   const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
   const W10 = measure(whereOf(1), 10);
   const W9 = measure(whereOf(1), 9);
-  const P10 = measure("Posición 3", 10);
-  const P8 = measure("Posición 3", 8);
-  /** El ancho útil de cada barra: cabe a 10 pt, cabe a 9 pt, cabe «Posición k» a 10 pt y no cabe nada (ni a 8 pt). */
-  const ROOMS = [W10 + 0.3, W9 + 0.3, P10 + 0.3, P8 - 0.5];
+  const parts = (k: number): string[] => whereOf(k).split(" · ");
+  const T10 = twoLinesWidth(whereOf(3), 10);
+  const T8 = twoLinesWidth(whereOf(3), 8);
+  /** El ancho útil de cada barra: cabe a 10 pt, a 9 pt, en dos líneas a 10 pt y no cabe nada (ni en dos a 8 pt). */
+  const ROOMS = [W10 + 0.3, W9 + 0.3, T10 + 0.3, T8 - 0.5];
 
   function chainGantt(): PlanReportGantt {
     // Cada milímetro del eje son 10 días: el eje de 235 mm dura 2 350 días.
@@ -1158,21 +1172,22 @@ describe("la cadena de alternativas del rótulo de una barra", () => {
     });
   }
 
-  it("la barra que no deja ni «Posición k» queda sin rótulo, y las demás caen un peldaño cada una", async () => {
+  it("la barra que no deja ni dos líneas queda sin rótulo, y las demás caen un peldaño cada una", async () => {
     const gantt = chainGantt();
     expect(gantt.scale).toBe("dates");
     expect(gantt.rows[0]!.bars.map((b) => b.position)).toEqual([1, 2, 3, 4, 5]);
     const { gantt: page } = await render(gantt, "gantt-legible-cadena");
     const cy = rowCenter(page, 0);
-    const texts = page.filter((d) => near(d.y, cy + 0.125 * d.size) && d.left > AXIS_X0 - EPS);
+    const texts = page.filter((d) => Math.abs(d.y - 0.125 * d.size - cy) < 6 && d.left > AXIS_X0 - EPS)
+      .sort((a, b) => a.y - b.y);
     const within = (k: number): Draw[] =>
       texts.filter((d) => d.left >= photoX(gantt, k) - EPS && d.right <= photoX(gantt, k + 1) + EPS);
     expect(within(0).map((d) => [d.s, d.size])).toEqual([[whereOf(1), 10]]);
     expect(within(1).map((d) => [d.s, d.size])).toEqual([[whereOf(2), 9]]);
-    expect(within(2).map((d) => [d.s, d.size])).toEqual([["Posición 3", 10]]);
+    expect(within(2).map((d) => [d.s, d.size])).toEqual([[parts(3)[0], 10], [parts(3)[1], 10]]);
     expect(within(3)).toEqual([]);
     expect(within(4).map((d) => [d.s, d.size])).toEqual([[whereOf(5), 12]]);
-    expect(page.some((d) => d.s === whereOf(4) || d.s === "Posición 4")).toBe(false);
+    expect(page.some((d) => d.s === whereOf(4) || d.s === "Posición 4" || d.s === parts(4)[0])).toBe(false);
     expectCleanPage(page);
   });
 
@@ -1494,7 +1509,8 @@ describe("c3: el ejemplo real llena la hoja (filas de 45 mm)", () => {
 describe("c3: la cadena de alternativas baja de 1 pt en 1 pt antes de pasar a la siguiente", () => {
   const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
   const W = (size: number): number => measure(whereOf(1), size);
-  const P = (size: number): number => measure("Posición 3", size);
+  const T = (size: number): number => twoLinesWidth(whereOf(3), size);
+  const parts = (k: number): string[] => whereOf(k).split(" · ");
   /** 10 días son 1 mm: el eje de 235 mm dura 2 350 días. Cada barra lleva un rombo en cada extremo (8 mm en total). */
   function gantt4(rooms: readonly number[]): PlanReportGantt {
     const days = rooms.map((room) => Math.round((room + 2 + 8) * 10));
@@ -1508,19 +1524,22 @@ describe("c3: la cadena de alternativas baja de 1 pt en 1 pt antes de pasar a la
     });
   }
 
-  it("`where` que no cabe a 12 pt pero sí a 10 pt sale a 10 pt, no a 8 pt; a 9 pt, a 9 pt", async () => {
-    const gantt = gantt4([W(10) + 0.3, W(9) + 0.3, P(10) + 0.3, P(9) + 0.3]);
+  it("`where` que no cabe a 12 pt pero sí a 10 pt sale a 10 pt, no a 8; a 9 pt, a 9; dos líneas, igual", async () => {
+    const gantt = gantt4([W(10) + 0.3, W(9) + 0.3, T(10) + 0.3, T(9) + 0.3]);
     expect(W(11)).toBeGreaterThan(W(10) + 0.3);
     expect(W(10)).toBeGreaterThan(W(9) + 0.3);
+    expect(T(11)).toBeGreaterThan(T(10) + 0.3);
+    expect(W(8)).toBeGreaterThan(T(10) + 0.3);
     const { gantt: page } = await render(gantt, "gantt-legible-c3-cadena");
     const cy = rowCenter(page, 0);
-    const texts = page.filter((d) => near(d.y, cy + 0.125 * d.size) && d.left > AXIS_X0 - EPS);
+    const texts = page.filter((d) => Math.abs(d.y - 0.125 * d.size - cy) < 6 && d.left > AXIS_X0 - EPS)
+      .sort((a, b) => a.y - b.y);
     const within = (k: number): Draw[] =>
       texts.filter((d) => d.left >= photoX(gantt, k) - EPS && d.right <= photoX(gantt, k + 1) + EPS);
     expect(within(0).map((d) => [d.s, d.size])).toEqual([[whereOf(1), 10]]);
     expect(within(1).map((d) => [d.s, d.size])).toEqual([[whereOf(2), 9]]);
-    expect(within(2).map((d) => [d.s, d.size])).toEqual([["Posición 3", 10]]);
-    expect(within(3).map((d) => [d.s, d.size])).toEqual([["Posición 4", 9]]);
+    expect(within(2).map((d) => [d.s, d.size])).toEqual([[parts(3)[0], 10], [parts(3)[1], 10]]);
+    expect(within(3).map((d) => [d.s, d.size])).toEqual([[parts(4)[0], 9], [parts(4)[1], 9]]);
     expect(within(4).map((d) => [d.s, d.size])).toEqual([[whereOf(5), 12]]);
     expectCleanPage(page);
   });
@@ -1826,7 +1845,7 @@ const crosses = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeo
   !(a.x1 <= b.x0 + EPS || b.x1 <= a.x0 + EPS || a.y1 <= b.y0 + EPS || b.y1 <= a.y0 + EPS);
 /** Los textos que se dibujan sobre las barras y bajo los rombos de las filas (a la derecha de las etiquetas). */
 const rowTexts = (r: Rendered): Draw[] => {
-  const top = Math.min(...r.shapes.filter((s) => s.kind === "rect" && s.fill === BAND_FILL).map((s) => s.y0));
+  const top = Math.min(...bandsOf(r.shapes).map((s) => s.y0));
   const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
   return r.gantt.filter((d) => d.y > top && d.y < legendY - 4 && d.left >= AXIS_X0 - EPS);
 };
@@ -2066,27 +2085,362 @@ describe("c5 · F10: lo que las pruebas no protegían (B3, W4, G5, R3, R7, W1, W
   });
 });
 
+// ---- Commit 6: coordenadas en dos líneas, dónde en la última foto, aviso de lo omitido, años centrados y fondo ----
+
+const LOCAL = (position: number): string => `E 1${NB}${position}00,0 · N 1${NB}${position}00,0`;
+const UTM77 = (position: number): string => `E 1${NB}234${NB}5${position}7,8 · N 7${NB}654${NB}3${position}1,0`;
+/** Lo que dice el aviso «En el gráfico no caben N motivos y M ubicaciones.»; ceros si la página no lo trae. */
+function omittedNote(page: readonly Draw[]): { reasons: number; places: number; line: Draw | null } {
+  const line = page.find((d) => d.s.startsWith("En el gráfico no caben")) ?? null;
+  const count = (noun: RegExp): number => Number(noun.exec(line?.s ?? "")?.[1] ?? 0);
+  return { reasons: count(/(\d+) motivos?/), places: count(/(\d+) ubicaci(?:ón|ones)/), line };
+}
+/** Una vida con el `where` de cada posición y el motivo de cada reubicación; la última foto puede reubicar. */
+function livesWhere(lives: readonly (readonly Spec[])[], whereOf: (position: number) => string): PlanGanttStep[][] {
+  return lives.map((life) => withWhere(life, whereOf));
+}
+function gridGantt(
+  names: readonly string[], dates: readonly (string | null)[], steps: readonly (readonly PlanGanttStep[])[],
+): PlanReportGantt {
+  return buildPlanGantt({
+    periods: names.map((name, i) => ({ name, date: dates[i] ?? null })),
+    radars: steps.map((one, k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k % COLORS.length]!, steps: one })),
+  });
+}
+const EXAMPLE_PERIODS = [EXAMPLE_NAMES, EXAMPLE_DATES] as const;
+const LINE = 1.15 * PT_MM;
+
+describe("c6 · F2: coordenadas en dos líneas cuando no caben en una", () => {
+  const life: Spec[] = [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP];
+  /** El mayor tamaño en que las dos líneas caben en el espacio dado y en el alto de la barra. */
+  const bestTwoLines = (where: string, room: number, barH: number): number | undefined => {
+    const [east, north] = where.split(" · ") as [string, string];
+    return [12, 11, 10, 9, 8].find((size) => Math.max(measure(east, size), measure(north, size)) <= room
+      && 2 * LINE * size <= barH - 1);
+  };
+
+  it("UTM 7+7, 2 equipos, barra de 1 año: «E …» arriba y «N …» abajo, centradas y dentro de la barra", async () => {
+    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life, life], UTM77));
+    const room = (photoX(gantt, 4) - photoX(gantt, 0)) - 2 - 8;
+    const where = UTM77(1);
+    expect(measure(where, 8)).toBeGreaterThan(room);
+    const size = bestTwoLines(where, room, BAR_HEIGHT)!;
+    expect(size).toBeGreaterThanOrEqual(8);
+    const { gantt: page } = await render(gantt, "gantt-legible-c6-dos-lineas");
+    const [east, north] = where.split(" · ") as [string, string];
+    const cy = rowCenter(page, 0);
+    const up = page.find((d) => d.s === east && near(d.y, cy - LINE * size / 2 + 0.125 * size))!;
+    const down = page.find((d) => d.s === north && near(d.y, cy + LINE * size / 2 + 0.125 * size))!;
+    expect(up && down).toBeTruthy();
+    expect([up.size, down.size]).toEqual([size, size]);
+    const center = photoX(gantt, 0) + MARK / 2 + 1 + room / 2;
+    expect((up.left + up.right) / 2).toBeCloseTo(center, 2);
+    expect((down.left + down.right) / 2).toBeCloseTo(center, 2);
+    expect(up.y - size * 0.72 * PT_MM).toBeGreaterThan(cy - BAR_HEIGHT / 2);
+    expect(down.y + size * 0.21 * PT_MM).toBeLessThan(cy + BAR_HEIGHT / 2);
+    expect(page.some((d) => d.s === where || d.s === "Posición 1")).toBe(false);
+    expect(omittedNote(page).places).toBe(0);
+    expectCleanPage(page);
+  });
+
+  it("si la línea entera cabe, aunque sea a 8 pt, no se parte: una línea antes que dos", async () => {
+    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life], UTM));
+    const { gantt: page } = await render(gantt);
+    expect(page.filter((d) => d.s === UTM(1))).toHaveLength(1);
+    expect(page.some((d) => d.s === "E 341 178,9")).toBe(false);
+  });
+
+  it("con dos líneas tampoco cabe: cae a «Posición k» y el aviso cuenta la ubicación", async () => {
+    const narrow = [INSTALL, RELOCATE, KEEP];
+    const gantt = oneTeam([0, 200, 2350], withWhere(narrow, UTM77));
+    const { gantt: page } = await render(gantt);
+    expect(page.some((d) => d.s.startsWith("E 1") && !d.s.includes("·"))).toBe(false);
+    expect(page.some((d) => d.s === "Posición 1")).toBe(false);
+    expect(omittedNote(page).places).toBeGreaterThanOrEqual(1);
+  });
+
+  it("con barras bajas (8 equipos, 5 mm) las dos líneas no caben en alto: cae a «Posición k»", async () => {
+    // Una barra de 30 mm deja 24,5 mm: las dos líneas de 8 pt (18 mm) cabrían de ancho, pero no de alto (6,5 > 4 mm).
+    const steps = withWhere([INSTALL, RELOCATE, KEEP], UTM77);
+    const gantt = buildPlanGantt({
+      periods: spread([0, 300, 2350]).map((date, i) => ({ name: `P${i + 1}`, date })),
+      radars: Array.from({ length: 8 }, (_, k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k]!, steps })),
+    });
+    const { gantt: page } = await render(gantt);
+    expect(2 * LINE * 8).toBeGreaterThan(5 - 1);
+    expect(page.some((d) => d.s.startsWith("E 1 234") || d.s.startsWith("N 7 654"))).toBe(false);
+    expect(page.filter((d) => d.s === "Posición 1" && d.size === 8)).toHaveLength(8);
+    expect(omittedNote(page).places).toBe(8);
+  });
+});
+
+describe("c6 · F3: dónde queda el equipo que se instala o reubica en la última foto", () => {
+  const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
+    ({ ...step(spec), where, reason });
+  const lastRelocation = (): PlanReportGantt => gridGantt(...EXAMPLE_PERIODS, [
+    [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
+    [at(WHERE_C, INSTALL), ...Array.from({ length: 8 }, () => at(WHERE_C, KEEP))],
+  ]);
+
+  it("la reubicación de la última foto dice el motivo y, en la línea siguiente, las coordenadas nuevas", async () => {
+    const gantt = lastRelocation();
+    const { gantt: page } = await render(gantt, "gantt-legible-c6-ultima-foto");
+    const cy = rowCenter(page, 0);
+    const base = cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10;
+    const reason = page.find((d) => d.s === "Se mina")!;
+    const where = page.filter((d) => d.s === WHERE_B);
+    expect(reason.y).toBeCloseTo(base, 5);
+    expect(where).toHaveLength(1);
+    expect(where[0]!.y).toBeCloseTo(base + LINE * 10, 5);
+    expect([reason.size, where[0]!.size]).toEqual([10, 10]);
+    expect(where[0]!.color).toBe("#343c49");
+    expect(reason.right).toBeCloseTo(AXIS_X1, 2);
+    expect(where[0]!.right).toBeCloseTo(AXIS_X1, 2);
+    expect(omittedNote(page)).toMatchObject({ reasons: 0, places: 0 });
+    expectCleanPage(page);
+  });
+
+  it("instalar en la última foto: las coordenadas van bajo el rombo, sin motivo, en la primera línea", async () => {
+    const gantt = gridGantt(...EXAMPLE_PERIODS, [
+      [step(OUT), ...Array.from({ length: 7 }, () => step(OUT)), at(WHERE_B, INSTALL)],
+      [at(WHERE_C, INSTALL), ...Array.from({ length: 8 }, () => at(WHERE_C, KEEP))],
+    ].map((one) => one.map((st) => ({ ...st, where: st.where ?? null }))));
+    const { gantt: page } = await render(gantt);
+    const cy = rowCenter(page, 0);
+    const where = page.find((d) => d.s === WHERE_B)!;
+    expect(where.y).toBeCloseTo(cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10, 5);
+    expect(where.right).toBeCloseTo(AXIS_X1, 2);
+  });
+
+  it("una reubicación que no está en la última foto no repite las coordenadas bajo el rombo", async () => {
+    const { gantt: page } = await render(exampleGantt());
+    expect(page.filter((d) => d.s === WHERE_B)).toHaveLength(1);
+  });
+
+  it("con 8 equipos (filas de 14 mm) no cabe: ni motivo ni coordenadas, y el aviso los cuenta", async () => {
+    const keeps = Array.from({ length: 7 }, () => at(WHERE_A, KEEP));
+    const one = [at(WHERE_A, INSTALL), ...keeps, at(WHERE_B, RELOCATE, "Se mina")];
+    const gantt = gridGantt(...EXAMPLE_PERIODS, Array.from({ length: 8 }, () => one));
+    const { gantt: page } = await render(gantt);
+    expect(page.some((d) => d.s === "Se mina")).toBe(false);
+    expect(page.filter((d) => d.s === WHERE_B)).toHaveLength(0);
+    const note = omittedNote(page);
+    expect(note.reasons).toBe(8);
+    expect(note.places).toBe(8);
+    expect(note.line!.s.startsWith("En el gráfico no caben 8 motivos y 8 ubicaciones.")).toBe(true);
+    expectCleanPage(page);
+  });
+});
+
+describe("c6 · F4: nada desaparece sin aviso, y el aviso cuenta lo mismo que se dejó de dibujar", () => {
+  it("dos reubicaciones en trimestres seguidos: «En el gráfico no caben 1 motivo y 2 ubicaciones.»", async () => {
+    const life2: Spec[] = [INSTALL, RELOCATE, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP];
+    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life2], (p) => `E 1${NB}${p}00,0 · N 1${NB}${p}00,0`));
+    const { gantt: page } = await render(gantt, "gantt-legible-c6-trimestres");
+    const note = omittedNote(page);
+    expect(note.line!.s.startsWith("En el gráfico no caben 1 motivo y 2 ubicaciones.")).toBe(true);
+    expect([note.reasons, note.places]).toEqual([1, 2]);
+    expect(page.filter((d) => d.s === "Se mina")).toHaveLength(1);
+    expectCleanPage(page);
+  });
+
+  it("el ejemplo real: nada omitido, con la remisión nueva y la leyenda «Reubicar (antes de esa fecha)»", async () => {
+    const { gantt: page } = await render(exampleGantt());
+    expect(page.some((d) => d.s.includes("no caben"))).toBe(false);
+    const sign = page.find((d) => d.s === SIGN_PAGE)!;
+    expect(sign).toBeTruthy();
+    expect(page.some((d) => d.s === "Reubicar (antes de esa fecha)")).toBe(true);
+    expect(page.some((d) => d.s === "Reubicar")).toBe(false);
+    expect(page.some((d) => d.s.includes("con su motivo y sus coordenadas"))).toBe(false);
+    expect(sign.y).toBeLessThan(170);
+  });
+
+  it("con aviso, el texto es una sola línea si cabe en 273 mm y, si no, dos con la leyenda más arriba", async () => {
+    const life2: Spec[] = [INSTALL, RELOCATE, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP];
+    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life2], () => `E 1${NB}100,0 · N 1${NB}100,0`));
+    const { gantt: page } = await render(gantt);
+    const note = omittedNote(page).line!;
+    expect(note.size).toBe(9);
+    expect(note.color).toBe("#343c49");
+    const legend = page.find((d) => d.s === "Posición operativa")!;
+    expect(note.y).toBeCloseTo(legend.y + 6, 5);
+    if (!note.s.includes(SIGN_PAGE)) {
+      expect(page.find((d) => d.s === SIGN_PAGE)!.y).toBeCloseTo(note.y + 5, 5);
+    }
+    for (const d of page.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
+  });
+
+  it("el aviso cuenta lo mismo que no se dibujó, con 1 a 8 equipos y coordenadas locales o UTM", async () => {
+    let withNotes = 0;
+    for (const teams of [1, 2, 3, 4, 5, 8]) {
+      for (const [whereOf, tag] of [[LOCAL, "local"], [UTM77, "utm"]] as const) {
+        for (const [names, dates] of [EXAMPLE_PERIODS, [["A", "B", "C", "D", "E"], monthly(5)]] as const) {
+          const n = names.length;
+          const lives = Array.from({ length: teams }, (_, k) => lifeOfLast(k, n));
+          const gantt = gridGantt(names, dates, livesWhere(lives, whereOf));
+          const { gantt: page, shapes } = await render(gantt);
+          const note = omittedNote(page);
+          const real = notDrawn(page, shapes, gantt);
+          const label = `${teams} equipos ${tag} ${n} períodos`;
+          expect([note.reasons, note.places], label).toEqual([real.reasons, real.places]);
+          if (note.line) withNotes++;
+        }
+      }
+    }
+    expect(withNotes).toBeGreaterThan(5);
+  });
+});
+
+/** Como `lifeOf` pero la última foto reubica a los equipos pares: así hay hitos en la última foto. */
+function lifeOfLast(k: number, count: number): Spec[] {
+  const life = lifeOf(k, count);
+  if (k % 2 === 0) life[count - 1] = RELOCATE;
+  return life;
+}
+
+/**
+ * Lo que la página dejó sin dibujar, contado desde lo dibujado y no desde el código: los motivos de reubicación que no
+ * están bajo su rombo y las coordenadas (de una barra normal o de un hito en la última foto) que no están en la página.
+ */
+function notDrawn(
+  page: readonly Draw[], shapes: readonly Shape[], gantt: PlanReportGantt,
+): { reasons: number; places: number } {
+  const bands = bandsOf(shapes);
+  const rowH = bands[0]!.y1 - bands[0]!.y0;
+  const top = Math.min(...bands.map((s) => s.y0));
+  let reasons = 0;
+  let places = 0;
+  gantt.rows.forEach((row, k) => {
+    const lo = top + k * rowH;
+    const cy = lo + rowH / 2;
+    const inRow = page.filter((d) => d.y > lo && d.y < lo + rowH && d.left >= AXIS_X0 - EPS);
+    for (const bar of row.bars) {
+      if (bar.muted || bar.where === null) continue;
+      const x0 = xOf(gantt.photos[bar.from]!.at);
+      const x1 = xOf(gantt.photos[bar.to]!.at);
+      const inside = inRow.filter((d) => d.left >= x0 - EPS && d.right <= x1 + EPS && d.y < cy + 7);
+      const [east, north] = bar.where.split(" · ") as [string, string];
+      const whole = inside.some((d) => d.s === bar.where);
+      const split = inside.some((d) => d.s === east) && inside.some((d) => d.s === north);
+      if (!whole && !split) places++;
+    }
+    const lastPhoto = gantt.photos.length - 1;
+    const below = inRow.filter((d) => d.y > cy + 5);
+    const wanted = row.milestones.filter((m) => m.kind === "relocate" && m.reason !== null);
+    reasons += wanted.length - below.filter((d) => d.s === "Se mina").length;
+    for (const m of row.milestones) {
+      const lastWhere = m.photo === lastPhoto && m.where !== null && (m.kind === "install" || m.kind === "relocate");
+      if (lastWhere && !below.some((d) => d.s === m.where)) places++;
+    }
+  });
+  return { reasons, places };
+}
+
+describe("c6 · F7: la etiqueta de cada año va centrada en su tramo, y se omite si no cabe", () => {
+  it("«2027» queda entre el 1 de enero de 2027 y el 1 de enero de 2028, no sobre la línea", async () => {
+    const gantt = exampleGantt();
+    const { gantt: page, shapes } = await render(gantt);
+    for (const year of gantt.years) {
+      const label = page.find((d) => d.s === year.label)!;
+      expect((label.left + label.right) / 2, year.label).toBeCloseTo(yearMiddle(gantt, year.label), 2);
+      const line = shapes.find((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, xOf(year.at)))!;
+      expect(line).toBeTruthy();
+      expect(Math.abs((label.left + label.right) / 2 - xOf(year.at))).toBeGreaterThan(10);
+    }
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029", "2030", "2031"]);
+  });
+
+  it("el último año, si su tramo recortado es de 2 semanas, no lleva etiqueta pero sí su línea", async () => {
+    const gantt = ganttOf(["Actual", "Final"], ["2026-12-01", "2029-01-15"], [[INSTALL, KEEP]]);
+    expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029"]);
+    const { gantt: page, shapes } = await render(gantt);
+    expect(page.filter((d) => /^20\d\d$/.test(d.s)).map((d) => d.s)).toEqual(["2027", "2028"]);
+    const lines = shapes.filter((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, x.x1)
+      && near(x.x0, xOf(gantt.years[2]!.at)));
+    expect(lines).toHaveLength(1);
+    const dashed = shapes.filter((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, x.x1)).length;
+    expect(dashed).toBe(5);
+  });
+
+  it("un eje de 10 años lleva una etiqueta centrada por año", async () => {
+    const gantt = ganttOf(["Actual", "Año 10"], ["2026-12-01", "2036-12-01"], [[INSTALL, KEEP]]);
+    const { gantt: page } = await render(gantt);
+    const labels = page.filter((d) => /^20\d\d$/.test(d.s));
+    expect(labels).toHaveLength(10);
+    for (const d of labels) expect((d.left + d.right) / 2, d.s).toBeCloseTo(yearMiddle(gantt, d.s), 2);
+  });
+});
+
+describe("c6 · F8: cada texto bajo un rombo tiene su fondo para que la línea del período no lo cruce", () => {
+  it("el motivo tiene un rectángulo del color de su fila (banda o blanco) con 0,6 mm de margen", async () => {
+    const lives = [lifeOf(0, 9), lifeOf(1, 9), lifeOf(2, 9)];
+    const { gantt: page, shapes } = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
+    const bands = bandsOf(shapes);
+    const rowH = bands[0]!.y1 - bands[0]!.y0;
+    const top = bands[0]!.y0;
+    for (let row = 0; row < 3; row++) {
+      const reason = page.find((d) => d.s === "Se mina" && d.y > top + row * rowH && d.y < top + (row + 1) * rowH)!;
+      expect(reason, `fila ${row}`).toBeTruthy();
+      const fill = row % 2 === 0 ? BAND_FILL : "255,255,255";
+      const hit = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === fill
+        && near(x.x0, reason.left - 0.6) && near(x.x1, reason.right + 0.6)
+        && near(x.y0, reason.y - 0.72 * reason.size * PT_MM - 0.6));
+      expect(hit, `fila ${row}`).toBeTruthy();
+    }
+  });
+
+  it("el fondo del motivo se dibuja después de la línea del período que cruza (la tapa)", async () => {
+    const { gantt: page, shapes } = await render(exampleGantt());
+    const reason = page.find((d) => d.s === "Se mina")!;
+    const cx = (reason.left + reason.right) / 2;
+    const line = shapes.findIndex((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, cx));
+    const back = shapes.findIndex((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
+      && x.x0 < cx && x.x1 > cx && x.x1 - x.x0 < 40);
+    expect(line).toBeGreaterThanOrEqual(0);
+    expect(back).toBeGreaterThan(line);
+  });
+
+  it("también lo lleva el texto de las coordenadas bajo el rombo de la última foto", async () => {
+    const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
+      ({ ...step(spec), where, reason });
+    const gantt = gridGantt(...EXAMPLE_PERIODS, [
+      [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
+    ]);
+    const { gantt: page, shapes } = await render(gantt);
+    const where = page.find((d) => d.s === WHERE_B)!;
+    const hit = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
+      && near(x.x0, where.left - 0.6) && near(x.x1, where.right + 0.6));
+    expect(hit).toBeTruthy();
+  });
+});
+
 // ---- Barrido de seguridad ----
 
-describe("barrido: 1, 2, 4 y 8 equipos con 2, 5 y 10 períodos, con y sin fechas", () => {
-  for (const teams of [1, 2, 4, 8]) {
+describe("barrido: 1 a 8 equipos con 2, 5 y 10 períodos, con y sin fechas, con coordenadas locales y UTM", () => {
+  for (const teams of [1, 2, 3, 4, 5, 8]) {
     for (const count of [2, 5, 10]) {
       for (const dated of [true, false]) {
-        it(`${teams} equipos × ${count} períodos ${dated ? "con" : "sin"} fechas`, async () => {
-          const names = Array.from({ length: count }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance` : `P${i + 1}`));
-          const lives = Array.from({ length: teams }, (_, k) => lifeOf(k, count));
-          const gantt = richGanttOf(names, dated ? monthly(count) : [], lives);
-          const r = await render(gantt);
-          expectCleanPage(r.gantt);
-          expectNoOverlapInMargins(r.gantt);
-          for (const d of r.gantt.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
-          for (const shape of r.shapes.filter((x) => x.y0 < 195)) expect(shape.y1).toBeLessThanOrEqual(PAGE_LAST_Y);
-          expect(r.gantt.filter((d) => d.s === SIGN_PAGE)).toHaveLength(1);
-          expect(gapViolations(r.gantt)).toEqual([]);
-          expectNoteCounts(r.gantt, gantt);
-          for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeLessThanOrEqual(13 + EPS);
-          for (const h of bandHeights(r)) expect(h).toBeLessThanOrEqual(45 + EPS);
-        });
+        for (const [whereOf, tag] of [[LOCAL, "locales"], [UTM77, "UTM"]] as const) {
+          it(`${teams} equipos × ${count} períodos ${dated ? "con" : "sin"} fechas, coordenadas ${tag}`, async () => {
+            const names = Array.from({ length: count }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance` : `P${i + 1}`));
+            const lives = Array.from({ length: teams }, (_, k) => lifeOfLast(k, count));
+            const gantt = gridGantt(names, dated ? monthly(count) : [], livesWhere(lives, whereOf));
+            const r = await render(gantt);
+            expectCleanPage(r.gantt);
+            expectNoOverlapInMargins(r.gantt);
+            const body = r.gantt.filter((x) => !isFooter(x));
+            for (const d of body) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
+            for (const shape of r.shapes.filter((x) => x.y0 < 195)) expect(shape.y1).toBeLessThanOrEqual(PAGE_LAST_Y);
+            expect(r.gantt.filter((d) => d.s === SIGN_PAGE || d.s.endsWith(SIGN_PAGE))).toHaveLength(1);
+            expect(gapViolations(r.gantt)).toEqual([]);
+            expectNoteCounts(r.gantt, gantt);
+            for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeLessThanOrEqual(13 + EPS);
+            for (const h of bandHeights(r)) expect(h).toBeLessThanOrEqual(45 + EPS);
+            const note = omittedNote(r.gantt);
+            const real = notDrawn(r.gantt, r.shapes, gantt);
+            expect([note.reasons, note.places]).toEqual([real.reasons, real.places]);
+          });
+        }
       }
     }
   }

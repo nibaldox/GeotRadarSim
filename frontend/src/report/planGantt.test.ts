@@ -634,6 +634,21 @@ describe("coordenadas, estado y motivo en las barras y los hitos (pasos escritos
   it("un hito sin `reason` escrito lo deja en null", () => {
     expect(gantt(step(INSTALL), step(RELOCATE)).rows[0]!.milestones.map((m) => m.reason)).toEqual([null, null]);
   });
+
+  it("instalar y reubicar copian el `where` de su paso (F3); los demás hitos lo dejan en null", () => {
+    const row = gantt(
+      make(INSTALL, { where: A }), make(RELOCATE, { where: B, reason: "Se mina" }), make(RETIRE, { where: A }),
+      make(INSTALL, { where: A }), make(PENDING, { where: A, statusText: "Minada" }),
+    ).rows[0]!;
+    expect(row.milestones.map((m) => [m.photo, m.kind, m.where])).toEqual([
+      [0, "install", A], [1, "relocate", B], [2, "retire", null], [3, "install", A], [4, "pending", null],
+    ]);
+  });
+
+  it("un hito de instalar o reubicar sin `where` escrito lo deja en null", () => {
+    const row = gantt(step(INSTALL), step(RELOCATE)).rows[0]!;
+    expect(row.milestones.map((m) => m.where)).toEqual([null, null]);
+  });
 });
 
 // ---- Los mismos datos, con un plan real armado por `buildPlanReportModel` ----
@@ -643,7 +658,7 @@ const LEGIBLE_RELOCATIONS: readonly (readonly [name: string, from: readonly [num
   to: readonly [number, number], gantt: string, event: string])[] = [
   ["se mina", [50, 50], [120, 120], "Se mina", "la posición se mina"],
   ["cubierta por relleno", [250, 50], [120, 140], "Cubierta por relleno", "la posición queda cubierta por relleno"],
-  ["sin datos", [160, 150], [120, 160], "Sin datos", "la posición queda sin datos"],
+  ["sin datos", [160, 150], [120, 160], "Sin datos del terreno", "la posición queda sin datos"],
   ["fuera del terreno", [350, 250], [120, 180], "Fuera del terreno", "la posición queda fuera del terreno"],
   ["cambio planificado", [60, 150], [70, 160], "Cambio planificado", "cambio planificado"],
 ];
@@ -773,5 +788,25 @@ describe("coordenadas del límite: el cero negativo y las posiciones no finitas 
       expect(all).not.toMatch(/NaN|Infinity|undefined/);
       expect(all).not.toContain("E Sin datos");
     }
+  });
+});
+
+describe("F6 y F12: el anexo y el motivo «Sin datos del terreno»", () => {
+  const model = buildPlanReportModel(realInput([stay(0, 80, 80)]));
+
+  it("el anexo dice que la reubicación debe hacerse antes de esa fecha, con su motivo debajo", () => {
+    const text = model.annex.flatMap((section) => section.paragraphs).join(" ");
+    const phrase = "un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, con su motivo debajo";
+    expect(text).toContain(phrase);
+    expect(text).not.toContain("un rombo oscuro una reubicación, con su motivo debajo");
+  });
+
+  it("la celda y el estado siguen diciendo «Sin datos»; solo el motivo corto de la Gantt cambia", () => {
+    const sinDatos = buildPlanReportModel(realInput([
+      [first(0, 160, 150), copy(0, 160, 150), copy(0, 160, 150), first(3, 120, 160), copy(3, 120, 160),
+        copy(3, 120, 160)],
+    ]));
+    expect(sinDatos.gantt.rows[0]!.milestones.find((m) => m.kind === "relocate")!.reason).toBe("Sin datos del terreno");
+    expect(sinDatos.timeline.events.find((e) => e.includes("reubicar"))).toContain("(la posición queda sin datos)");
   });
 });

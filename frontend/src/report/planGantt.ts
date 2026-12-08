@@ -53,6 +53,8 @@ export interface PlanReportGanttMilestone {
   readonly kind: PlanGanttMilestoneKind;
   /** El motivo corto del paso; solo es distinto de `null` en `relocate`. */
   readonly reason: string | null;
+  /** Las coordenadas del paso («E 1 591,3 · N 1 200,0»); solo en `install` y `relocate`, y `null` si no hay. */
+  readonly where: string | null;
 }
 export interface PlanReportGanttRow {
   readonly label: string;
@@ -152,7 +154,10 @@ function mergeBars(bars: readonly PlanReportGanttBar[]): PlanReportGanttBar[] {
 function milestonesOf(steps: readonly PlanGanttStep[]): PlanReportGanttMilestone[] {
   const milestones: PlanReportGanttMilestone[] = [];
   steps.forEach((step, photo) => {
-    if (step.milestone !== null) milestones.push({ photo, kind: step.milestone, reason: step.reason ?? null });
+    if (step.milestone === null) return;
+    const placed = step.milestone === "install" || step.milestone === "relocate";
+    const where = placed ? step.where ?? null : null;
+    milestones.push({ photo, kind: step.milestone, reason: step.reason ?? null, where });
   });
   return milestones;
 }

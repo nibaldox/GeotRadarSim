@@ -209,7 +209,7 @@ const REASON: Partial<Record<PlanRadarStatus, string>> = {
 };
 /** Motivo corto de una reubicación, bajo su rombo en la carta Gantt; dice lo mismo que `REASON`. */
 const GANTT_REASON: Partial<Record<PlanRadarStatus, string>> = {
-  MINED: "Se mina", FILLED: "Cubierta por relleno", NO_DATA: "Sin datos", OUTSIDE: "Fuera del terreno",
+  MINED: "Se mina", FILLED: "Cubierta por relleno", NO_DATA: "Sin datos del terreno", OUTSIDE: "Fuera del terreno",
 };
 const GANTT_REASON_PLANNED = "Cambio planificado";
 const UNRESOLVED: Partial<Record<PlanRadarStatus, string>> = {
@@ -510,8 +510,8 @@ function buildAnnex(
       "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba.",
       "En la carta Gantt, cada barra es el tiempo que un equipo pasa en una posición y lleva sus coordenadas. El "
         + "tramo claro indica que esa posición ya no sirve y dice por qué. Un rombo de color marca una instalación, "
-        + "un rombo oscuro una reubicación, con su motivo debajo, la × un retiro y el triángulo una reubicación que "
-        + "falta planificar."] },
+        + "un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, con su motivo debajo, la × un retiro "
+        + "y el triángulo una reubicación que falta planificar."] },
     { title: "Definiciones", paragraphs: [
       "Cota de instalación: altura del terreno en la posición del equipo cuando se instaló.",
       "Umbral de minado: cuánto puede cambiar la altura del terreno respecto de la cota de instalación antes de que "

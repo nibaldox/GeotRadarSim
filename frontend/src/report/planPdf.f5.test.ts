@@ -160,8 +160,8 @@ function fingerprint(text: string): string {
 }
 const rightEdge = (d: Draw): string => `${d.right.toFixed(1)} mm (p${d.page}, ${d.size} pt) «${d.s.slice(0, 40)}»`;
 const names = (n: string): string[] => [n, n, n];
-const BASELINE_COUNT = 285;
-const BASELINE_FINGERPRINT = "a6c89ab614d7f";
+const BASELINE_COUNT = 286;
+const BASELINE_FINGERPRINT = "2f242d5544a3d";
 const W60 = "W".repeat(60);
 
 describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {
@@ -217,8 +217,9 @@ describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {
   it("control: con nombres normales las cadenas dibujadas son idénticas a las de antes y no hay «…»", () => {
     const draws = draw(fixture(["Actual", "+6 meses", "+12 meses"], 3, null, "Plan sintético"));
     expect(draws.some((d) => d.s.includes("…"))).toBe(false);
-    // Huella de las 285 cadenas (texto y tamaño): las que dibujaba `1d85f6f` con este mismo plan, más la carta Gantt,
-    // el pie renumerado y el párrafo del anexo; ver `evidence/w/control-diff.txt` del plan `plan-gantt`.
+    // Huella de las 286 cadenas (texto y tamaño): las que dibujaba `1d85f6f` con este mismo plan, más la carta Gantt
+    // (con las coordenadas de la reubicación de la última foto), el pie renumerado y el párrafo del anexo; ver
+    // `evidence/w/control-diff.txt` del plan `plan-gantt` y `control-diff-c6.txt` del plan `gantt-legible`.
     expect(draws).toHaveLength(BASELINE_COUNT);
     expect(fingerprint(JSON.stringify(draws.map((d) => [d.s, d.size])))).toBe(BASELINE_FINGERPRINT);
   });
