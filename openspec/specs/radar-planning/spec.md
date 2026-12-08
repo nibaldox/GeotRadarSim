@@ -390,6 +390,8 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 - WHEN the PDF is exported
 - THEN the page MUST NOT draw a name that keeps fewer than 3 characters of the original before the ellipsis
 - AND it MUST draw a date whole or not at all
+- AND two labels of the same level and kind (names or dates) MUST be at least 3 mm apart, and snapshots closer than that
+  MUST go on two levels
 - AND the first and the last period MUST always carry a label, reserved before the interior periods: when it does not
   fit at once, the interior neighbour at the same level MUST be left out instead
 - AND the label of the first period MAY extend to the left over the column of radar names, never past the left margin
@@ -416,7 +418,9 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 - GIVEN a radar installed in a position
 - WHEN the PDF is exported
 - THEN each bar MUST carry the coordinates of its position as "E x · N y", with the same format as the period pages
-- AND when that text does not fit in the bar it MUST try the coordinates at 8 pt, then "Posición k", then nothing
+- AND the text size MUST follow the bar height: 12 pt from 11 mm, 10 pt from 8 mm, 9 pt from 6.5 mm and 8 pt below
+- AND when that text does not fit in the bar it MUST try the coordinates at each smaller size down to 8 pt, one point at
+  a time, then "Posición k" the same way, then nothing
 - AND the text MUST be white or dark, whichever has the higher contrast against the bar
 
 #### Scenario: State on the faded stretch
@@ -425,6 +429,9 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 - WHEN the PDF is exported
 - THEN the faded bar MUST say the state of the position ("Minada", "Cubierta", "Sin datos" or "Fuera"), the same as the
   cells of the timeline page, and nothing else when it does not fit
+- AND the first bar of each position in a row, even when faded, MUST say where it is, as "Minada · E x · N y", trying
+  each size down to 8 pt before falling back to the state alone, which is also what a later faded bar of the same
+  position says
 - AND two consecutive faded stretches in the same position with a different state MUST be two bars
 
 #### Scenario: Reason below a relocation
@@ -442,9 +449,11 @@ page MUST be legible when projected: it MUST say when, where and why each radar 
 
 - GIVEN a plan with between 1 and 8 radars
 - WHEN the PDF is exported
-- THEN the rows MUST be up to 30 mm tall and share the space down to y = 170 mm
-- AND the bars MUST be between 5 and 9 mm tall and the milestones between 3.2 and 6 mm, in proportion to the row
-- AND the radar names MUST be 12 pt when the row is at least 18 mm tall and 10 pt otherwise
+- THEN the rows MUST be up to 45 mm tall and share the space down to y = 170 mm
+- AND the bars MUST be between 5 and 13 mm tall and the milestones between 3.2 and 8 mm, in proportion to the row
+- AND the radar names MUST be 14 pt when the row is at least 36 mm tall, 12 pt from 18 mm and 10 pt otherwise
+- AND the reason below a relocation MUST be 10 pt when the row is at least 36 mm tall, 9 pt from 18 mm and 8 pt
+  otherwise
 
 #### Scenario: Type for projecting
 

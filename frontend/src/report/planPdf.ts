@@ -526,18 +526,19 @@ const GANTT_NOTE_Y = 29;
 const GANTT_LABELS_TOP = 33;
 /** Las filas terminan a más tardar aquí; la leyenda y la remisión van debajo. */
 const GANTT_ROWS_BOTTOM_MAX = 170;
-const GANTT_ROW_MAX_H = 30;
-/** La barra mide `0,32 · rowH` mm entre 5 y 9; el hito, `0,7 ·` la barra entre 3,2 y 6. */
+const GANTT_ROW_MAX_H = 45;
+/** La barra mide `0,32 · rowH` mm entre 5 y 13; el hito, `0,7 ·` la barra entre 3,2 y 8. */
 const GANTT_BAR_RATIO = 0.32;
 const GANTT_BAR_MIN = 5;
-const GANTT_BAR_MAX = 9;
+const GANTT_BAR_MAX = 13;
 const GANTT_MARK_RATIO = 0.7;
 const GANTT_MARK_MIN = 3.2;
-const GANTT_MARK_MAX = 6;
+const GANTT_MARK_MAX = 8;
 /** Las muestras de la leyenda conservan el tamaño de la carta anterior. */
 const GANTT_LEGEND_BAR_H = 5;
 const GANTT_LEGEND_MARK = 3.2;
-const GANTT_GAP = 1;
+/** Hueco mínimo entre dos rótulos de período del mismo nivel. */
+const GANTT_GAP = 3;
 /** Ningún elemento de la página pasa de aquí (el pie de página empieza en y = 198). */
 const GANTT_PAGE_LAST_Y = 192;
 /** La remisión va 6 mm bajo la última línea de la leyenda. */
@@ -834,24 +835,40 @@ function ganttBarTextColor(color: string, muted: boolean): string {
   return white > contrastRatio(relativeLuminance(ink), back) ? "#ffffff" : INK;
 }
 
-/** Tamaño de letra del rótulo de una barra: 10 pt desde 8 mm de alto, 9 pt desde 6,5 mm y 8 pt si es menor. */
-const ganttBarFontSize = (barH: number): number => (barH >= 8 ? 10 : barH >= 6.5 ? 9 : 8);
+/** Tamaño de letra del rótulo de una barra: 12 pt desde 11 mm de alto, 10 pt desde 8 mm, 9 pt desde 6,5 mm y 8 pt. */
+const ganttBarFontSize = (barH: number): number => (barH >= 11 ? 12 : barH >= 8 ? 10 : barH >= 6.5 ? 9 : 8);
+/** Tamaño del nombre del equipo: 14 pt desde filas de 36 mm, 12 pt desde 18 mm y 10 pt si son menores. */
+const ganttNameFontSize = (rowH: number): number => (rowH >= 36 ? 14 : rowH >= 18 ? 12 : 10);
+/** Tamaño del motivo bajo el rombo: 10 pt desde filas de 36 mm, 9 pt desde 18 mm y 8 pt si son menores. */
+const ganttReasonFontSize = (rowH: number): number => (rowH >= 36 ? 10 : rowH >= 18 ? 9 : 8);
 
 interface GanttBarText {
   readonly text: string;
   readonly size: number;
 }
 
+/** Un texto a cada tamaño, del de la barra a `GANTT_TEXT_MIN`, bajando de 1 pt en 1 pt. */
+function ganttSizes(text: string, size: number): GanttBarText[] {
+  const sizes: GanttBarText[] = [];
+  for (let current = size; current > GANTT_TEXT_MIN; current--) sizes.push({ text, size: current });
+  sizes.push({ text, size: GANTT_TEXT_MIN });
+  return sizes;
+}
+
 /**
- * Lo que dice una barra, en orden de preferencia: en la normal, las coordenadas al tamaño de la barra, las coordenadas
- * a 8 pt y «Posición k» al tamaño de la barra; en la tenue, el estado de la posición. Un dato `null` se salta.
+ * Lo que dice una barra, en orden de preferencia; cada texto se prueba a todos los tamaños, del de la barra a 8 pt,
+ * antes de pasar al siguiente. En la normal: las coordenadas y «Posición k». En la tenue: el estado de la posición y,
+ * si es la primera barra de su posición en la fila (`first`), antes el estado con las coordenadas. Un dato `null` se
+ * salta.
  */
-function ganttBarTexts(bar: PlanReportGanttRow["bars"][number], size: number): GanttBarText[] {
-  if (bar.muted) return bar.statusText === null ? [] : [{ text: bar.statusText, size }];
-  const texts: GanttBarText[] = [];
-  if (bar.where !== null) texts.push({ text: bar.where, size }, { text: bar.where, size: GANTT_TEXT_MIN });
-  texts.push({ text: `Posición ${bar.position}`, size });
-  return texts;
+function ganttBarTexts(bar: PlanReportGanttRow["bars"][number], size: number, first: boolean): GanttBarText[] {
+  if (bar.muted) {
+    if (bar.statusText === null) return [];
+    const withWhere = first && bar.where !== null ? ganttSizes(`${bar.statusText} · ${bar.where}`, size) : [];
+    return [...withWhere, ...ganttSizes(bar.statusText, size)];
+  }
+  const where = bar.where === null ? [] : ganttSizes(bar.where, size);
+  return [...where, ...ganttSizes(`Posición ${bar.position}`, size)];
 }
 
 /** Una barra: relleno del color del equipo (tenue si la posición ya no sirve) y su rótulo, el primero que cabe. */
@@ -867,7 +884,9 @@ function drawGanttBar(
   doc.restoreGraphicsState();
   const marked = (photo: number): number => (row.milestones.some((m) => m.photo === photo) ? geo.mark / 2 : 0);
   const room = x2 - x1 - 2 - marked(bar.from) - marked(bar.to);
-  const label = ganttBarTexts(bar, ganttBarFontSize(geo.barH)).find((t) => textWidth(doc, t.text, t.size) <= room);
+  const first = !row.bars.slice(0, row.bars.indexOf(bar)).some((other) => other.position === bar.position);
+  const texts = ganttBarTexts(bar, ganttBarFontSize(geo.barH), first);
+  const label = texts.find((t) => textWidth(doc, t.text, t.size) <= room);
   if (!label) return;
   const left = x1 + marked(bar.from) + 1 + (room - textWidth(doc, label.text, label.size)) / 2;
   drawText(doc, label.text, left, cy + 0.125 * label.size, label.size, ganttBarTextColor(row.color, bar.muted));
@@ -878,7 +897,7 @@ function drawGanttBar(
  * cabe en la fila y el que se pisa con el anterior (gana el de la izquierda); no se recorta ni se cuenta.
  */
 function drawGanttReasons(doc: jsPDF, row: PlanReportGanttRow, geo: GanttGeometry, top: number): void {
-  const size = geo.rowH >= 18 ? 9 : 8;
+  const size = ganttReasonFontSize(geo.rowH);
   const base = top + geo.rowH / 2 + geo.barH / 2 + 1.2 + 0.35 * size;
   if (base + 0.1 * size > top + geo.rowH - 0.5) return;
   let freeFrom = -Infinity;
@@ -897,7 +916,7 @@ function drawGanttRow(doc: jsPDF, row: PlanReportGanttRow, k: number, geo: Gantt
   const cy = top + geo.rowH / 2;
   doc.setFillColor(row.color);
   doc.rect(M + 0.8, top + 1.2, 1.2, Math.max(1, geo.rowH - 2.4), "F");
-  const label = fitText(doc, row.label, geo.rowH >= 18 ? 12 : 10, GANTT_LABEL_W - 5, "bold", GANTT_TEXT_MIN);
+  const label = fitText(doc, row.label, ganttNameFontSize(geo.rowH), GANTT_LABEL_W - 5, "bold", GANTT_TEXT_MIN);
   drawText(doc, label.text, M + 4, cy + 0.12 * label.size, label.size, INK, "bold");
   for (const bar of row.bars) drawGanttBar(doc, row, bar, geo, cy);
   for (const { photo, kind } of row.milestones) drawGanttMilestone(doc, kind, geo.xs[photo]!, cy, row.color, geo.mark);
