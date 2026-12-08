@@ -163,6 +163,7 @@ cargo test --locked
 - [ ] Contour labels in the viewer
 - [ ] Radar beam-cone visualization
 - [ ] Import/export of a radar network configuration (JSON)
+- [ ] Mobile layout
 
 ## Contributing
 

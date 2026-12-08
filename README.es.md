@@ -166,6 +166,7 @@ cargo test --locked
 - [ ] Etiquetas de curvas de nivel en el visor
 - [ ] Visualización del cono del haz del radar
 - [ ] Importar y exportar la configuración de una red de radares (JSON)
+- [ ] Diseño para móviles
 
 ## Contribuir
 

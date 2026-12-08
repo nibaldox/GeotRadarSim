@@ -221,7 +221,7 @@ While a period is pending, its states show **Sin terreno** and its figures are n
 
 ### Limits
 
-- Up to **6** periods and **8** radars per plan. Thresholds range from 0.1 m to 50 m.
+- Up to **10** periods and **8** radars per plan. Thresholds range from 0.1 m to 50 m.
 - All periods share one grid resolution and one coordinate frame. The app does not reproject terrains.
 - Each period has at most one area to monitor.
 - The grid limits in *Limits and troubleshooting* apply to every period's terrain.
