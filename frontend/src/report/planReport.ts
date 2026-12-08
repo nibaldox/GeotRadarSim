@@ -194,7 +194,7 @@ export interface PlanReportModel {
     readonly rows: readonly PlanReportTimelineRow[];
     readonly events: readonly string[];
   };
-  /** Carta Gantt de los equipos (página 2 del PDF). */
+  /** Carta Gantt de los equipos (desde la página 2 del PDF; una hoja por cada `gantt.pages`). */
   readonly gantt: PlanReportGantt;
   readonly periods: readonly PlanReportPeriod[];
   readonly figures: { readonly head: readonly string[]; readonly rows: readonly (readonly string[])[] };
@@ -517,9 +517,10 @@ function buildAnnex(
       "Un pin de color marca un equipo; si su posición ya no sirve en ese período, se dibuja con trazo suave.",
       "Una × gris marca la posición que tenía un equipo en el período anterior y que dejó de servir.",
       "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba.",
-      "En la carta Gantt, cada barra es el tiempo que un equipo pasa en una posición y lleva sus coordenadas. El "
-        + "tramo claro indica que esa posición ya no sirve y dice por qué. Un rombo de color marca una instalación, "
-        + "un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, con su motivo debajo, la × un retiro "
+      "En la carta Gantt, cada fila es una ubicación, con su cota y sus coordenadas. La barra muestra qué equipo la "
+        + "ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado indica que la ubicación "
+        + "ya no sirve desde esa fecha y «Libre», que queda desocupada hasta que llega otro equipo. Un rombo de color "
+        + "marca una instalación, un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, la × un retiro "
         + "y el triángulo una reubicación que falta planificar."] },
     { title: "Definiciones", paragraphs: [
       "Cota de instalación: altura del terreno en la posición del equipo cuando se instaló.",
@@ -546,6 +547,7 @@ export function buildPlanReportModel(input: PlanReportInput): PlanReportModel {
   const blocker = planExportBlocker(plan, terrains, views, unions);
   if (blocker) throw new RangeError(blocker);
   const { periods, timeline, relocations, ganttSteps } = buildTimeline(input);
+  const gantt = buildGantt(plan, ganttSteps);
   const first = periods[0]!;
   const last = periods[periods.length - 1]!;
   const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -556,13 +558,14 @@ export function buildPlanReportModel(input: PlanReportInput): PlanReportModel {
     title: input.title,
     subtitle: `${counts} · ${longDate(input.now)}`,
     createdAtIso: input.now.toISOString(),
-    pageCount: periods.length + 5,
+    // Portada, línea de tiempo, cifras y anexo, más una página por período y una por cada hoja de la carta Gantt.
+    pageCount: periods.length + 4 + gantt.pages,
     relocations,
     cover: { figures: [
       [String(periods.length), "Períodos"], [String(plan.radars.length), "Equipos"],
       [String(relocations), "Reubicaciones planificadas"], [network, "Cobertura útil de la red"]] },
     timeline,
-    gantt: buildGantt(plan, ganttSteps),
+    gantt,
     periods,
     figures: buildFigures(plan, periods),
     annex: buildAnnex(input, terrains),

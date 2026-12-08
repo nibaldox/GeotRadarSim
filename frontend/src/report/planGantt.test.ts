@@ -4,9 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { GANTT_ROWS_PER_PAGE, buildPlanGantt, ganttPageSlices, ganttPagesFor } from "./planGantt";
-import type {
-  PlanGanttInput, PlanGanttMilestoneKind, PlanGanttStep, PlanReportGanttBar, PlanReportGanttMilestone,
-} from "./planGantt";
+import type { PlanGanttInput, PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt } from "./planGantt";
 import { buildPlanReportModel, formatPlanCoord } from "./planReport";
 import type { PlanReportInput } from "./planReport";
 import { LOSCellState } from "../types/api";
@@ -37,10 +35,13 @@ function input(dates: readonly (string | null)[], ...radars: readonly (readonly 
     radars: radars.map((specs, k) => ({ label: `Equipo ${k + 1}`, color: `#00000${k}`, steps: specs.map(step) })),
   };
 }
-/** Las columnas de siempre de barras e hitos, sin `where`, `statusText` ni `reason` (tienen sus propias pruebas). */
-const plainBars = (bars: readonly PlanReportGanttBar[]) =>
-  bars.map(({ from, to, position, muted }) => ({ from, to, position, muted }));
-const plainMarks = (marks: readonly PlanReportGanttMilestone[]) => marks.map(({ photo, kind }) => ({ photo, kind }));
+/** Las estadías (barras) de un equipo, de todas las filas, en orden de tiempo: `[equipo, desde, hasta, tenue]`. */
+const staysOf = (gantt: PlanReportGantt, team?: number) => gantt.locations.flatMap((loc) => loc.stays)
+  .filter((stay) => team === undefined || stay.team === team).sort((a, b) => a.from - b.from)
+  .map((stay) => [stay.team, stay.from, stay.to, stay.muted]);
+/** Los hitos de un equipo, de todas las filas, en orden de foto: `[foto, tipo]`. */
+const marksOf = (gantt: PlanReportGantt, team: number) => gantt.locations.flatMap((loc) => loc.marks)
+  .filter((mark) => mark.team === team).sort((a, b) => a.photo - b.photo).map((mark) => [mark.photo, mark.kind]);
 const undated = (n: number): (string | null)[] => Array.from({ length: n }, () => null);
 
 describe("escala del eje", () => {
@@ -109,8 +110,8 @@ describe("escala del eje", () => {
       "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos.",
     );
     expect(gantt.years).toEqual([]);
-    expect(gantt.rows[0]!.bars).toEqual([]);
-    expect(plainMarks(gantt.rows[0]!.milestones)).toEqual([{ photo: 0, kind: "install" }]);
+    expect(staysOf(gantt)).toEqual([]);
+    expect(marksOf(gantt, 0)).toEqual([[0, "install"]]);
   });
 
   it("sin fechas, los períodos van a igual distancia: i / (n − 1)", () => {
@@ -153,67 +154,57 @@ describe("años del eje", () => {
   });
 });
 
-describe("barras", () => {
-  it("los tramos contiguos con la misma posición y estado se funden en una barra", () => {
-    const row = buildPlanGantt(input(undated(5), [INSTALL, KEEP, KEEP, KEEP, KEEP])).rows[0]!;
-    expect(plainBars(row.bars)).toEqual([{ from: 0, to: 4, position: 1, muted: false }]);
+describe("barras (estadías)", () => {
+  it("los tramos contiguos del mismo estado se funden en una barra", () => {
+    const gantt = buildPlanGantt(input(undated(5), [INSTALL, KEEP, KEEP, KEEP, KEEP]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 4, false]]);
   });
 
   it("el tramo que empieza en una foto no operativa se dibuja tenue, desde esa foto", () => {
-    const row = buildPlanGantt(input(undated(5), [INSTALL, KEEP, PENDING, STILL_BAD, STILL_BAD])).rows[0]!;
-    expect(plainBars(row.bars)).toEqual([
-      { from: 0, to: 2, position: 1, muted: false },
-      { from: 2, to: 4, position: 1, muted: true },
-    ]);
-    expect(plainMarks(row.milestones)).toEqual([{ photo: 0, kind: "install" }, { photo: 2, kind: "pending" }]);
+    const gantt = buildPlanGantt(input(undated(5), [INSTALL, KEEP, PENDING, STILL_BAD, STILL_BAD]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 2, false], [0, 2, 4, true]]);
+    expect(marksOf(gantt, 0)).toEqual([[0, "install"], [2, "pending"]]);
   });
 
   it("la barra que parte de una foto operativa hacia una no operativa sigue normal", () => {
-    const row = buildPlanGantt(input(undated(3), [INSTALL, PENDING, STILL_BAD])).rows[0]!;
-    expect(plainBars(row.bars)).toEqual([
-      { from: 0, to: 1, position: 1, muted: false },
-      { from: 1, to: 2, position: 1, muted: true },
-    ]);
+    const gantt = buildPlanGantt(input(undated(3), [INSTALL, PENDING, STILL_BAD]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 1, false], [0, 1, 2, true]]);
   });
 
-  it("la posición sube con cada reubicación y con una reinstalación tras un retiro", () => {
-    const row = buildPlanGantt(input(undated(6), [INSTALL, KEEP, RELOCATE, RETIRE, INSTALL, KEEP])).rows[0]!;
-    expect(plainBars(row.bars)).toEqual([
-      { from: 0, to: 2, position: 1, muted: false },
-      { from: 2, to: 3, position: 2, muted: false },
-      { from: 4, to: 5, position: 3, muted: false },
-    ]);
-    expect(plainMarks(row.milestones)).toEqual([
-      { photo: 0, kind: "install" }, { photo: 2, kind: "relocate" }, { photo: 3, kind: "retire" },
-      { photo: 4, kind: "install" },
+  it("cada reubicación y cada reinstalación tras un retiro abre una estadía en su propia fila", () => {
+    const gantt = buildPlanGantt(input(undated(6), [INSTALL, KEEP, RELOCATE, RETIRE, INSTALL, KEEP]));
+    expect(gantt.locations.map((l) => l.stays.map((s) => [s.from, s.to]))).toEqual([[[0, 2]], [[2, 3]], [[4, 5]]]);
+    expect(marksOf(gantt, 0)).toEqual([[0, "install"], [2, "relocate"], [3, "retire"], [4, "install"]]);
+    expect(gantt.locations.map((l) => l.marks.map((m) => m.kind))).toEqual([
+      ["install"], ["relocate", "retire"], ["install"],
     ]);
   });
 
   it("dos posiciones distintas no se funden aunque se toquen en una foto", () => {
-    const row = buildPlanGantt(input(undated(4), [INSTALL, RELOCATE, KEEP, KEEP])).rows[0]!;
-    expect(row.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [1, 3, 2]]);
+    const gantt = buildPlanGantt(input(undated(4), [INSTALL, RELOCATE, KEEP, KEEP]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 1, false], [0, 1, 3, false]]);
   });
 
-  it("un equipo sin instalar no tiene barras ni hitos", () => {
-    const row = buildPlanGantt(input(undated(3), [OUT, OUT, OUT])).rows[0]!;
-    expect(row.bars).toEqual([]);
-    expect(row.milestones).toEqual([]);
+  it("un equipo sin instalar no tiene barras ni hitos ni filas", () => {
+    const gantt = buildPlanGantt(input(undated(3), [OUT, OUT, OUT]));
+    expect(gantt.locations).toEqual([]);
+    expect(gantt.moves).toEqual([]);
   });
 
-  it("un paso instalado sin `install` ni `relocate` previos abre la «Posición 1»", () => {
-    const row = buildPlanGantt(input(undated(3), [KEEP, KEEP, KEEP])).rows[0]!;
-    expect(plainBars(row.bars)).toEqual([{ from: 0, to: 2, position: 1, muted: false }]);
-    expect(row.milestones).toEqual([]);
+  it("un paso instalado sin `install` ni `relocate` previos abre la estadía, sin hito", () => {
+    const gantt = buildPlanGantt(input(undated(3), [KEEP, KEEP, KEEP]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 2, false]]);
+    expect(marksOf(gantt, 0)).toEqual([]);
   });
 
-  it("la posición sin hito previo, tras un retiro, sigue la cuenta vigente", () => {
-    const row = buildPlanGantt(input(undated(5), [INSTALL, RETIRE, KEEP, KEEP, KEEP])).rows[0]!;
-    expect(row.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [2, 4, 1]]);
+  it("tras un retiro, un paso instalado sin hito abre otra estadía", () => {
+    const gantt = buildPlanGantt(input(undated(5), [INSTALL, RETIRE, KEEP, KEEP, KEEP]));
+    expect(staysOf(gantt)).toEqual([[0, 0, 1, false], [0, 2, 4, false]]);
   });
 
-  it("cada equipo lleva su etiqueta y su color, en el orden del plan", () => {
-    const gantt = buildPlanGantt(input(undated(2), [INSTALL, KEEP], [OUT, INSTALL]));
-    expect(gantt.rows.map((r) => [r.label, r.color])).toEqual([["Equipo 1", "#000000"], ["Equipo 2", "#000001"]]);
+  it("cada equipo lleva su etiqueta y su color en `teams`, en el orden del plan, aunque no tenga filas", () => {
+    const gantt = buildPlanGantt(input(undated(2), [INSTALL, KEEP], [OUT, OUT]));
+    expect(gantt.teams.map((t) => [t.label, t.color])).toEqual([["Equipo 1", "#000000"], ["Equipo 2", "#000001"]]);
   });
 
   it("rechaza un equipo cuyos pasos no son uno por período", () => {
@@ -357,39 +348,41 @@ describe("coincidencia con «Qué pasa y cuándo»", () => {
 
   it("los hitos son los eventos: mismo equipo, mismo período y mismo tipo", () => {
     const names = model.gantt.photos.map((p) => p.name);
-    const milestones = model.gantt.rows.flatMap((row) =>
-      row.milestones.map((m) => `${row.label}|${names[m.photo]}|${m.kind}`));
+    const milestones = model.gantt.locations.flatMap((loc) =>
+      loc.marks.map((m) => `${model.gantt.teams[m.team]!.label}|${names[m.photo]}|${m.kind}`));
     expect(milestones.sort()).toEqual(eventKeys(model.timeline.events).sort());
   });
 
   it("el conteo por tipo es el de los eventos", () => {
     const count = (kinds: readonly string[], kind: string): number => kinds.filter((k) => k === kind).length;
     const fromEvents = eventKeys(model.timeline.events).map((key) => key.split("|")[2]!);
-    const fromGantt = model.gantt.rows.flatMap((row) => row.milestones.map((m) => m.kind));
+    const fromGantt = model.gantt.locations.flatMap((loc) => loc.marks.map((m) => m.kind));
     for (const kind of ["install", "relocate", "retire", "pending"]) {
       expect(count(fromGantt, kind), kind).toBe(count(fromEvents, kind));
     }
     expect(count(fromGantt, "pending")).toBe(1);
   });
 
-  it("el modelo trae la Gantt con las etiquetas «Equipo n», los colores del plan y 5 páginas fijas", () => {
-    expect(model.gantt.rows.map((r) => [r.label, r.color])).toEqual([
+  it("el modelo trae la Gantt con las etiquetas «Equipo n», los colores del plan y una fila por ubicación", () => {
+    expect(model.gantt.teams.map((t) => [t.label, t.color])).toEqual([
       ["Equipo 1", "#ff4444"], ["Equipo 2", "#4488ff"], ["Equipo 3", "#33aa55"], ["Equipo 4", "#aa33aa"],
     ]);
     expect(model.gantt.photos.map((p) => p.name)).toEqual(["Actual", "T1", "T2", "T3"]);
-    expect(model.pageCount).toBe(model.periods.length + 5);
+    expect(model.gantt.locations.map((l) => l.stays.map((s) => s.team))).toEqual([[0], [], [1], [2], [3]]);
+    expect(model.pageCount).toBe(model.periods.length + 4 + model.gantt.pages);
+    expect(model.gantt.pages).toBe(1);
   });
 
   it("el pendiente de la última foto no abre un tramo: no hay foto siguiente", () => {
-    const row = model.gantt.rows[1]!;
-    expect(plainBars(row.bars)).toEqual([{ from: 0, to: 3, position: 1, muted: false }]);
-    expect(row.milestones.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "pending"]]);
+    expect(staysOf(model.gantt, 1)).toEqual([[1, 0, 3, false]]);
+    expect(marksOf(model.gantt, 1)).toEqual([[0, "install"], [3, "pending"]]);
   });
 
-  it("la reubicación de la última foto es un hito y el tramo anterior sigue en la posición 1", () => {
-    const row = model.gantt.rows[0]!;
-    expect(row.bars.map((b) => [b.from, b.to, b.position, b.muted])).toEqual([[0, 3, 1, false]]);
-    expect(row.milestones.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "relocate"]]);
+  it("la reubicación de la última foto es un hito y un traslado, sin barra en la nueva ubicación", () => {
+    expect(staysOf(model.gantt, 0)).toEqual([[0, 0, 3, false]]);
+    expect(marksOf(model.gantt, 0)).toEqual([[0, "install"], [3, "relocate"]]);
+    expect(model.gantt.moves).toEqual([{ team: 0, photo: 3, from: 0, to: 1, reason: "Se mina" }]);
+    expect(model.gantt.locations[1]!.stays).toEqual([]);
   });
 });
 
@@ -508,26 +501,26 @@ const REAL_CASES: readonly RealCase[] = [
   { name: "pendiente minada, dos períodos seguidos sin servir (C06) y tramo tenue desde el estado (C07)",
     placements: stay(0, 80, 80),
     cells: ["Instalar", "Operativa", "Operativa", "Minada", "Minada", "Operativa"],
-    bars: [[0, 3, 1, false], [3, 5, 1, true]], marks: [[0, "install"], [3, "pending"]] },
+    bars: [[0, 3, 0, false], [3, 5, 0, true]], marks: [[0, "install"], [3, "pending"]] },
   { name: "pendiente cubierta por relleno que vuelve a servir al período siguiente",
     placements: stay(0, 240, 60),
     cells: ["Instalar", "Operativa", "Operativa", "Cubierta", "Operativa", "Operativa"],
-    bars: [[0, 3, 1, false], [3, 4, 1, true], [4, 5, 1, false]], marks: [[0, "install"], [3, "pending"]] },
+    bars: [[0, 3, 0, false], [3, 4, 0, true], [4, 5, 0, false]], marks: [[0, "install"], [3, "pending"]] },
   { name: "pendiente y reubicación al período siguiente",
     placements: [first(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), copy(0, 70, 70), first(4, 130, 130),
       copy(4, 130, 130)],
     cells: ["Instalar", "Operativa", "Operativa", "Minada", "Reubicar", "Operativa"],
-    bars: [[0, 3, 1, false], [3, 4, 1, true], [4, 5, 2, false]],
+    bars: [[0, 3, 0, false], [3, 4, 0, true], [4, 5, 0, false]],
     marks: [[0, "install"], [3, "pending"], [4, "relocate"]] },
   { name: "instalar en una posición minada: tramo tenue desde esa foto y ningún aviso (C07)",
     placements: [NOT_INSTALLED, NOT_INSTALLED, NOT_INSTALLED, first(3, 60, 60), copy(3, 60, 60), copy(3, 60, 60)],
     cells: ["Sin instalar", "Sin instalar", "Sin instalar", "Instalar", "Minada", "Operativa"],
-    bars: [[3, 5, 1, true]], marks: [[3, "install"]] },
+    bars: [[3, 5, 0, true]], marks: [[3, "install"]] },
   { name: "equipo instalado tarde: la barra empieza en su foto (C08)",
     placements: [NOT_INSTALLED, NOT_INSTALLED, first(2, 190, 180), copy(2, 190, 180), copy(2, 190, 180),
       copy(2, 190, 180)],
     cells: ["Sin instalar", "Sin instalar", "Instalar", "Operativa", "Operativa", "Operativa"],
-    bars: [[2, 5, 1, false]], marks: [[2, "install"]] },
+    bars: [[2, 5, 0, false]], marks: [[2, "install"]] },
   { name: "equipo nunca instalado: ninguna barra ni hito (C08)",
     placements: REAL_NAMES.map(() => NOT_INSTALLED),
     cells: ["Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar", "Sin instalar"],
@@ -545,109 +538,101 @@ describe("plan real con terrenos distintos por período", () => {
 
   it("barras e hitos de cada caso, escritos a mano", () => {
     REAL_CASES.forEach((c, k) => {
-      const row = model.gantt.rows[k]!;
-      expect(row.bars.map((b) => [b.from, b.to, b.position, b.muted]), c.name).toEqual(c.bars);
-      expect(row.milestones.map((m) => [m.photo, m.kind]), c.name).toEqual(c.marks);
+      expect(staysOf(model.gantt, k).map(([, from, to, muted]) => [from, to, 0, muted]), c.name).toEqual(c.bars);
+      expect(marksOf(model.gantt, k), c.name).toEqual(c.marks);
     });
   });
 
   it("los hitos siguen siendo los eventos de «Qué pasa y cuándo»: dos minadas seguidas dan un solo aviso", () => {
     const names = model.gantt.photos.map((p) => p.name);
-    const milestones = model.gantt.rows.flatMap((row) =>
-      row.milestones.map((m) => `${row.label}|${names[m.photo]}|${m.kind}`));
+    const milestones = model.gantt.locations.flatMap((loc) =>
+      loc.marks.map((m) => `${model.gantt.teams[m.team]!.label}|${names[m.photo]}|${m.kind}`));
     expect(milestones.sort()).toEqual(eventKeys(model.timeline.events).sort());
     expect(model.timeline.events.filter((e) => e.includes("falta planificar"))).toHaveLength(3);
   });
 });
 
-// ---- Coordenadas, estado y motivo (paquete L) ----
+// ---- Coordenadas, estado y motivo: ahora en la ubicación, la barra y el traslado ----
 
-describe("coordenadas, estado y motivo en las barras y los hitos (pasos escritos a mano)", () => {
+describe("coordenadas, estado y motivo en las filas, las barras y los traslados (pasos escritos a mano)", () => {
   const A = "E 1 591,3 · N 1 200,0";
   const B = "E 50,0 · N 80,0";
-  type Extra = { where?: string | null; statusText?: string | null; reason?: string | null };
+  type Extra = { where?: string | null; statusText?: string | null; reason?: string | null; cota?: number | null };
   const make = (spec: Spec, extra: Extra = {}): PlanGanttStep => ({ ...step(spec), ...extra });
   const gantt = (...steps: PlanGanttStep[]) => buildPlanGantt({
     periods: steps.map((_, i) => ({ name: `P${i + 1}`, date: null })),
     radars: [{ label: "Equipo 1", color: "#000000", steps }],
   });
-  const detail = (bars: readonly PlanReportGanttBar[]) =>
-    bars.map((b) => [b.from, b.to, b.position, b.muted, b.where, b.statusText]);
+  const detail = (g: PlanReportGantt) => g.locations.flatMap((l) => l.stays)
+    .map((b) => [b.from, b.to, b.muted, b.statusText]);
 
-  it("la barra normal lleva el `where` de su primer paso y no lleva estado", () => {
-    const row = gantt(make(INSTALL, { where: A }), make(KEEP, { where: A }), make(KEEP, { where: A })).rows[0]!;
-    expect(detail(row.bars)).toEqual([[0, 2, 1, false, A, null]]);
+  it("la fila lleva el `where` de su estadía y la barra normal no lleva estado", () => {
+    const g = gantt(make(INSTALL, { where: A }), make(KEEP, { where: A }), make(KEEP, { where: A }));
+    expect(g.locations.map((l) => l.where)).toEqual([A]);
+    expect(detail(g)).toEqual([[0, 2, false, null]]);
   });
 
   it("el tramo tenue lleva el estado del primer paso de cada tramo y no el del último", () => {
-    const row = gantt(
+    const g = gantt(
       make(INSTALL, { where: A }), make(PENDING, { where: A, statusText: "Minada" }),
       make(STILL_BAD, { where: A, statusText: "Cubierta" }),
-    ).rows[0]!;
-    expect(detail(row.bars)).toEqual([[0, 1, 1, false, A, null], [1, 2, 1, true, A, "Minada"]]);
+    );
+    expect(detail(g)).toEqual([[0, 1, false, null], [1, 2, true, "Minada"]]);
   });
 
   it("un paso operativo no pone estado en su barra, aunque el dato venga escrito", () => {
-    const row = gantt(make(INSTALL, { where: A, statusText: "Minada" }), make(KEEP, { where: A })).rows[0]!;
-    expect(row.bars[0]!.statusText).toBeNull();
+    const g = gantt(make(INSTALL, { where: A, statusText: "Minada" }), make(KEEP, { where: A }));
+    expect(g.locations[0]!.stays[0]!.statusText).toBeNull();
   });
 
-  it("la fusión se corta cuando cambia el estado, aunque sea la misma posición", () => {
-    const row = gantt(
+  it("la fusión se corta cuando cambia el estado, aunque sea la misma ubicación", () => {
+    const g = gantt(
       make(INSTALL, { where: A }), make(PENDING, { where: A, statusText: "Minada" }),
       make(STILL_BAD, { where: A, statusText: "Minada" }), make(STILL_BAD, { where: A, statusText: "Cubierta" }),
       make(STILL_BAD, { where: A, statusText: "Cubierta" }),
-    ).rows[0]!;
-    expect(detail(row.bars)).toEqual([
-      [0, 1, 1, false, A, null], [1, 3, 1, true, A, "Minada"], [3, 4, 1, true, A, "Cubierta"],
-    ]);
+    );
+    expect(detail(g)).toEqual([[0, 1, false, null], [1, 3, true, "Minada"], [3, 4, true, "Cubierta"]]);
   });
 
   it("con el mismo estado la fusión sigue: dos pasos tenues iguales son una barra", () => {
     const bad = { where: A, statusText: "Minada" };
-    const row = gantt(make(INSTALL, { where: A }), make(PENDING, bad), make(STILL_BAD, bad), make(STILL_BAD, bad))
-      .rows[0]!;
-    expect(detail(row.bars)).toEqual([[0, 1, 1, false, A, null], [1, 3, 1, true, A, "Minada"]]);
+    const g = gantt(make(INSTALL, { where: A }), make(PENDING, bad), make(STILL_BAD, bad), make(STILL_BAD, bad));
+    expect(detail(g)).toEqual([[0, 1, false, null], [1, 3, true, "Minada"]]);
   });
 
-  it("la fusión se corta cuando cambian las coordenadas, aunque la posición y el estado sean los mismos", () => {
-    const row = gantt(make(INSTALL, { where: A }), make(KEEP, { where: B }), make(KEEP, { where: B })).rows[0]!;
-    expect(detail(row.bars)).toEqual([[0, 1, 1, false, A, null], [1, 2, 1, false, B, null]]);
+  it("las coordenadas que cambian sin reubicar no abren otra fila: la fila es de la estadía", () => {
+    const g = gantt(make(INSTALL, { where: A }), make(KEEP, { where: B }), make(KEEP, { where: B }));
+    expect(g.locations.map((l) => l.where)).toEqual([A]);
+    expect(g.locations[0]!.stays.map((s) => [s.from, s.to])).toEqual([[0, 2]]);
   });
 
-  it("sin `where` ni estado escritos, las barras los dejan en null", () => {
-    const row = gantt(step(INSTALL), step(PENDING), step(STILL_BAD)).rows[0]!;
-    expect(detail(row.bars)).toEqual([[0, 1, 1, false, null, null], [1, 2, 1, true, null, null]]);
+  it("sin `where` ni estado escritos, la fila y las barras los dejan en null", () => {
+    const g = gantt(step(INSTALL), step(PENDING), step(STILL_BAD));
+    expect(g.locations.map((l) => [l.where, l.name])).toEqual([[null, null]]);
+    expect(detail(g)).toEqual([[0, 1, false, null], [1, 2, true, null]]);
   });
 
-  it("el hito copia el `reason` de su paso; sin motivo queda en null", () => {
-    const row = gantt(
+  it("el traslado copia el `reason` de su paso; sin motivo queda en null", () => {
+    const withReason = gantt(make(INSTALL, { where: A }), make(RELOCATE, { where: B, reason: "Se mina" }));
+    expect(withReason.moves.map((m) => m.reason)).toEqual(["Se mina"]);
+    expect(gantt(step(INSTALL), step(RELOCATE)).moves.map((m) => m.reason)).toEqual([null]);
+  });
+
+  it("solo la reubicación con estadía anterior es un traslado: instalar, retirar y pendiente no lo son", () => {
+    const g = gantt(
       make(INSTALL, { where: A }), make(RELOCATE, { where: B, reason: "Se mina" }), make(RETIRE),
       make(INSTALL, { where: A }), make(PENDING, { where: A, statusText: "Minada" }),
-    ).rows[0]!;
-    expect(row.milestones.map((m) => [m.photo, m.kind, m.reason])).toEqual([
-      [0, "install", null], [1, "relocate", "Se mina"], [2, "retire", null], [3, "install", null],
-      [4, "pending", null],
+    );
+    expect(g.moves.map((m) => [m.photo, m.from, m.to])).toEqual([[1, 0, 1]]);
+    expect(g.locations.map((l) => l.marks.map((m) => [m.photo, m.kind]))).toEqual([
+      [[0, "install"], [3, "install"], [4, "pending"]], [[1, "relocate"], [2, "retire"]],
     ]);
   });
 
-  it("un hito sin `reason` escrito lo deja en null", () => {
-    expect(gantt(step(INSTALL), step(RELOCATE)).rows[0]!.milestones.map((m) => m.reason)).toEqual([null, null]);
-  });
-
-  it("instalar y reubicar copian el `where` de su paso (F3); los demás hitos lo dejan en null", () => {
-    const row = gantt(
-      make(INSTALL, { where: A }), make(RELOCATE, { where: B, reason: "Se mina" }), make(RETIRE, { where: A }),
-      make(INSTALL, { where: A }), make(PENDING, { where: A, statusText: "Minada" }),
-    ).rows[0]!;
-    expect(row.milestones.map((m) => [m.photo, m.kind, m.where])).toEqual([
-      [0, "install", A], [1, "relocate", B], [2, "retire", null], [3, "install", A], [4, "pending", null],
-    ]);
-  });
-
-  it("un hito de instalar o reubicar sin `where` escrito lo deja en null", () => {
-    const row = gantt(step(INSTALL), step(RELOCATE)).rows[0]!;
-    expect(row.milestones.map((m) => m.where)).toEqual([null, null]);
+  it("una reubicación sin estadía anterior (tras un retiro) es un hito, pero no un traslado", () => {
+    const g = gantt(make(INSTALL, { where: A }), make(RETIRE), make(RELOCATE, { where: B, reason: "Se mina" }));
+    expect(g.moves).toEqual([]);
+    expect(g.locations.map((l) => l.marks.map((m) => m.kind))).toEqual([["install", "retire"], ["relocate"]]);
   });
 });
 
@@ -678,7 +663,8 @@ describe("coordenadas, estado y motivo con un plan real (terrenos distintos por 
   const FAR = [first(0, 2093.34, 1732), ...[1, 2, 3, 4, 5].map(() => copy(0, 2093.34, 1732))];
   const retire = [first(0, 100, 150), copy(0, 100, 150), NOT_INSTALLED, NOT_INSTALLED, NOT_INSTALLED, NOT_INSTALLED];
   const model = buildPlanReportModel(realInput([...relocations, ...muted, FAR, retire]));
-  const rowOf = (k: number) => model.gantt.rows[k]!;
+  const staysOfTeam = (k: number) => model.gantt.locations.flatMap((l) => l.stays.filter((s) => s.team === k))
+    .sort((a, b) => a.from - b.from);
 
   it("el plan arma lo que dice: cada reubicación es una celda «Reubicar» en T3", () => {
     LEGIBLE_RELOCATIONS.forEach(([name], k) => {
@@ -688,73 +674,80 @@ describe("coordenadas, estado y motivo con un plan real (terrenos distintos por 
   });
 
   it.each(LEGIBLE_RELOCATIONS.map((c, k) => [...c, k] as const))(
-    "reubicar por %s: el hito trae el motivo corto y el evento trae el motivo largo del mismo estado",
+    "reubicar por %s: el traslado trae el motivo corto y el evento trae el motivo largo del mismo estado",
     (_name, _from, _to, short, long, k) => {
-      const marks = rowOf(k).milestones.filter((m) => m.kind === "relocate");
-      expect(marks.map((m) => [m.photo, m.reason])).toEqual([[3, short]]);
+      const moves = model.gantt.moves.filter((m) => m.team === k);
+      expect(moves.map((m) => [m.photo, m.reason])).toEqual([[3, short]]);
       const event = model.timeline.events.find((e) => e.startsWith(`Equipo ${k + 1}: reubicar`))!;
       expect(event).toContain(`(${long})`);
     },
   );
 
-  it("solo la reubicación lleva motivo: instalar, retirar y pendiente lo dejan en null", () => {
-    const all = model.gantt.rows.flatMap((row) => row.milestones);
-    for (const m of all) expect(m.reason === null, `${m.kind}`).toBe(m.kind !== "relocate");
-    expect(all.filter((m) => m.kind === "relocate")).toHaveLength(5);
-    expect(all.filter((m) => m.kind === "retire")).toHaveLength(1);
-    expect(all.filter((m) => m.kind === "pending")).toHaveLength(4);
+  it("solo la reubicación lleva motivo: no hay otro traslado, y hay 5 reubicaciones, 1 retiro y 4 pendientes", () => {
+    const marks = model.gantt.locations.flatMap((l) => l.marks);
+    expect(model.gantt.moves).toHaveLength(5);
+    expect(marks.filter((m) => m.kind === "relocate")).toHaveLength(5);
+    expect(marks.filter((m) => m.kind === "retire")).toHaveLength(1);
+    expect(marks.filter((m) => m.kind === "pending")).toHaveLength(4);
   });
 
   it("el motivo sale del estado de la posición que se deja, no del de la nueva", () => {
     // La nueva posición de cada equipo sirve: un motivo sacado de ella sería siempre «Cambio planificado».
     for (let k = 0; k < LEGIBLE_RELOCATIONS.length - 1; k++) {
-      expect(rowOf(k).milestones.find((m) => m.kind === "relocate")!.reason).not.toBe("Cambio planificado");
+      expect(model.gantt.moves.find((m) => m.team === k)!.reason).not.toBe("Cambio planificado");
     }
+    expect(model.gantt.moves.find((m) => m.team === LEGIBLE_RELOCATIONS.length - 1)!.reason).toBe("Cambio planificado");
   });
 
   it.each(LEGIBLE_MUTED.map((c, k) => [...c, k] as const))(
-    "tramo tenue de la posición %s: dice su estado y sus coordenadas",
+    "tramo tenue de la posición %s: dice su estado, y la fila trae sus coordenadas",
     (_name, at, [from, to], text, i) => {
       const k = LEGIBLE_RELOCATIONS.length + i;
-      const bars = rowOf(k).bars;
       const tail = to < 5 ? [[to, 5, false, null]] : [];
-      expect(bars.map((b) => [b.from, b.to, b.muted, b.statusText])).toEqual([
+      expect(staysOfTeam(k).map((b) => [b.from, b.to, b.muted, b.statusText])).toEqual([
         [0, from, false, null], [from, to, true, text], ...tail,
       ]);
-      expect(bars.every((b) => b.where === `E ${formatPlanCoord(at[0])} · N ${formatPlanCoord(at[1])}`)).toBe(true);
+      const where = `E ${formatPlanCoord(at[0])} · N ${formatPlanCoord(at[1])}`;
+      const rows = model.gantt.locations.filter((l) => l.stays.some((s) => s.team === k));
+      expect(rows.map((l) => l.where)).toEqual([where]);
     },
   );
 
-  it("la barra de un equipo reubicado trae las coordenadas de cada posición", () => {
+  it("el equipo reubicado tiene una fila por posición, con las coordenadas de cada una", () => {
     const [, , to] = LEGIBLE_RELOCATIONS[0]!;
-    expect(rowOf(0).bars.map((b) => [b.from, b.to, b.where])).toEqual([
-      [0, 3, "E 50,0 · N 50,0"], [3, 5, `E ${formatPlanCoord(to[0])} · N ${formatPlanCoord(to[1])}`],
+    const rows = model.gantt.locations.filter((l) => l.stays.some((s) => s.team === 0));
+    expect(rows.map((l) => l.where)).toEqual([
+      "E 50,0 · N 50,0", `E ${formatPlanCoord(to[0])} · N ${formatPlanCoord(to[1])}`,
     ]);
-    expect(rowOf(0).bars[1]!.where).toBe("E 120,0 · N 120,0");
+    expect(rows.map((l) => l.stays.map((s) => [s.from, s.to]))).toEqual([[[0, 3]], [[3, 5]]]);
+    expect(rows[1]!.where).toBe("E 120,0 · N 120,0");
   });
 
   it("el separador de miles es el espacio duro de `formatPlanCoord`, y se redondea a un decimal", () => {
-    const far = rowOf(LEGIBLE_RELOCATIONS.length + LEGIBLE_MUTED.length);
-    expect(far.bars[0]!.where).toBe("E 2\u00a0093,3 · N 1\u00a0732,0");
+    const far = model.gantt.locations.find((l) => l.stays.some((s) => s.team === LEGIBLE_RELOCATIONS.length
+      + LEGIBLE_MUTED.length))!;
+    expect(far.where).toBe("E 2\u00a0093,3 · N 1\u00a0732,0");
   });
 
-  it("`where` de cada barra es lo que imprime la fila de ese equipo en la página de su período", () => {
+  it("el `where` de cada fila es lo que imprime la fila de ese equipo en la página de su período", () => {
     let checked = 0;
-    model.gantt.rows.forEach((row, k) => {
-      for (const bar of row.bars) {
-        const at = model.periods[bar.from]!.rows[k]!.position!;
-        expect(bar.where, `${row.label} ${bar.from}→${bar.to}`).toBe(
+    for (const loc of model.gantt.locations) {
+      for (const bar of loc.stays) {
+        const at = model.periods[bar.from]!.rows[bar.team]!.position!;
+        expect(loc.where, `Equipo ${bar.team + 1} ${bar.from}→${bar.to}`).toBe(
           `E ${formatPlanCoord(at.x)} · N ${formatPlanCoord(at.y)}`);
         checked++;
       }
-    });
+    }
     expect(checked).toBeGreaterThan(20);
   });
 
-  it("el equipo retirado deja de tener barras tras el retiro, y su hito no trae motivo", () => {
-    const row = rowOf(LEGIBLE_RELOCATIONS.length + LEGIBLE_MUTED.length + 1);
-    expect(row.bars.map((b) => [b.from, b.to, b.where])).toEqual([[0, 2, "E 100,0 · N 150,0"]]);
-    expect(row.milestones.map((m) => [m.photo, m.kind, m.reason])).toEqual([[0, "install", null], [2, "retire", null]]);
+  it("el equipo retirado deja de tener barras tras el retiro, y su hito de retiro cae en su ubicación", () => {
+    const k = LEGIBLE_RELOCATIONS.length + LEGIBLE_MUTED.length + 1;
+    expect(staysOfTeam(k).map((b) => [b.from, b.to])).toEqual([[0, 2]]);
+    const row = model.gantt.locations.find((l) => l.stays.some((s) => s.team === k))!;
+    expect(row.marks.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [2, "retire"]]);
+    expect(row.where).toBe("E 100,0 · N 150,0");
   });
 });
 
@@ -764,26 +757,26 @@ describe("coordenadas del límite: el cero negativo y las posiciones no finitas 
 
   it("B6: una coordenada entre −0,05 y 0 dice «0,0», sin signo, en la Gantt, la página 3 y la del período", () => {
     const built = model(-0.04, 120.04);
-    const bar = built.gantt.rows[0]!.bars[0]!;
-    expect(bar.where).toBe("E 0,0 · N 120,0");
+    const where = built.gantt.locations[0]!.where;
+    expect(where).toBe("E 0,0 · N 120,0");
     expect(built.timeline.events[0]).toBe("Equipo 1: instalar en «Actual» → Este 0,0, Norte 120,0");
     expect(built.periods[0]!.rows[0]!.position).toEqual({ x: -0.04, y: 120.04 });
     expect(formatPlanCoord(-0.04)).toBe("0,0");
-    expect(bar.where).not.toContain("-0,0");
+    expect(where).not.toContain("-0,0");
   });
 
   it("B6: −0,06 sí lleva signo y se redondea a un decimal igual en las tres superficies", () => {
     const built = model(-0.06, 1234700.449);
-    expect(built.gantt.rows[0]!.bars[0]!.where).toBe("E -0,1 · N 1\u00a0234\u00a0700,4");
+    expect(built.gantt.locations[0]!.where).toBe("E -0,1 · N 1\u00a0234\u00a0700,4");
     expect(built.timeline.events[0]).toContain("Este -0,1, Norte 1\u00a0234\u00a0700,4");
   });
 
-  it("B7: una coordenada no finita deja la barra sin `where`, y ninguna página escribe NaN ni Infinity", () => {
+  it("B7: una coordenada no finita deja la fila sin `where`, y ninguna página escribe NaN ni Infinity", () => {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
       const built = model(bad, 150);
-      const row = built.gantt.rows[0]!;
-      expect(row.bars.length).toBeGreaterThan(0);
-      for (const bar of row.bars) expect(bar.where).toBeNull();
+      const loc = built.gantt.locations[0]!;
+      expect(loc.stays.length).toBeGreaterThan(0);
+      expect(loc.where).toBeNull();
       const all = JSON.stringify([built.gantt, built.timeline, built.periods.map((p) => p.rows)]);
       expect(all).not.toMatch(/NaN|Infinity|undefined/);
       expect(all).not.toContain("E Sin datos");
@@ -794,11 +787,16 @@ describe("coordenadas del límite: el cero negativo y las posiciones no finitas 
 describe("F6 y F12: el anexo y el motivo «Sin datos del terreno»", () => {
   const model = buildPlanReportModel(realInput([stay(0, 80, 80)]));
 
-  it("el anexo dice que la reubicación debe hacerse antes de esa fecha, con su motivo debajo", () => {
+  it("el anexo describe la carta por ubicación, con «Libre» entre guillemets", () => {
     const text = model.annex.flatMap((section) => section.paragraphs).join(" ");
-    const phrase = "un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, con su motivo debajo";
+    const phrase = "En la carta Gantt, cada fila es una ubicación, con su cota y sus coordenadas. La barra muestra qué "
+      + "equipo la ocupa y por cuánto tiempo; la flecha marca cada traslado, con su motivo. El rayado indica que la "
+      + "ubicación ya no sirve desde esa fecha y «Libre», que queda desocupada hasta que llega otro equipo. Un rombo "
+      + "de color marca una instalación, un rombo oscuro una reubicación, que debe hacerse antes de esa fecha, la × un "
+      + "retiro y el triángulo una reubicación que falta planificar.";
     expect(text).toContain(phrase);
-    expect(text).not.toContain("un rombo oscuro una reubicación, con su motivo debajo");
+    expect(text).not.toContain("con su motivo debajo");
+    expect(text).not.toContain("cada barra es el tiempo que un equipo pasa en una posición");
   });
 
   it("la celda y el estado siguen diciendo «Sin datos»; solo el motivo corto de la Gantt cambia", () => {
@@ -806,7 +804,7 @@ describe("F6 y F12: el anexo y el motivo «Sin datos del terreno»", () => {
       [first(0, 160, 150), copy(0, 160, 150), copy(0, 160, 150), first(3, 120, 160), copy(3, 120, 160),
         copy(3, 120, 160)],
     ]));
-    expect(sinDatos.gantt.rows[0]!.milestones.find((m) => m.kind === "relocate")!.reason).toBe("Sin datos del terreno");
+    expect(sinDatos.gantt.moves.map((m) => m.reason)).toEqual(["Sin datos del terreno"]);
     expect(sinDatos.timeline.events.find((e) => e.includes("reubicar"))).toContain("(la posición queda sin datos)");
   });
 });
@@ -925,20 +923,62 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     expect(gantt.pages).toBe(1);
   });
 
-  it("`rows` sigue igual en este commit: una fila por equipo", () => {
-    expect(gantt.rows.map((r) => r.label)).toEqual(["Equipo 1", "Equipo 2", "Equipo 3", "Equipo 4", "Equipo 5"]);
-  });
-
-  it("dos equipos en la misma ubicación comparten fila, y el nombre sale de la primera estadía", () => {
+  it("dos equipos en la misma ubicación, uno tras otro, comparten fila; el nombre sale de la primera estadía", () => {
     const a = blank();
-    stayIn(a, U1, 0, 8, "install");
+    stayIn(a, U1, 0, 3, "install");
     const b = blank();
-    for (let i = 2; i <= 8; i++) b[i] = { ...at(U1, i === 2 ? "install" : null), cota: 970 };
+    for (let i = 4; i <= 8; i++) b[i] = { ...at(U1, i === 4 ? "install" : null), cota: 970 };
     const shared = build(a, b);
     expect(shared.locations).toHaveLength(1);
     expect(shared.locations[0]!.name).toBe("Cota 964 m");
     expect(shared.locations[0]!.stays.map((s) => s.team)).toEqual([0, 1]);
-    expect(shared.locations[0]!.marks.map((m) => [m.team, m.photo])).toEqual([[0, 0], [1, 2]]);
+    expect(shared.locations[0]!.marks.map((m) => [m.team, m.photo])).toEqual([[0, 0], [1, 4]]);
+  });
+
+  it("V7: dos estadías que se cruzan van en filas propias, justo debajo, con el mismo nombre y coordenadas", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 8, "install");
+    const b = blank();
+    for (let i = 2; i <= 8; i++) b[i] = { ...at(U1, i === 2 ? "install" : null), cota: 970 };
+    const c = blank();
+    stayIn(c, U2, 0, 8, "install");
+    const crossed = build(a, c, b);
+    expect(crossed.locations.map((l) => [l.name, l.where])).toEqual([
+      ["Cota 964 m", U1], ["Cota 964 m", U1], ["Cota 989 m", U2],
+    ]);
+    expect(crossed.locations.map((l) => l.stays.map((s) => [s.team, s.from, s.to]))).toEqual([
+      [[0, 0, 8]], [[2, 2, 8]], [[1, 0, 8]],
+    ]);
+    // Dentro de una fila las barras nunca se superponen.
+    for (const loc of crossed.locations) {
+      loc.stays.forEach((s, i) => {
+        expect(loc.stays.slice(i + 1).every((o) => o.from >= s.to || o.to <= s.from)).toBe(true);
+      });
+    }
+  });
+
+  it("V7: tres estadías que se cruzan usan tres filas, y una que ya no se cruza vuelve a la primera", () => {
+    const mk = (from: number, to: number): PlanGanttStep[] => {
+      const steps = blank();
+      stayIn(steps, U1, from, to, "install");
+      return steps;
+    };
+    const three = build(mk(0, 4), mk(1, 6), mk(2, 3), mk(5, 8));
+    expect(three.locations.map((l) => l.stays.map((s) => [s.team, s.from, s.to]))).toEqual([
+      [[0, 0, 5], [3, 5, 8]], [[1, 1, 7]], [[2, 2, 4]],
+    ]);
+  });
+
+  it("V7: el «Libre» de una ubicación con dos filas cuenta los huecos de todo el lugar y va en la primera fila", () => {
+    const a = blank();
+    stayIn(a, U1, 0, 2, "install");
+    const b = blank();
+    stayIn(b, U1, 1, 3, "install");
+    const c = blank();
+    stayIn(c, U1, 6, 8, "install");
+    const g = build(a, b, c);
+    expect(g.locations).toHaveLength(2);
+    expect(g.locations.map((l) => l.free)).toEqual([[{ from: 4, to: 6 }], []]);
   });
 
   it("la misma ubicación vuelve a usarse por el mismo equipo: una sola fila", () => {
@@ -1052,20 +1092,25 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     expect(tenue.locations[0]!.marks.map((m) => [m.photo, m.kind])).toEqual([[0, "install"], [3, "pending"]]);
   });
 
-  it("la duración: meses de 30,4375 días, «1 mes» y días si no llega a un mes", () => {
+  it("la duración: con menos de 30 días se dice en días y desde 30 días en meses de 30,4375 días", () => {
     const dated = (dates: readonly string[]) => buildPlanGantt({
       periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
       radars: [{ label: "Equipo 1", color: "#000000", steps: dates.map((_, i) => at(U1, i === 0 ? "install" : null)) }],
     }).locations[0]!.stays.map((s) => s.duration);
-    expect(dated(["2027-01-01", "2027-02-01"])).toEqual(["1 mes"]);
     expect(dated(["2027-01-01", "2027-01-02"])).toEqual(["1 día"]);
-    // Menos de medio mes (15 días = 0,49 meses) se dice en días; desde 16 días (0,53 meses) ya es «1 mes».
     expect(dated(["2027-01-01", "2027-01-16"])).toEqual(["15 días"]);
-    expect(dated(["2027-01-01", "2027-01-17"])).toEqual(["1 mes"]);
+    expect(dated(["2027-01-01", "2027-01-21"])).toEqual(["20 días"]);
+    expect(dated(["2027-01-01", "2027-01-30"])).toEqual(["29 días"]);
     expect(dated(["2027-01-01", "2027-01-31"])).toEqual(["1 mes"]);
-    // 1 826 días son 59,99 meses de 30,4375 días y darían 60,87 con 30 días por mes.
+    expect(dated(["2027-01-01", "2027-02-01"])).toEqual(["1 mes"]);
+    expect(dated(["2027-01-01", "2027-02-15"])).toEqual(["1 mes"]);
+    expect(dated(["2027-01-01", "2027-02-16"])).toEqual(["2 meses"]);
+    expect(dated(["2027-01-01", "2027-12-31"])).toEqual(["12 meses"]);
+    // 1 826 días son 59,98 meses de 30,4375 días y darían 60,87 con 30 días por mes.
     expect(dated(["2027-01-01", "2032-01-01"])).toEqual(["60 meses"]);
     expect(dated(["2027-01-01", "2027-12-01"])).toEqual(["11 meses"]);
+    // 365 días son 11,99 meses: «12 meses».
+    expect(dated(["2027-01-01", "2028-01-01"])).toEqual(["12 meses"]);
   });
 
   it("rechaza un equipo cuyos pasos no son uno por período", () => {
@@ -1154,6 +1199,18 @@ describe("modelo por ubicación con `buildPlanReportModel` (plan real, terrenos 
     expect(buildPlanReportModel(realInput([at(987.4)])).gantt.locations.map((l) => l.name)).toEqual(["Cota 987 m"]);
     expect(buildPlanReportModel(realInput([at(1009.6)])).gantt.locations[0]!.name).toBe("Cota 1\u00a0010 m");
     expect(buildPlanReportModel(realInput([at(Number.NaN)])).gantt.locations[0]!.name).toBeNull();
+  });
+
+  it("con más de 10 ubicaciones `pageCount` suma una página por cada hoja de continuación", () => {
+    const many = (count: number) => buildPlanReportModel(realInput(
+      Array.from({ length: count }, (_, k) => stay(0, 10 + k * 7, 20 + k * 5))));
+    const twelve = many(12);
+    expect(twelve.gantt.locations).toHaveLength(12);
+    expect(twelve.gantt.pages).toBe(2);
+    expect(twelve.pageCount).toBe(twelve.periods.length + 4 + 2);
+    const ten = many(10);
+    expect(ten.gantt.pages).toBe(1);
+    expect(ten.pageCount).toBe(ten.periods.length + 5);
   });
 
   it("con una hoja de Gantt, `pageCount` queda igual que hoy", () => {

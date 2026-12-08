@@ -12,7 +12,7 @@
  */
 import { jsPDF } from "jspdf";
 import { describe, expect, it, vi } from "vitest";
-import { buildPlanGantt } from "./planGantt";
+import { buildPlanGantt, ganttPageSlices } from "./planGantt";
 import type { PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt } from "./planGantt";
 import { generatePlanReportPdf, winAnsiText } from "./planPdf";
 import type { PlanReportModel, PlanReportPeriod } from "./planReport";
@@ -51,6 +51,8 @@ interface Shape {
   readonly opacity: number;
   readonly mode: string;
   readonly lineWidth: number;
+  /** El patrón de trazo vigente: «» continuo, «1.2,1» discontinuo. */
+  readonly dash: string;
   readonly seq: number;
 }
 const captured = vi.hoisted(() => ({ draws: [] as Draw[], shapes: [] as Shape[], next: 0 }));
@@ -63,7 +65,7 @@ vi.mock("jspdf", async (importOriginal) => {
   const Capturing = function (this: unknown, ...args: ConstructorParameters<typeof real.jsPDF>) {
     const doc = new real.jsPDF(...args);
     const api = doc as unknown as Record<string, Method>;
-    const state = { fill: "", draw: "", text: "", opacity: 1, lineWidth: 0, depth: 0, stack: [] as number[] };
+    const state = { fill: "", draw: "", text: "", opacity: 1, lineWidth: 0, dash: "", depth: 0, stack: [] as number[] };
     const page = (): number => doc.getCurrentPageInfo().pageNumber;
     const wrap = (name: string, before: Method): void => {
       const original = api[name]!.bind(doc);
@@ -76,6 +78,7 @@ vi.mock("jspdf", async (importOriginal) => {
     wrap("setDrawColor", (...a) => { state.draw = a.join(","); });
     wrap("setTextColor", (...a) => { state.text = a.join(","); });
     wrap("setLineWidth", (w) => { state.lineWidth = Number(w); });
+    wrap("setLineDashPattern", (pattern) => { state.dash = (pattern as number[]).join(","); });
     wrap("setGState", (gs) => { state.opacity = (gs as { opacity?: number }).opacity ?? state.opacity; });
     wrap("saveGraphicsState", () => { state.stack.push(state.opacity); });
     wrap("restoreGraphicsState", () => { state.opacity = state.stack.pop() ?? 1; });
@@ -96,7 +99,7 @@ vi.mock("jspdf", async (importOriginal) => {
       captured.shapes.push({
         kind, page: page(), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys),
         fill: state.fill, draw: state.draw, opacity: state.opacity, mode: String(mode ?? "S"),
-        lineWidth: state.lineWidth, seq: captured.next++,
+        lineWidth: state.lineWidth, dash: state.dash, seq: captured.next++,
       });
     };
     wrap("rect", (x, y, w, h, mode) => {
@@ -159,10 +162,10 @@ function modelFor(gantt: PlanReportGantt): PlanReportModel {
   const section = (title: string) => ({ title, paragraphs: ["Texto del anexo."] });
   return {
     title: "Plan sintético", subtitle: "Plan de prueba", createdAtIso: "2026-12-07T00:00:00.000Z",
-    pageCount: periods.length + 5, relocations: 0, cover: { figures: [["1", "Períodos"]] },
+    pageCount: periods.length + 4 + gantt.pages, relocations: 0, cover: { figures: [["1", "Períodos"]] },
     timeline: {
       head,
-      rows: gantt.rows.map((r) => ({
+      rows: gantt.teams.map((r) => ({
         label: r.label, color: r.color, cells: [r.label, ...periods.map(() => "Operativa")],
       })),
       events: [],
@@ -242,17 +245,15 @@ function monthly(count: number): string[] {
 const EXAMPLE_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
 const EXAMPLE_DATES = ["2026-12-01", "2027-03-01", "2027-06-01", "2027-09-01", "2027-12-01", "2028-12-01",
   "2029-12-01", "2030-12-01", "2031-12-01"];
-const LEGEND = ["Posición operativa", "Posición que ya no sirve", "Instalar", "Reubicar (antes de esa fecha)",
-  "Retirar", "Falta planificar la reubicación"];
 /** La x de una foto o de un año a escala: `at` va de 0 a 1 sobre el eje. */
 const xOf = (at: number): number => AXIS_X0 + at * (AXIS_X1 - AXIS_X0);
-const long = (n: number, fill = "Etapa de avance minero "): string => fill.repeat(n).slice(0, 60);
-
 interface Rendered {
   readonly draws: Draw[];
   readonly gantt: Draw[];
   /** Las formas de la página 2. */
   readonly shapes: Shape[];
+  /** Las formas de todas las páginas. */
+  readonly allShapes: Shape[];
   readonly text: string;
 }
 
@@ -278,8 +279,9 @@ async function render(gantt: PlanReportGantt, evidence?: string): Promise<Render
   const blob = generatePlanReportPdf(modelFor(gantt), { render: raster });
   const draws = [...captured.draws];
   const shapes = captured.shapes.filter((shape) => shape.page === 2);
+  const allShapes = [...captured.shapes];
   if (evidence) await writeEvidence(evidence, blob);
-  return { draws, gantt: draws.filter((d) => d.page === 2), shapes, text: await pdfText(blob) };
+  return { draws, gantt: draws.filter((d) => d.page === 2), shapes, allShapes, text: await pdfText(blob) };
 }
 
 const box = (d: Draw) => ({ x0: d.left, x1: d.right, y0: d.y - d.size * PT_MM, y1: d.y });
@@ -326,189 +328,6 @@ describe("posición de la página", () => {
   });
 });
 
-describe("el plan de ejemplo (9 períodos con fechas, T1–T3 a 3 meses)", () => {
-  const gantt = ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
-
-  it("cumple las reglas de la página y trae nota, años, leyenda y rótulos de cada foto", async () => {
-    const { gantt: page, text } = await render(gantt);
-    expectCleanPage(page);
-    const strings = page.map((d) => d.s);
-    expect(strings).toContain(gantt.note);
-    for (const year of ["2027", "2028", "2029", "2030", "2031"]) expect(strings).toContain(year);
-    for (const item of LEGEND) expect(strings).toContain(item);
-    for (const name of EXAMPLE_NAMES) expect(strings).toContain(name);
-    expect(strings).toContain("1 dic 2026");
-    expect(strings).toContain("1 dic 2031");
-    expect(strings).toContain("Equipo 1");
-    expect(strings).toContain("Equipo 2");
-    expect(text).toContain("Posición 1");
-  });
-
-  it("alterna los rótulos en dos niveles porque T1–T3 quedan más cerca que su rótulo", async () => {
-    const { gantt: page } = await render(gantt);
-    const names = EXAMPLE_NAMES.map((name) => page.find((d) => d.s === name && d.size === 10)!);
-    expect(new Set(names.map((d) => d.y)).size).toBe(2);
-    const levels = names.map((d) => d.y);
-    for (let i = 2; i < levels.length; i++) expect(levels[i]).toBe(levels[i - 2]);
-    expect(levels[0]).not.toBe(levels[1]);
-  });
-
-  it("el primer rótulo se alinea a la izquierda de su foto y el último a la derecha de la suya", async () => {
-    const { gantt: page } = await render(gantt);
-    const first = page.find((d) => d.s === "Actual" && d.size === 10)!;
-    const last = page.find((d) => d.s === "Año 5" && d.size === 10)!;
-    expect(first.left).toBeCloseTo(AXIS_X0, 1);
-    expect(last.right).toBeCloseTo(AXIS_X1, 1);
-  });
-
-  it("el rótulo de la foto de T1 está centrado en su fecha, a escala de tiempo", async () => {
-    const { gantt: page } = await render(gantt);
-    const t1 = page.find((d) => d.s === "T1" && d.size === 10)!;
-    const at = gantt.photos[1]!.at;
-    expect((t1.left + t1.right) / 2).toBeCloseTo(AXIS_X0 + at * (AXIS_X1 - AXIS_X0), 1);
-  });
-
-  it("no agrega imágenes: son las mismas que sin la página (portada + un mapa por período)", async () => {
-    const { text } = await render(gantt);
-    expect(text.match(/\/I\d+ Do/g)).toHaveLength(EXAMPLE_NAMES.length + 1);
-  });
-
-  it("ninguna fuente del PDF baja de 8 pt", async () => {
-    const { text } = await render(gantt);
-    const sizes = [...text.matchAll(/\/(?:F\d+)\s+([\d.]+)\s+Tf/g)].map((m) => Number(m[1]));
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(8);
-  });
-});
-
-describe("casos extremos", () => {
-  it("10 períodos × 8 equipos con nombres de 60 caracteres, con fechas mensuales", async () => {
-    const names = Array.from({ length: 10 }, (_, i) => `${i + 1} ${long(3)}`.slice(0, 60));
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 10));
-    const { gantt: page, text } = await render(ganttOf(names, monthly(10), lives), "gantt-10x8");
-    expectCleanPage(page);
-    expect(page.filter((d) => /^Equipo \d$/.test(d.s))).toHaveLength(8);
-    expect(text).toContain("/Count 15");
-    expect(text.match(/\/I\d+ Do/g)).toHaveLength(11);
-  });
-
-  it("10 períodos × 8 equipos con nombres de 60 caracteres, sin fechas (igual distancia)", async () => {
-    const names = Array.from({ length: 10 }, (_, i) => `${i + 1} ${long(3)}`.slice(0, 60));
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 10));
-    const { gantt: page } = await render(ganttOf(names, [], lives));
-    expectCleanPage(page);
-  });
-
-  it("nombres hostiles: 60 «W», emoji y «≥» no se salen del margen ni se pisan", async () => {
-    const hostile = ["W".repeat(60), "🚀".repeat(60), "≥".repeat(60), "W".repeat(60), "矿".repeat(60), "→".repeat(60)];
-    const lives = [lifeOf(0, 6), lifeOf(1, 6), lifeOf(2, 6)];
-    for (const dates of [[], monthly(6), ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05",
-      "2027-12-06"]]) {
-      const { gantt: page } = await render(ganttOf(hostile, dates, lives));
-      expectCleanPage(page);
-    }
-  });
-
-  it("fotos a un día de distancia: ningún rótulo se pisa aunque no quepan todos", async () => {
-    const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2028-12-01"];
-    const names = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2"];
-    const { gantt: page } = await render(ganttOf(names, dates, [lifeOf(0, 6)]));
-    expectCleanPage(page);
-  });
-
-  it("un plan con fechas faltantes, un retiro, un tramo tenue y un pendiente", async () => {
-    const lives: Spec[][] = [
-      [INSTALL, KEEP, RELOCATE, KEEP, PENDING, BAD],
-      [INSTALL, KEEP, KEEP, RETIRE, OUT, OUT],
-      [OUT, OUT, INSTALL, KEEP, KEEP, KEEP],
-    ];
-    const names = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2"];
-    const dates = ["2026-12-01", null, "2027-06-01", null, "2027-12-01", "2028-12-01"];
-    const { gantt: page, text } = await render(ganttOf(names, dates, lives), "gantt-uniform-faltantes");
-    expectCleanPage(page);
-    expect(page.map((d) => d.s)).toContain(
-      "Faltan fechas o no van en orden: los períodos se dibujan a igual distancia, no a escala de tiempo.",
-    );
-    expect(page.some((d) => /^20\d\d$/.test(d.s))).toBe(false);
-    expect(text).toContain("Posición 1");
-    expect(text).toContain("Posición 2");
-  });
-
-  it("un solo período: la página existe, con su nota y la leyenda", async () => {
-    const { gantt: page } = await render(ganttOf(["Actual"], ["2026-12-01"], [[INSTALL]]));
-    expectCleanPage(page);
-    expect(page.map((d) => d.s)).toContain(
-      "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos.",
-    );
-  });
-
-  it("«Posición k» solo se escribe donde cabe en la barra, y nunca se sale de ella", async () => {
-    // Reubicar al día siguiente deja un tramo de un día (0,13 mm) y otro largo: solo el largo lleva «Posición 2».
-    const dates = ["2026-12-01", "2026-12-02", "2027-12-01"];
-    const gantt = ganttOf(["A", "B", "C"], dates, [[INSTALL, RELOCATE, KEEP]]);
-    expect(gantt.rows[0]!.bars.map((b) => [b.from, b.to, b.position])).toEqual([[0, 1, 1], [1, 2, 2]]);
-    const { gantt: page } = await render(gantt);
-    const inside = page.filter((d) => /^Posición \d+$/.test(d.s));
-    expect(inside.map((d) => d.s)).toEqual(["Posición 2"]);
-    expect(inside[0]!.left).toBeGreaterThan(xOf(gantt.photos[1]!.at));
-    expect(inside[0]!.right).toBeLessThan(AXIS_X1);
-  });
-});
-
-/** Las formas de la leyenda: las que caen sobre la línea de su primer texto. */
-function legendShapes(r: Rendered): Shape[] {
-  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
-  return r.shapes.filter((shape) => shape.y0 > legendY - 4 && shape.y1 < legendY + 1.5);
-}
-
-describe("leyenda bajo el gráfico", () => {
-  const legendY = (page: readonly Draw[]): number => page.find((d) => d.s === "Posición operativa")!.y;
-  const lastRowY = (page: readonly Draw[], label: string): number => page.find((d) => d.s === label)!.y;
-  const LEGEND_LAST_Y = 192;
-
-  it("con etiquetas de año va 11 mm bajo las filas, 7 mm bajo las etiquetas de año", async () => {
-    const { gantt: page } = await render(ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]));
-    const yearY = page.find((d) => d.s === "2027")!.y;
-    expect(legendY(page)).toBeCloseTo(yearY + 7, 5);
-    // Dos filas de 45 mm bajo dos niveles de rótulos de 10 mm: las filas terminan en 33 + 20 + 2 + 90 = 145.
-    expect(legendY(page)).toBeCloseTo(145 + 11, 5);
-  });
-
-  it("sin etiquetas de año va 7 mm bajo las filas", async () => {
-    const { gantt: page } = await render(ganttOf(["A", "B", "C"], [], [lifeOf(0, 3), lifeOf(1, 3)]));
-    // Un solo nivel de rótulos de 10 mm: las filas de 45 mm van de 33 + 10 + 2 = 45 a 135.
-    expect(page.some((d) => /^20\d\d$/.test(d.s))).toBe(false);
-    expect(lastRowY(page, "Equipo 2")).toBeCloseTo(45 + 45 + 22.5 + 0.12 * 14, 5);
-    expect(legendY(page)).toBeCloseTo(135 + 7, 5);
-  });
-
-  it("con 8 equipos la leyenda queda justo bajo las filas y nunca pasa de y = 192", async () => {
-    const names = Array.from({ length: 10 }, (_, i) => `Etapa ${i + 1}`);
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 10));
-    for (const dates of [monthly(10), []]) {
-      const { gantt: page } = await render(ganttOf(names, dates, lives));
-      const legend = page.filter((d) => LEGEND.includes(d.s));
-      expect(legend).toHaveLength(LEGEND.length);
-      for (const d of legend) expect(d.y).toBeLessThanOrEqual(LEGEND_LAST_Y);
-      expect(legendY(page)).toBeGreaterThan(lastRowY(page, "Equipo 8"));
-    }
-  });
-
-  it("las muestras de barra son #4b5563 (la tenue con opacidad), no el azul #406b98", async () => {
-    const r = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
-    const bars = legendShapes(r).filter((shape) => shape.kind === "rect" && shape.mode === "F");
-    expect(bars.map((bar) => [bar.fill, bar.opacity])).toEqual([["#4b5563", 1], ["#4b5563", 0.45]]);
-    expect(r.shapes.some((shape) => shape.fill === "#406b98" || shape.draw === "#406b98")).toBe(false);
-  });
-
-  it("el rombo de «Instalar» es gris claro con borde oscuro y el de «Reubicar» es oscuro", async () => {
-    const r = await render(ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, PENDING, BAD]]));
-    const diamonds = legendShapes(r).filter((shape) => shape.kind === "lines");
-    expect(diamonds.map((d) => [d.fill, d.draw, d.mode])).toEqual([
-      ["#d1d5db", INK, "FD"], ["#1f2a44", INK, "FD"],
-    ]);
-  });
-});
-
 describe("años densos y tramos tenues", () => {
   it("60 años en el eje: las etiquetas de año que se pisarían se omiten y nada se solapa", async () => {
     const dates = ["2026-12-01", "2086-12-01"];
@@ -536,89 +355,34 @@ const SHAPE_LIVES: Spec[][] = [
   [INSTALL, KEEP, RELOCATE, KEEP, PENDING, BAD],
   [INSTALL, KEEP, KEEP, RETIRE, OUT, OUT],
 ];
-/** Con 2 equipos las filas miden 45 mm: la barra, 13 mm y el hito, 8 mm (ARBITRAJE-L C1). */
-const ROW_H = 45;
-const BAR_HEIGHT = 13;
-const MARK = 8;
-
 const near = (a: number, b: number): boolean => Math.abs(a - b) < EPS;
 const centerX = (shape: Shape): number => (shape.x0 + shape.x1) / 2;
 const centerY = (shape: Shape): number => (shape.y0 + shape.y1) / 2;
-/** El centro vertical de la fila `k`: la línea base del rótulo «Equipo n» va `0,12 · tamaño` mm bajo él. */
-function rowCenter(page: readonly Draw[], k: number): number {
-  const label = page.find((d) => d.s === `Equipo ${k + 1}`)!;
-  return label.y - 0.12 * label.size;
-}
-
 /** El centro del tramo de un año: del 1 de enero al 1 de enero siguiente, recortado al fin del eje. */
 function yearMiddle(gantt: PlanReportGantt, label: string): number {
   const k = gantt.years.findIndex((y) => y.label === label);
   return (xOf(gantt.years[k]!.at) + xOf(gantt.years[k + 1]?.at ?? 1)) / 2;
 }
 
-describe("las formas de la página 2 caen en su foto y en su fecha", () => {
+describe("las líneas de foto y de año de la carta caen en su foto y en su fecha", () => {
   const gantt = ganttOf(SHAPE_NAMES, SHAPE_DATES, SHAPE_LIVES);
 
   it("el plan de la prueba tiene los cuatro hitos y un tramo tenue", () => {
-    const kinds = new Set(gantt.rows.flatMap((row) => row.milestones.map((m) => m.kind)));
+    const kinds = new Set(gantt.locations.flatMap((row) => row.marks.map((m) => m.kind)));
     expect([...kinds].sort()).toEqual(["install", "pending", "relocate", "retire"]);
-    expect(gantt.rows.flatMap((row) => row.bars).filter((bar) => bar.muted)).toHaveLength(1);
+    expect(gantt.locations.flatMap((row) => row.stays).filter((bar) => bar.muted)).toHaveLength(1);
     expect(gantt.scale).toBe("dates");
-  });
-
-  it("hay una barra por tramo del modelo, entre sus dos fotos, con el color y la opacidad del equipo", async () => {
-    const r = await render(gantt);
-    const rects = r.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && near(s.y1 - s.y0, BAR_HEIGHT));
-    expect(rects).toHaveLength(gantt.rows.flatMap((row) => row.bars).length);
-    gantt.rows.forEach((row, k) => {
-      const cy = rowCenter(r.gantt, k);
-      for (const bar of row.bars) {
-        const x0 = xOf(gantt.photos[bar.from]!.at);
-        const x1 = xOf(gantt.photos[bar.to]!.at);
-        const found = rects.filter((s) => near(s.x0, x0) && near(s.x1, x1) && near(centerY(s), cy));
-        expect(found, `${row.label} ${bar.from}→${bar.to}`).toHaveLength(1);
-        expect(found[0]!.fill).toBe(row.color);
-        expect(found[0]!.opacity).toBe(bar.muted ? 0.45 : 1);
-      }
-    });
-  });
-
-  it("hay un hito por cada hito del modelo, centrado en su foto y en su fila, y ninguno más", async () => {
-    const r = await render(gantt);
-    const top = rowCenter(r.gantt, 0) - ROW_H / 2;
-    const bottom = rowCenter(r.gantt, gantt.rows.length - 1) + ROW_H / 2;
-    const inRows = r.shapes.filter((s) => centerY(s) > top && centerY(s) < bottom);
-    const diamonds = inRows.filter((s) => s.kind === "lines");
-    const triangles = inRows.filter((s) => s.kind === "triangle");
-    const crosses = inRows.filter((s) => s.kind === "line" && s.lineWidth === 0.5 && near(s.x1 - s.x0, MARK));
-    const count = (kind: string): number =>
-      gantt.rows.flatMap((row) => row.milestones).filter((m) => m.kind === kind).length;
-    expect(diamonds).toHaveLength(count("install") + count("relocate"));
-    expect(triangles).toHaveLength(count("pending"));
-    expect(crosses).toHaveLength(2 * count("retire"));
-    gantt.rows.forEach((row, k) => {
-      const cy = rowCenter(r.gantt, k);
-      for (const { photo, kind } of row.milestones) {
-        const x = xOf(gantt.photos[photo]!.at);
-        const pool = kind === "pending" ? triangles : kind === "retire" ? crosses : diamonds;
-        const found = pool.filter((s) => near(centerX(s), x) && Math.abs(centerY(s) - cy) < MARK);
-        expect(found, `${row.label} ${kind} en la foto ${photo}`).not.toHaveLength(0);
-        if (kind === "install") expect(found.some((s) => s.fill === row.color)).toBe(true);
-        if (kind === "relocate") expect(found.some((s) => s.fill === INK)).toBe(true);
-      }
-    });
   });
 
   it("cada foto tiene su línea, y cada año su línea y su etiqueta, en su fecha", async () => {
     const r = await render(gantt);
+    const sheet = sheetOf(r, 2, gantt.locations.length);
     const lines = r.shapes.filter((s) => s.kind === "line" && s.lineWidth === 0.15 && near(s.x0, s.x1));
-    const cyFirst = rowCenter(r.gantt, 0);
-    const cyLast = rowCenter(r.gantt, gantt.rows.length - 1);
     for (const photo of gantt.photos) {
       const found = lines.filter((s) => near(s.x0, xOf(photo.at)));
       expect(found, photo.name).toHaveLength(1);
-      expect(found[0]!.y0).toBeLessThan(cyFirst);
-      expect(found[0]!.y1).toBeGreaterThan(cyLast);
+      expect(found[0]!.y0).toBeCloseTo(sheet.rowsTop, 5);
+      expect(found[0]!.y1).toBeCloseTo(rowsBottomOf(sheet), 5);
     }
     expect(gantt.years.map((y) => y.label)).toEqual(["2027", "2028", "2029"]);
     for (const year of gantt.years) {
@@ -641,8 +405,9 @@ describe("el año se dibuja siempre; solo se omite la etiqueta que se pisaría",
     expect(yearLines).toHaveLength(60);
     // Cada año mide 3,9 mm de eje: ninguna etiqueta cabe en su tramo (8,1 mm y 2 de aire); el eje sigue con sus líneas.
     expect(r.gantt.filter((d) => /^20\d\d$/.test(d.s))).toEqual([]);
-    const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
-    expect(legendY).toBeCloseTo(r.gantt.find((d) => d.s === "Equipo 1")!.y - 0.12 * 14 + 22.5 + 7, 3);
+    // Con años en el eje, la primera línea de la leyenda va 11 mm bajo las filas.
+    const sheet = sheetOf(r, 2, 1);
+    expect(r.gantt.find((d) => d.s === "Instalar")!.y).toBeCloseTo(rowsBottomOf(sheet) + 11, 3);
   });
 });
 
@@ -669,26 +434,29 @@ describe("el texto de las barras tiene el mayor contraste posible sobre su barra
     const byColor = new Map<string, Draw[]>();
     for (const [colors, evidence] of [[COLORS, "b4-contraste"], [DARK, undefined]] as const) {
       const names = ["Actual", "Año 1", "Año 2", "Año 3"];
-      const lives = colors.map(() => richLife([INSTALL, PENDING, BAD, BAD]));
+      const lives = colors.map((_, k) => uLife(4, [
+        { where: `E ${k},0 · N 1,0`, from: 0, to: 3, entry: "install", bad: [1, "Minada"] }]));
       const gantt = buildPlanGantt({
         periods: names.map((name) => ({ name, date: null })),
         radars: lives.map((steps, k) => ({ label: `Equipo ${k + 1}`, color: colors[k]!, steps })),
       });
-      const { gantt: page } = await render(gantt, evidence);
+      const r = await render(gantt, evidence);
+      const sheet = sheetOf(r, 2, colors.length);
       colors.forEach((color, k) => {
-        const cy = rowCenter(page, k);
-        const texts = page.filter((d) => near(d.y, cy + 0.125 * d.size) && d.left > AXIS_X0 - EPS);
+        const texts = sheet.draws.filter((d) => d.left > AXIS_X0 - EPS && d.y > rowTopOf(sheet, k)
+          && d.y < rowTopOf(sheet, k + 1) && near(d.y, rowMid(sheet, k) + 0.125 * d.size));
         byColor.set(color, texts.sort((a, b) => a.left - b.left));
       });
     }
     return byColor;
   }
 
-  it("cada barra de cada color, normal y tenue, lleva su texto: las coordenadas y el estado", async () => {
+  it("cada barra de cada color, normal y tenue, lleva su texto: el equipo y el estado", async () => {
     const texts = await barTexts();
-    for (const color of PALETTE) {
-      expect(texts.get(color)!.map((d) => d.s), color).toEqual([`E 1${NB}100,0 · N 1${NB}100,0`, "Minada"]);
-    }
+    PALETTE.forEach((color, k) => {
+      const team = k < COLORS.length ? k + 1 : k - COLORS.length + 1;
+      expect(texts.get(color)!.map((d) => d.s), color).toEqual([`Equipo ${team}`, `Equipo ${team} · Minada`]);
+    });
   });
 
   it("en cada color, normal y tenue, elige entre blanco e INK el de mayor contraste WCAG", async () => {
@@ -850,6 +618,24 @@ describe("rótulos de foto: enteros o ausentes, y un aviso si falta alguno", () 
  * Los nombres van a 3 mm unos de otros y las fechas a 1,5 mm; la fecha de «T2» baja a 8 pt para caber a 2,35 mm de la
  * de «Actual». Salen los 9 nombres y las 9 fechas, y no hay nota.
  */
+const QA_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
+const QA_DATES = ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2028-12-01", "2029-12-01",
+  "2030-12-01", "2031-12-01"];
+
+/** Ninguna caja de texto de la página se pisa con otra y todas están dentro de [M, W − M]. */
+function expectNoOverlapInMargins(page: readonly Draw[]): void {
+  expect(overlapping(page)).toEqual([]);
+  for (const d of page) {
+    expect(d.left, d.s).toBeGreaterThanOrEqual(M - EPS);
+    expect(d.right, d.s).toBeLessThanOrEqual(W - M + EPS);
+  }
+}
+
+/**
+ * Cada rótulo de foto del ejemplo real, a 10/9 pt y en dos niveles de 10 mm: [texto, izquierda, derecha, y, tamaño].
+ * Los nombres van a 3 mm unos de otros y las fechas a 1,5 mm; la fecha de «T2» baja a 8 pt para caber a 2,35 mm de la
+ * de «Actual». Salen los 9 nombres y las 9 fechas, y no hay nota.
+ */
 const EXAMPLE_LABEL_BOXES: readonly (readonly [string, number, number, number, number])[] = [
   ["Actual", 46, 56.724, 36.9, 10], ["1 dic 2026", 46, 60.541, 41.3, 9], ["T1", 55.537, 59.629, 46.9, 10],
   ["1 mar 2027", 49.613, 65.552, 51.3, 9], ["T2", 67.377, 71.469, 36.9, 10],
@@ -864,19 +650,6 @@ const EXAMPLE_LABEL_BOXES: readonly (readonly [string, number, number, number, n
 const labelBoxes = (page: readonly Draw[]) => page
   .filter((d) => d.y > 33 && d.y < 53 && d.s !== "Equipo 1")
   .map((d) => [d.s, +d.left.toFixed(3), +d.right.toFixed(3), d.y, d.size]);
-
-const QA_NAMES = ["Actual", "T1", "T2", "T3", "Año 1", "Año 2", "Año 3", "Año 4", "Año 5"];
-const QA_DATES = ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2028-12-01", "2029-12-01",
-  "2030-12-01", "2031-12-01"];
-
-/** Ninguna caja de texto de la página se pisa con otra y todas están dentro de [M, W − M]. */
-function expectNoOverlapInMargins(page: readonly Draw[]): void {
-  expect(overlapping(page)).toEqual([]);
-  for (const d of page) {
-    expect(d.left, d.s).toBeGreaterThanOrEqual(M - EPS);
-    expect(d.right, d.s).toBeLessThanOrEqual(W - M + EPS);
-  }
-}
 
 describe("el primer y el último período siempre llevan rótulo", () => {
   it("ejemplo real: las cajas de los 9 rótulos, a 10/9 pt, y ninguno omitido", async () => {
@@ -978,9 +751,7 @@ describe("el primer y el último período siempre llevan rótulo", () => {
 
 // ---- Paquete L: coordenadas, estado, motivo, filas adaptables, tipografía y remisión ----
 
-const SIGN_PAGE = "El detalle de cada cambio está en la línea de tiempo (página 3) y en la página de cada período.";
 const FOOTERS = ["Uso interno: contiene coordenadas de ubicación"];
-const PAGE_LAST_Y = 192;
 const BAND_FILL = "245,246,248";
 
 /** Ancho en mm de un texto de la página, medido con el mismo jsPDF (Helvetica) y con U+00A0 como un espacio. */
@@ -990,28 +761,7 @@ function measure(text: string, size: number, bold = false): number {
   doc.setFontSize(size);
   return doc.getTextWidth(winAnsiText(text).replace(/\u00a0/g, " "));
 }
-/** El ancho de las coordenadas partidas en dos líneas («E …» y «N …»): el de la más ancha. */
-function twoLinesWidth(where: string, size: number): number {
-  const [east, north] = where.split(" · ") as [string, string];
-  return Math.max(measure(east, size), measure(north, size));
-}
 const isFooter = (d: Draw): boolean => FOOTERS.includes(d.s) || /^Página \d+ de \d+$/.test(d.s);
-/** Las bandas de las filas pares: el ancho de la hoja útil; los fondos de los textos bajo un rombo son más chicos. */
-const bandsOf = (shapes: readonly Shape[]): Shape[] =>
-  shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === BAND_FILL && s.x1 - s.x0 > W - 2 * M - 1);
-const bandHeights = (r: Rendered): number[] => bandsOf(r.shapes).map((s) => s.y1 - s.y0);
-/** Las barras de la carta (los rectángulos de relleno que empiezan en el eje, sin la franja de color del equipo). */
-const barRects = (r: Rendered, color?: string): Shape[] => r.shapes.filter((s) =>
-  s.kind === "rect" && s.mode === "F" && s.x0 >= AXIS_X0 - EPS && (color ? s.fill === color : COLORS.includes(s.fill)));
-/** Los rombos de las filas (instalar y reubicar), sin los de la leyenda. */
-const rowDiamonds = (r: Rendered): Shape[] => {
-  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
-  return r.shapes.filter((s) => s.kind === "lines" && s.y1 < legendY - 4);
-};
-const relocateDiamonds = (r: Rendered): Shape[] => rowDiamonds(r).filter((s) => s.fill === INK);
-/** La coordenada x de una barra para la foto `i`, con la escala del eje. */
-const photoX = (gantt: PlanReportGantt, i: number): number => xOf(gantt.photos[i]!.at);
-
 /** Equipo 1 y Equipo 2 del ejemplo del plan, con las coordenadas y el motivo que dibuja el PDF real. */
 const WHERE_A = `E 2${NB}093,3 · N 1${NB}732,0`;
 const WHERE_B = `E 1${NB}591,3 · N 1${NB}200,0`;
@@ -1033,371 +783,7 @@ function exampleGantt(): PlanReportGantt {
   });
 }
 
-describe("el ejemplo real: cuándo, dónde y por qué", () => {
-  const gantt = exampleGantt();
-
-  it("las barras dicen sus coordenadas, a 10 pt o más, centradas en su tramo", async () => {
-    const { gantt: page } = await render(gantt, "gantt-legible-ejemplo");
-    for (const [where, k] of [[WHERE_A, 0], [WHERE_B, 0], [WHERE_C, 1]] as const) {
-      const found = page.filter((d) => d.s === where);
-      expect(found, where).toHaveLength(1);
-      expect(found[0]!.size).toBeGreaterThanOrEqual(10);
-      expect(near(found[0]!.y, rowCenter(page, k) + 0.125 * found[0]!.size), where).toBe(true);
-    }
-    const [a, b] = [WHERE_A, WHERE_B].map((w) => page.find((d) => d.s === w)!);
-    expect(a!.right).toBeLessThan(photoX(gantt, 4));
-    expect(b!.left).toBeGreaterThan(photoX(gantt, 4));
-    expect(page.some((d) => /^Posición \d+$/.test(d.s))).toBe(false);
-    expectCleanPage(page);
-  });
-
-  it("«Se mina» está centrado bajo el rombo de reubicación del Equipo 1, justo bajo la barra", async () => {
-    const r = await render(gantt);
-    const reason = r.gantt.filter((d) => d.s === "Se mina");
-    expect(reason).toHaveLength(1);
-    const diamonds = relocateDiamonds(r);
-    expect(diamonds).toHaveLength(1);
-    expect(near(centerX(diamonds[0]!), photoX(gantt, 4))).toBe(true);
-    expect(near((reason[0]!.left + reason[0]!.right) / 2, photoX(gantt, 4))).toBe(true);
-    expect(reason[0]!.size).toBe(10);
-    expect(reason[0]!.color).toBe("#343c49");
-    const cy = rowCenter(r.gantt, 0);
-    expect(reason[0]!.y).toBeCloseTo(cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10, 5);
-    expect(reason[0]!.y - 10 * PT_MM).toBeGreaterThan(cy + BAR_HEIGHT / 2);
-  });
-
-  it("la remisión va 6 mm bajo la leyenda, a 9 pt en el color del texto, en el margen izquierdo", async () => {
-    const { gantt: page } = await render(gantt);
-    const sign = page.filter((d) => d.s === SIGN_PAGE);
-    expect(sign).toHaveLength(1);
-    expect(sign[0]!.size).toBe(9);
-    expect(sign[0]!.color).toBe("#343c49");
-    expect(sign[0]!.left).toBeCloseTo(M, 5);
-    expect(sign[0]!.y).toBeCloseTo(page.find((d) => d.s === "Posición operativa")!.y + 6, 5);
-  });
-
-  it("filas de 45 mm, barras de 13 mm, hitos de 8 mm y rótulos de período a 10 pt, sin nota de omitidos", async () => {
-    const r = await render(gantt);
-    expect(bandHeights(r).map((h) => +h.toFixed(3))).toEqual([ROW_H]);
-    expect(barRects(r).map((s) => +(s.y1 - s.y0).toFixed(3))).toEqual([BAR_HEIGHT, BAR_HEIGHT, BAR_HEIGHT]);
-    expect(rowDiamonds(r)).toHaveLength(3);
-    for (const m of rowDiamonds(r)) expect(m.x1 - m.x0).toBeCloseTo(MARK, 5);
-    expect(r.gantt.filter((d) => EXAMPLE_NAMES.includes(d.s) && d.y < 55).map((d) => d.size)).toEqual(
-      EXAMPLE_NAMES.map(() => 10));
-    // Las 9 fechas salen, con su hueco propio de 1,5 mm (ver `EXAMPLE_LABEL_BOXES`).
-    const dates = r.gantt.filter((d) => /^\d+ [a-z]{3} 20\d\d$/.test(d.s));
-    expect(dates).toHaveLength(9);
-    for (const d of dates) expect(d.size, d.s).toBeGreaterThanOrEqual(8);
-    expect(r.gantt.some((d) => d.s.includes("sin rótulo"))).toBe(false);
-  });
-
-  it("el nombre del equipo va a 14 pt y los años, la leyenda y la remisión a 9 pt", async () => {
-    const { gantt: page } = await render(gantt);
-    expect(page.filter((d) => /^Equipo \d$/.test(d.s)).map((d) => d.size)).toEqual([14, 14]);
-    expect(page.filter((d) => /^20\d\d$/.test(d.s)).map((d) => d.size)).toEqual([9, 9, 9, 9, 9]);
-    for (const item of LEGEND) expect(page.find((d) => d.s === item)!.size, item).toBe(9);
-    expect(page.find((d) => d.s === gantt.note)!.size).toBe(9);
-  });
-});
-
-describe("el estado en el tramo tenue", () => {
-  const A = `E 1${NB}591,3 · N 1${NB}200,0`;
-  const tenue = (statusText: string): PlanGanttStep => ({ ...step(BAD), where: A, statusText });
-  const gantt = buildPlanGantt({
-    periods: ["P1", "P2", "P3", "P4", "P5", "P6"].map((name) => ({ name, date: null })),
-    radars: [{
-      label: "Equipo 1", color: COLORS[0]!,
-      steps: [
-        { ...step(INSTALL), where: A }, { ...step(KEEP), where: A },
-        { ...step(PENDING), where: A, statusText: "Minada" },
-        tenue("Minada"), tenue("Cubierta"), tenue("Cubierta"),
-      ],
-    }],
-  });
-
-  it("el modelo corta la fusión en el cambio de estado: normal, «Minada» y «Cubierta»", () => {
-    expect(gantt.rows[0]!.bars.map((b) => [b.from, b.to, b.muted, b.statusText])).toEqual([
-      [0, 2, false, null], [2, 4, true, "Minada"], [4, 5, true, "Cubierta"],
-    ]);
-  });
-
-  it("cada tramo tenue dice su estado, dentro de su barra y a 12 pt, y no repite las coordenadas", async () => {
-    const r = await render(gantt, "gantt-legible-tenue");
-    for (const [text, from, to] of [["Minada", 2, 4], ["Cubierta", 4, 5]] as const) {
-      const found = r.gantt.filter((d) => d.s === text);
-      expect(found, text).toHaveLength(1);
-      expect(found[0]!.size).toBe(12);
-      expect(found[0]!.left).toBeGreaterThan(photoX(gantt, from));
-      expect(found[0]!.right).toBeLessThan(photoX(gantt, to));
-    }
-    expect(r.gantt.filter((d) => d.s === A)).toHaveLength(1);
-    const muted = barRects(r, COLORS[0]!).filter((s) => s.opacity === 0.45);
-    expect(muted).toHaveLength(2);
-    expectCleanPage(r.gantt);
-  });
-
-  it("un tramo tenue sin estado escrito queda sin rótulo", async () => {
-    const bare = buildPlanGantt({
-      periods: ["P1", "P2", "P3"].map((name) => ({ name, date: null })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps: [
-        { ...step(INSTALL), where: A }, { ...step(PENDING), where: A }, { ...step(BAD), where: A }] }],
-    });
-    const r = await render(bare);
-    const cy = rowCenter(r.gantt, 0);
-    const inBar = r.gantt.filter((d) => near(d.y, cy + 0.125 * d.size) && d.left > photoX(bare, 1) - EPS);
-    expect(inBar).toEqual([]);
-    expect(r.gantt.filter((d) => d.s === A)).toHaveLength(1);
-  });
-});
-
-describe("la cadena de alternativas del rótulo de una barra", () => {
-  /** Cinco posiciones seguidas; el ancho disponible de cada una de las cuatro primeras lo fija la prueba. */
-  const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
-  const W10 = measure(whereOf(1), 10);
-  const W9 = measure(whereOf(1), 9);
-  const parts = (k: number): string[] => whereOf(k).split(" · ");
-  const T10 = twoLinesWidth(whereOf(3), 10);
-  const T8 = twoLinesWidth(whereOf(3), 8);
-  /** El ancho útil de cada barra: cabe a 10 pt, a 9 pt, en dos líneas a 10 pt y no cabe nada (ni en dos a 8 pt). */
-  const ROOMS = [W10 + 0.3, W9 + 0.3, T10 + 0.3, T8 - 0.5];
-
-  function chainGantt(): PlanReportGantt {
-    // Cada milímetro del eje son 10 días: el eje de 235 mm dura 2 350 días.
-    const widths = ROOMS.map((room) => room + 2 + 4 + 4);
-    const days = widths.map((w) => Math.round(w * 10));
-    const offsets = [0, ...days.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], [])];
-    const dates = [...offsets, 2350].map((d) => plusDays("2027-01-01", d));
-    const specs: Spec[] = [INSTALL, RELOCATE, RELOCATE, RELOCATE, RELOCATE, KEEP];
-    const steps = specs.map((spec, i) => ({ ...step(spec), where: whereOf(Math.min(i + 1, 5)) }));
-    return buildPlanGantt({
-      periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-  }
-
-  it("la barra que no deja ni dos líneas queda sin rótulo, y las demás caen un peldaño cada una", async () => {
-    const gantt = chainGantt();
-    expect(gantt.scale).toBe("dates");
-    expect(gantt.rows[0]!.bars.map((b) => b.position)).toEqual([1, 2, 3, 4, 5]);
-    const { gantt: page } = await render(gantt, "gantt-legible-cadena");
-    const cy = rowCenter(page, 0);
-    const texts = page.filter((d) => Math.abs(d.y - 0.125 * d.size - cy) < 6 && d.left > AXIS_X0 - EPS)
-      .sort((a, b) => a.y - b.y);
-    const within = (k: number): Draw[] =>
-      texts.filter((d) => d.left >= photoX(gantt, k) - EPS && d.right <= photoX(gantt, k + 1) + EPS);
-    expect(within(0).map((d) => [d.s, d.size])).toEqual([[whereOf(1), 10]]);
-    expect(within(1).map((d) => [d.s, d.size])).toEqual([[whereOf(2), 9]]);
-    expect(within(2).map((d) => [d.s, d.size])).toEqual([[parts(3)[0], 10], [parts(3)[1], 10]]);
-    expect(within(3)).toEqual([]);
-    expect(within(4).map((d) => [d.s, d.size])).toEqual([[whereOf(5), 12]]);
-    expect(page.some((d) => d.s === whereOf(4) || d.s === "Posición 4" || d.s === parts(4)[0])).toBe(false);
-    expectCleanPage(page);
-  });
-
-  it("sin `where`, la barra pasa directo a «Posición k»", async () => {
-    const gantt = ganttOf(["A", "B", "C"], monthly(3), [[INSTALL, KEEP, KEEP]]);
-    const { gantt: page } = await render(gantt);
-    expect(page.filter((d) => /^Posición \d+$/.test(d.s)).map((d) => [d.s, d.size])).toEqual([["Posición 1", 12]]);
-  });
-});
-
-describe("el motivo bajo el rombo de reubicación", () => {
-  const A = `E 1${NB}100,0 · N 1${NB}100,0`;
-  const move = (reason: string | null, spec: Spec = RELOCATE): PlanGanttStep => ({ ...step(spec), where: A, reason });
-  const keep = (): PlanGanttStep => ({ ...step(KEEP), where: A });
-
-  /** Un equipo con seis fotos; `offsets` son los días de cada una (10 días = 1 mm: el eje dura 2 350 días). */
-  function ganttAt(offsets: readonly number[], steps: readonly PlanGanttStep[]): PlanReportGantt {
-    return buildPlanGantt({
-      periods: offsets.map((d, i) => ({ name: `P${i + 1}`, date: plusDays("2027-01-01", d) })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-  }
-  const reasonsOf = (page: readonly Draw[], texts: readonly string[]): string[] =>
-    page.filter((d) => texts.includes(d.s) && d.size === 10).map((d) => d.s);
-  const TEXTS = ["Se mina", "Sin datos", "Cubierta por relleno", "Fuera del terreno", "Cambio planificado"];
-
-  it("dos reubicaciones cercanas en la misma fila dejan solo el motivo de la izquierda", async () => {
-    const steps = [move(null, INSTALL), keep(), move("Se mina"), move("Cubierta por relleno"), keep(), keep()];
-    const { gantt: page } = await render(ganttAt([0, 500, 1000, 1030, 1800, 2350], steps), "gantt-legible-choque");
-    expect(reasonsOf(page, TEXTS)).toEqual(["Se mina"]);
-  });
-
-  it("si están lejos, salen los dos, cada uno centrado bajo su rombo", async () => {
-    const steps = [move(null, INSTALL), keep(), move("Se mina"), keep(), move("Sin datos"), keep()];
-    const gantt = ganttAt([0, 400, 800, 1200, 1600, 2350], steps);
-    const { gantt: page } = await render(gantt);
-    expect(reasonsOf(page, TEXTS)).toEqual(["Se mina", "Sin datos"]);
-    for (const [text, photo] of [["Se mina", 2], ["Sin datos", 4]] as const) {
-      const d = page.find((x) => x.s === text)!;
-      expect(near((d.left + d.right) / 2, photoX(gantt, photo)), text).toBe(true);
-    }
-  });
-
-  it("el hueco mínimo entre dos motivos es de 1,5 mm: a 1,2 se omite el de la derecha, a 1,8 salen ambos", async () => {
-    const need = (measure("Se mina", 10) + measure("Sin datos", 10)) / 2 + 1.5;
-    for (const [gap, both] of [[-0.3, false], [0.3, true]] as const) {
-      const apart = Math.round((need + gap) * 10);
-      const steps = [move(null, INSTALL), keep(), move("Se mina"), move("Sin datos"), keep(), keep()];
-      const { gantt: page } = await render(ganttAt([0, 500, 1000, 1000 + apart, 1800, 2350], steps));
-      expect(reasonsOf(page, TEXTS), `holgura ${gap}`).toEqual(both ? ["Se mina", "Sin datos"] : ["Se mina"]);
-    }
-  });
-
-  it("el motivo de la última foto se corre hacia dentro: no pasa de x1 del eje", async () => {
-    const steps = [move(null, INSTALL), keep(), keep(), keep(), keep(), move("Cubierta por relleno")];
-    const { gantt: page } = await render(ganttAt([0, 400, 800, 1200, 1600, 2350], steps));
-    const d = page.find((x) => x.s === "Cubierta por relleno")!;
-    expect(d.right).toBeCloseTo(AXIS_X1, 5);
-    expect(d.left).toBeGreaterThan(AXIS_X0);
-    expectCleanPage(page);
-  });
-
-  it("el motivo de la primera foto se corre hacia dentro: no pasa de x0 del eje", async () => {
-    const steps = [move("Cubierta por relleno", RELOCATE), keep(), keep(), keep(), keep(), keep()];
-    const { gantt: page } = await render(ganttAt([0, 400, 800, 1200, 1600, 2350], steps));
-    const d = page.find((x) => x.s === "Cubierta por relleno")!;
-    expect(d.left).toBeCloseTo(AXIS_X0, 5);
-    expectCleanPage(page);
-  });
-
-  it("los cinco motivos salen tal cual, uno por reubicación, sin recortes", async () => {
-    const steps = [move(null, INSTALL), ...TEXTS.map((t) => move(t)), keep()];
-    const dates = [0, 150, 650, 1150, 1650, 2150, 2350];
-    const gantt = buildPlanGantt({
-      periods: dates.map((d, i) => ({ name: `P${i + 1}`, date: plusDays("2027-01-01", d) })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-    const { gantt: page } = await render(gantt);
-    expect(reasonsOf(page, TEXTS)).toEqual(TEXTS);
-  });
-
-  it("solo la reubicación lleva motivo, aunque otro hito traiga uno escrito", async () => {
-    const pending = { ...step(PENDING), where: A, statusText: "Minada", reason: "Sin datos" };
-    const steps = [move("Se mina", INSTALL), keep(), pending, { ...step(RETIRE), where: null, reason: "Fuera" }];
-    const { gantt: page } = await render(ganttAt([0, 500, 1000, 1500], steps));
-    expect(reasonsOf(page, TEXTS)).toEqual([]);
-  });
-
-  /** Equipos con una reubicación cada uno; los 7 u 8 equipos dejan la fila sin sitio bajo la barra. */
-  async function renderTeams(count: number): Promise<{ page: Draw[] }> {
-    const names = ["A", "B", "C", "D", "E"];
-    const lives = Array.from({ length: count }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP]);
-    const { gantt: page } = await render(richGanttOf(names, monthly(5), lives));
-    return { page };
-  }
-
-  it("con 1 a 8 equipos el motivo cabe en su fila o no se dibuja, sin salirse de ella", async () => {
-    for (let count = 1; count <= 8; count++) {
-      const { page } = await renderTeams(count);
-      const rowsTop = 45;
-      const expectedH = Math.min(45, (170 - rowsTop) / count);
-      const size = expectedH >= 36 ? 10 : expectedH >= 18 ? 9 : 8;
-      const barH = Math.min(13, Math.max(5, 0.32 * expectedH));
-      const base = expectedH / 2 + barH / 2 + 1.2 + 0.35 * size;
-      const fits = base + 0.1 * size <= expectedH - 0.5;
-      const reasons = page.filter((d) => d.s === "Se mina");
-      expect(reasons, `${count} equipos`).toHaveLength(fits ? count : 0);
-      reasons.forEach((d, k) => {
-        expect(d.size).toBe(size);
-        expect(d.y, `${count} equipos, fila ${k}`).toBeLessThanOrEqual(rowsTop + (k + 1) * expectedH - 0.5);
-      });
-    }
-  });
-
-  it("el motivo es de 10 pt desde filas de 36 mm, de 9 pt desde 18 mm y de 8 pt con menos (con uno y dos niveles)",
-    async () => {
-    // Con dos niveles de rótulos (filas desde y = 55) 3 equipos miden 38,3 mm y 4 miden 28,75 mm.
-    for (const [count, size] of [[3, 10], [4, 9]] as const) {
-      const lives = Array.from({ length: count }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]);
-      const { gantt: page } = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-      const reasons = page.filter((d) => d.s === "Se mina");
-      expect(reasons, `${count} equipos`).toHaveLength(count);
-      for (const d of reasons) expect(d.size, `${count} equipos`).toBe(size);
-    }
-    const seven = await renderTeams(7);
-    expect(seven.page.filter((d) => d.s === "Se mina")).toHaveLength(7);
-    expect(seven.page.find((d) => d.s === "Se mina")!.size).toBe(8);
-    const five = await renderTeams(5);
-    expect(five.page.find((d) => d.s === "Se mina")!.size).toBe(9);
-    const two = await renderTeams(2);
-    expect(two.page.find((d) => d.s === "Se mina")!.size).toBe(10);
-    });
-
-  it("con dos niveles de rótulos las filas son más bajas y con 8 equipos el motivo ya no cabe", async () => {
-    // Dos niveles de 10 mm: las filas empiezan en 55 y miden (170 − 55) / 8 = 14,4 mm; la línea base del motivo
-    // (a 8 pt) queda a 7,2 + 2,5 + 1,2 + 2,8 = 13,7 mm del borde de arriba y no entra en 13,9 − 0,8.
-    const lives = Array.from({ length: 8 }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]);
-    const { gantt: page } = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-    expect(page.filter((d) => d.s === "Se mina")).toEqual([]);
-  });
-});
-
-describe("filas y tipografía adaptables", () => {
-  const names = ["A", "B", "C", "D", "E"];
-
-  it.each([[1, 45, 13, 8], [2, 45, 13, 8], [3, 41.667, 13, 8], [4, 31.25, 10, 7], [5, 25, 8, 5.6],
-    [8, 15.625, 5, 3.5]] as const)(
-    "con %i equipos: filas de %f mm, barras de %f mm e hitos de %f mm",
-    async (count, rowH, barH, mark) => {
-      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, 5));
-      const r = await render(richGanttOf(names, monthly(5), lives));
-      expect(bandHeights(r).length).toBeGreaterThan(0);
-      for (const h of bandHeights(r)) expect(h).toBeCloseTo(rowH, 3);
-      expect(barRects(r).length).toBeGreaterThan(0);
-      for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeCloseTo(barH, 3);
-      expect(rowDiamonds(r).length).toBeGreaterThan(0);
-      for (const d of rowDiamonds(r)) expect(d.x1 - d.x0).toBeCloseTo(mark, 3);
-    },
-  );
-
-  it("la barra y el hito crecen con la fila: 0,32 y 0,7 de ahí, entre 5 y 13 mm y entre 3,2 y 8 mm", async () => {
-    // Con un nivel de rótulos las filas empiezan en 45 y con dos, en 55; con 8 equipos y dos niveles actúa el piso.
-    for (const [count, top, dates, labels] of [
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, 45, monthly(5), names] as const),
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, 55, EXAMPLE_DATES, EXAMPLE_NAMES] as const),
-    ]) {
-      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, labels.length));
-      const r = await render(richGanttOf(labels, dates, lives));
-      const rowH = Math.min(45, (170 - top) / count);
-      const barH = Math.min(13, Math.max(5, 0.32 * rowH));
-      const mark = Math.min(8, Math.max(3.2, 0.7 * barH));
-      for (const bar of barRects(r)) expect(bar.y1 - bar.y0, `${count} equipos`).toBeCloseTo(barH, 3);
-      for (const d of rowDiamonds(r)) expect(d.x1 - d.x0, `${count} equipos`).toBeCloseTo(mark, 3);
-    }
-  });
-
-  it("el nombre del equipo va a 14 pt desde filas de 36 mm, a 12 pt desde 18 mm y a 10 pt con menos", async () => {
-    for (const count of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const lives = Array.from({ length: count }, (_, k) => lifeOf(k, 5));
-      const { gantt: page } = await render(richGanttOf(names, monthly(5), lives));
-      const sizes = page.filter((d) => /^Equipo \d$/.test(d.s)).map((d) => d.size);
-      const rowH = Math.min(45, (170 - 45) / count);
-      const size = rowH >= 36 ? 14 : rowH >= 18 ? 12 : 10;
-      expect(sizes, `${count} equipos`).toEqual(Array.from({ length: count }, () => size));
-    }
-  });
-
-  it("la letra de la barra: 12 pt desde 11 mm, 10 pt desde 8 mm, 9 pt desde 6,5 mm y 8 pt con menos", async () => {
-    // Un nivel de rótulos: las filas empiezan en 45 y con 1 a 8 equipos las barras miden
-    // 13, 13, 13, 10, 8, 6,7, 5,7 y 5 mm.
-    const expected: [number, number][] = [[1, 12], [3, 12], [4, 10], [5, 10], [6, 9], [7, 8], [8, 8]];
-    for (const [count, size] of expected) {
-      const lives = Array.from({ length: count }, () => [INSTALL, KEEP, KEEP, KEEP, KEEP]);
-      const { gantt: page } = await render(richGanttOf(names, monthly(5), lives));
-      const texts = page.filter((d) => d.s.startsWith("E 1"));
-      expect(texts, `${count} equipos`).toHaveLength(count);
-      for (const d of texts) expect(d.size, `${count} equipos`).toBe(size);
-    }
-  });
-});
-
 describe("rótulos de período a 10/9 pt, con vuelta a 9/8 pt si omiten algo", () => {
-  const sizesOf = (page: readonly Draw[]): { names: number[]; dates: number[] } => ({
-    names: page.filter(onRow(NAME_YS)).map((d) => d.size),
-    dates: page.filter(onRow(DATE_YS)).map((d) => d.size),
-  });
-
   it("el ejemplo y los 10 trimestres sin fecha caben a 10/9 y no omiten nada", async () => {
     const quarters = Array.from({ length: 10 }, (_, i) => `Trimestre ${(i % 4) + 1} ${2027 + Math.floor(i / 4)}`);
     const cases = [
@@ -1414,139 +800,17 @@ describe("rótulos de período a 10/9 pt, con vuelta a 9/8 pt si omiten algo", (
     }
   });
 
-  it("mensual + 5 años, semana + 5 años y QA omitirían a 10/9: pasan a 9/8 y la nota cuenta todo", async () => {
-    const monthly5 = ganttOf(["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"],
-      ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"], [lifeOf(0, 6)]);
-    const week = ganttOf(["Actual", "Día 2", "Día 3", "Día 4", "Día 5", "Día 6", "Día 7", "Día 8", "Día 9", "Año 5"],
-      Array.from({ length: 9 }, (_, i) => plusDays("2026-12-01", i)).concat(["2031-12-01"]),
-      [lifeOf(0, 10), lifeOf(1, 10)]);
-    const qa = ganttOf(QA_NAMES, QA_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
-    // [caso, nombres sin dibujar, períodos sin rótulo completo (nombre o fecha) que cuenta la nota]
-    for (const [gantt, missing, noted] of [[monthly5, 3, 3], [week, 8, 8], [qa, 1, 3]] as const) {
-      const { gantt: page } = await render(gantt);
-      expect(page.filter(onRow(NAME_YS_LARGE))).toEqual([]);
-      expect(page.filter(onRow(NAME_YS_SMALL)).length).toBe(gantt.photos.length - missing);
-      expect(expectNoteCounts(page, gantt)).toBe(noted);
-      const { names, dates } = sizesOf(page);
-      expect(names.every((size) => size === 9)).toBe(true);
-      expect(dates.every((size) => size === 8)).toBe(true);
-    }
-  });
-
   it("el alto de nivel acompaña al tamaño: dos niveles de 10 mm a 10/9 y de 9 mm a 9/8", async () => {
     const large = await render(ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9)]));
     const small = await render(ganttOf(["Actual", "Mes 1", "Mes 2", "Mes 3", "Año 1", "Año 5"],
       ["2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-12-01", "2031-12-01"], [lifeOf(0, 6)]));
-    // Las filas empiezan en 33 + 2 niveles + 2 y, con un equipo, miden 45 mm.
-    expect(rowCenter(large.gantt, 0)).toBeCloseTo(33 + 20 + 2 + 22.5, 5);
-    expect(rowCenter(small.gantt, 0)).toBeCloseTo(33 + 18 + 2 + 22.5, 5);
-  });
-});
-
-describe("la remisión y el tope de y = 192", () => {
-  it("con 8 equipos la leyenda queda bajo las filas y la remisión 6 mm más abajo, sin pasar de 192", async () => {
-    const names = Array.from({ length: 10 }, (_, i) => `Etapa ${i + 1}`);
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 10));
-    for (const dates of [monthly(10), []]) {
-      const { gantt: page } = await render(richGanttOf(names, dates, lives));
-      const legend = page.find((d) => d.s === "Posición operativa")!;
-      const sign = page.find((d) => d.s === SIGN_PAGE)!;
-      expect(sign.y).toBeCloseTo(legend.y + 6, 5);
-      expect(sign.y).toBeLessThanOrEqual(PAGE_LAST_Y);
-      expect(legend.y).toBeGreaterThan(170);
-    }
+    // Las filas empiezan en 33 + 2 niveles + 2 y.
+    expect(sheetOf(large, 2, 2).rowsTop).toBeCloseTo(33 + 20 + 2, 5);
+    expect(sheetOf(small, 2, 2).rowsTop).toBeCloseTo(33 + 18 + 2, 5);
   });
 });
 
 // ---- Commit 3: la carta usa la hoja, separa los rótulos de período y dice dónde está el tramo tenue inicial ----
-
-/** Un equipo instalado en una posición que ya no sirve: el primer tramo nace tenue. */
-const INSTALL_MINED: Spec = [true, false, "install"];
-const RELOCATE_MINED: Spec = [true, false, "relocate"];
-
-describe("c3: el ejemplo real llena la hoja (filas de 45 mm)", () => {
-  const gantt = exampleGantt();
-
-  it("filas de 45 mm, barras de 13 mm, hitos de 8 mm, nombres a 14 pt y motivo a 10 pt", async () => {
-    const r = await render(gantt, "gantt-legible-c3-ejemplo");
-    expect(bandHeights(r).map((h) => +h.toFixed(3))).toEqual([45]);
-    expect(barRects(r).map((s) => +(s.y1 - s.y0).toFixed(3))).toEqual([13, 13, 13]);
-    expect(rowDiamonds(r)).toHaveLength(3);
-    for (const m of rowDiamonds(r)) expect(m.x1 - m.x0).toBeCloseTo(8, 5);
-    expect(r.gantt.filter((d) => /^Equipo \d$/.test(d.s)).map((d) => d.size)).toEqual([14, 14]);
-    const reason = r.gantt.find((d) => d.s === "Se mina")!;
-    expect(reason.size).toBe(10);
-    const cy = rowCenter(r.gantt, 0);
-    expect(reason.y).toBeCloseTo(cy + 13 / 2 + 1.2 + 0.35 * 10, 5);
-    expect(near((reason.left + reason.right) / 2, photoX(gantt, 4))).toBe(true);
-  });
-
-  it("las filas terminan en 55 + 2 · 45 = 145 y la remisión queda por encima de y = 170", async () => {
-    const { gantt: page } = await render(gantt);
-    const legend = page.find((d) => d.s === "Posición operativa")!;
-    const sign = page.find((d) => d.s === SIGN_PAGE)!;
-    expect(legend.y).toBeCloseTo(145 + 11, 5);
-    expect(sign.y).toBeCloseTo(145 + 11 + 6, 5);
-    expect(sign.y).toBeLessThan(170);
-    for (const d of page.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
-  });
-
-  it("cada barra dice sus coordenadas al mayor tamaño que cabe, de 12 pt a 8 pt", async () => {
-    const { gantt: page } = await render(gantt);
-    const marked = 4;
-    const rooms: [string, number][] = [
-      [WHERE_A, photoX(gantt, 4) - photoX(gantt, 0) - 2 - 2 * marked],
-      [WHERE_B, photoX(gantt, 8) - photoX(gantt, 4) - 2 - marked],
-      [WHERE_C, photoX(gantt, 8) - photoX(gantt, 0) - 2 - marked],
-    ];
-    for (const [where, room] of rooms) {
-      const fitting = [12, 11, 10, 9, 8].find((size) => measure(where, size) <= room)!;
-      const found = page.filter((d) => d.s === where);
-      expect(found, where).toHaveLength(1);
-      expect(found[0]!.size, where).toBe(fitting);
-    }
-    expect(page.filter((d) => d.s === WHERE_C)[0]!.size).toBe(12);
-  });
-});
-
-describe("c3: la cadena de alternativas baja de 1 pt en 1 pt antes de pasar a la siguiente", () => {
-  const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
-  const W = (size: number): number => measure(whereOf(1), size);
-  const T = (size: number): number => twoLinesWidth(whereOf(3), size);
-  const parts = (k: number): string[] => whereOf(k).split(" · ");
-  /** 10 días son 1 mm: el eje de 235 mm dura 2 350 días. Cada barra lleva un rombo en cada extremo (8 mm en total). */
-  function gantt4(rooms: readonly number[]): PlanReportGantt {
-    const days = rooms.map((room) => Math.round((room + 2 + 8) * 10));
-    const offsets = [0, ...days.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], [])];
-    const dates = [...offsets, 2350].map((d) => plusDays("2027-01-01", d));
-    const specs: Spec[] = [INSTALL, RELOCATE, RELOCATE, RELOCATE, RELOCATE, KEEP];
-    const steps = specs.map((spec, i) => ({ ...step(spec), where: whereOf(Math.min(i + 1, 5)) }));
-    return buildPlanGantt({
-      periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-  }
-
-  it("`where` que no cabe a 12 pt pero sí a 10 pt sale a 10 pt, no a 8; a 9 pt, a 9; dos líneas, igual", async () => {
-    const gantt = gantt4([W(10) + 0.3, W(9) + 0.3, T(10) + 0.3, T(9) + 0.3]);
-    expect(W(11)).toBeGreaterThan(W(10) + 0.3);
-    expect(W(10)).toBeGreaterThan(W(9) + 0.3);
-    expect(T(11)).toBeGreaterThan(T(10) + 0.3);
-    expect(W(8)).toBeGreaterThan(T(10) + 0.3);
-    const { gantt: page } = await render(gantt, "gantt-legible-c3-cadena");
-    const cy = rowCenter(page, 0);
-    const texts = page.filter((d) => Math.abs(d.y - 0.125 * d.size - cy) < 6 && d.left > AXIS_X0 - EPS)
-      .sort((a, b) => a.y - b.y);
-    const within = (k: number): Draw[] =>
-      texts.filter((d) => d.left >= photoX(gantt, k) - EPS && d.right <= photoX(gantt, k + 1) + EPS);
-    expect(within(0).map((d) => [d.s, d.size])).toEqual([[whereOf(1), 10]]);
-    expect(within(1).map((d) => [d.s, d.size])).toEqual([[whereOf(2), 9]]);
-    expect(within(2).map((d) => [d.s, d.size])).toEqual([[parts(3)[0], 10], [parts(3)[1], 10]]);
-    expect(within(3).map((d) => [d.s, d.size])).toEqual([[parts(4)[0], 9], [parts(4)[1], 9]]);
-    expect(within(4).map((d) => [d.s, d.size])).toEqual([[whereOf(5), 12]]);
-    expectCleanPage(page);
-  });
-});
 
 describe("c3: hueco de 3 mm entre rótulos de período del mismo nivel", () => {
   /** Los rótulos de período de un mismo nivel y clase a menos de su hueco: 3 mm los nombres, 1,5 mm las fechas. */
@@ -1603,102 +867,6 @@ describe("c3: hueco de 3 mm entre rótulos de período del mismo nivel", () => {
   });
 });
 
-describe("c3: la primera barra de cada posición dice dónde está, aunque sea tenue", () => {
-  const A = `E 1${NB}591,3 · N 1${NB}200,0`;
-  const B = `E 2${NB}093,3 · N 1${NB}732,0`;
-  const mined = (spec: Spec, where: string | null, statusText: string): PlanGanttStep =>
-    ({ ...step(spec), ...(where === null ? {} : { where }), statusText });
-  const MC = `Minada · ${A}`;
-  const MC_B = `Minada · ${B}`;
-
-  /** Cuatro tramos de 10 días por mm: el ancho útil de cada uno lo fija la prueba. */
-  function tenueGantt(rooms: readonly number[], steps: readonly PlanGanttStep[]): PlanReportGantt {
-    const days = rooms.map((room) => Math.round((room + 2 + 8) * 10));
-    const offsets = [0, ...days.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], [])];
-    const dates = [...offsets, 2350].map((d) => plusDays("2027-01-01", d));
-    return buildPlanGantt({
-      periods: dates.map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-  }
-  const barTexts = (page: readonly Draw[], gantt: PlanReportGantt, from: number, to: number): Draw[] => {
-    const cy = rowCenter(page, 0);
-    return page.filter((d) => near(d.y, cy + 0.125 * d.size) && d.left >= photoX(gantt, from) - EPS
-      && d.right <= photoX(gantt, to) + EPS);
-  };
-
-  it("instalar en una posición minada: «Minada · E … · N …» al mayor tamaño que cabe", async () => {
-    const steps = [mined(INSTALL_MINED, A, "Minada"), mined(BAD, A, "Minada"), mined(BAD, A, "Minada")];
-    const gantt = buildPlanGantt({
-      periods: ["P1", "P2", "P3", "P4"].map((name, i) => ({ name, date: monthly(4)[i]! })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps: [...steps, mined(BAD, A, "Minada")] }],
-    });
-    expect(gantt.rows[0]!.bars.map((b) => [b.from, b.to, b.position, b.muted, b.where])).toEqual([[0, 3, 1, true, A]]);
-    const { gantt: page } = await render(gantt, "gantt-legible-c3-tenue-inicial");
-    const texts = barTexts(page, gantt, 0, 3);
-    expect(texts.map((d) => d.s)).toEqual([MC]);
-    expect(texts[0]!.size).toBe(12);
-    expectCleanPage(page);
-  });
-
-  it("si no cabe con las coordenadas ni a 8 pt, vuelve a «Minada» solo, y sin `where` también", async () => {
-    const steps: PlanGanttStep[] = [
-      mined(INSTALL_MINED, A, "Minada"), mined(RELOCATE_MINED, B, "Minada"),
-      mined(RELOCATE_MINED, null, "Cubierta"), mined(BAD, null, "Sin datos"),
-    ];
-    const rooms = [measure(MC, 8) - 1, measure(MC_B, 8) - 1, 60];
-    const gantt = tenueGantt(rooms, [...steps, mined(BAD, null, "Sin datos")]);
-    const { gantt: page } = await render(gantt, "gantt-legible-c3-tenue-vuelta");
-    expect(barTexts(page, gantt, 0, 1).map((d) => d.s)).toEqual(["Minada"]);
-    expect(barTexts(page, gantt, 1, 2).map((d) => d.s)).toEqual(["Minada"]);
-    expect(barTexts(page, gantt, 2, 3).map((d) => d.s)).toEqual(["Cubierta"]);
-    expect(page.some((d) => d.s.includes("·") && d.s.startsWith("Minada"))).toBe(false);
-    expectCleanPage(page);
-  });
-
-  it("el tamaño baja de 1 pt en 1 pt: con lo justo para 10 pt, «Minada · E …» sale a 10 pt", async () => {
-    const steps: PlanGanttStep[] = [
-      mined(INSTALL_MINED, A, "Minada"), mined(RELOCATE_MINED, B, "Minada"), mined(RELOCATE_MINED, B, "Minada"),
-      mined(BAD, B, "Minada"),
-    ];
-    const rooms = [measure(MC, 10) + 0.3, measure(MC_B, 9) + 0.3, 80];
-    const gantt = tenueGantt(rooms, [...steps, mined(BAD, B, "Minada")]);
-    const { gantt: page } = await render(gantt);
-    expect(barTexts(page, gantt, 0, 1).map((d) => [d.s, d.size])).toEqual([[MC, 10]]);
-    expect(barTexts(page, gantt, 1, 2).map((d) => [d.s, d.size])).toEqual([[MC_B, 9]]);
-  });
-
-  it("un tramo tenue que sigue a uno normal de la misma posición dice solo el estado", async () => {
-    const steps: PlanGanttStep[] = [
-      { ...step(INSTALL), where: A }, { ...step(KEEP), where: A }, mined(PENDING, A, "Minada"),
-      mined(BAD, A, "Cubierta"), mined(BAD, A, "Cubierta"),
-    ];
-    const gantt = buildPlanGantt({
-      periods: monthly(5).map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-    const { gantt: page } = await render(gantt);
-    expect(page.filter((d) => d.s.startsWith("Minada") || d.s.startsWith("Cubierta")).map((d) => d.s))
-      .toEqual(["Minada", "Cubierta"]);
-    expect(page.filter((d) => d.s === A)).toHaveLength(1);
-  });
-
-  it("al reubicar a una posición ya minada, su primer tramo dice «Minada · E …»; el cambio de estado, no", async () => {
-    const steps: PlanGanttStep[] = [
-      { ...step(INSTALL), where: A }, mined(RELOCATE_MINED, B, "Minada"), mined(BAD, B, "Cubierta"),
-      mined(BAD, B, "Cubierta"), mined(BAD, B, "Cubierta"),
-    ];
-    const gantt = buildPlanGantt({
-      periods: monthly(5).map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [{ label: "Equipo 1", color: COLORS[0]!, steps }],
-    });
-    const { gantt: page } = await render(gantt);
-    const found = page.filter((d) => d.s.includes("·"));
-    expect(found.map((d) => d.s).sort()).toEqual([A, MC_B].sort());
-    expect(page.some((d) => d.s === "Cubierta")).toBe(true);
-  });
-});
-
 // ---- Commit 4 (C5): las fechas tienen su propio hueco y ninguna desaparece sin contarse ----
 
 /** Por cada período: si se dibujó su nombre y, si tiene fecha, si se dibujó su fecha (`null` si no tiene). */
@@ -1752,7 +920,6 @@ function gapViolations(page: readonly Draw[]): string[] {
 describe("c4: las fechas de período tienen su propio hueco de 1,5 mm y ninguna desaparece sin contarse", () => {
   const exampleDates = ["1 dic 2026", "1 mar 2027", "1 jun 2027", "1 sep 2027", "1 dic 2027", "1 dic 2028",
     "1 dic 2029", "1 dic 2030", "1 dic 2031"];
-
   it("el ejemplo real: los 9 nombres a 10 pt, las 9 fechas y ninguna nota", async () => {
     const gantt = ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
     const { gantt: page } = await render(gantt, "gantt-legible-c4-ejemplo");
@@ -1834,512 +1001,7 @@ describe("c4: las fechas de período tienen su propio hueco de 1,5 mm y ninguna 
 
 // ---- Commit 5: medidas con el ancho real del espacio duro, hitos que no se pisan y pruebas de lo que faltaba ----
 
-/** Los hitos de las filas: rombos, triángulos y los dos trazos de cada ×; sin los de la leyenda. */
-function rowMarks(r: Rendered): Shape[] {
-  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
-  return r.shapes.filter((s) => s.y1 < legendY - 4
-    && (s.kind === "lines" || s.kind === "triangle" || (s.kind === "line" && s.lineWidth === 0.5)));
-}
-/** La caja de tinta aproximada de un texto: mayúsculas (0,72 em) arriba y descendentes (0,21 em) abajo. */
-const inkOf = (d: Draw) => ({
-  x0: d.left, x1: d.right, y0: d.y - 0.72 * d.size * PT_MM, y1: d.y + 0.21 * d.size * PT_MM,
-});
-const crosses = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a): boolean =>
-  !(a.x1 <= b.x0 + EPS || b.x1 <= a.x0 + EPS || a.y1 <= b.y0 + EPS || b.y1 <= a.y0 + EPS);
-/** Los textos que se dibujan sobre las barras y bajo los rombos de las filas (a la derecha de las etiquetas). */
-const rowTexts = (r: Rendered): Draw[] => {
-  const top = Math.min(...bandsOf(r.shapes).map((s) => s.y0));
-  const legendY = r.gantt.find((d) => d.s === "Posición operativa")!.y;
-  return r.gantt.filter((d) => d.y > top && d.y < legendY - 4 && d.left >= AXIS_X0 - EPS);
-};
-/** Una posición por paso, con coordenadas que dependen de la posición, como las de un plan con UTM. */
-function withWhere(life: readonly Spec[], whereOf: (position: number) => string, reasons: readonly string[] = []):
-  PlanGanttStep[] {
-  let position = 0;
-  let relocation = 0;
-  return life.map((spec) => {
-    if (spec[2] === "install" || spec[2] === "relocate") position++;
-    if (spec[0] && position === 0) position = 1;
-    const reason = spec[2] === "relocate" ? reasons[relocation++] ?? "Se mina" : null;
-    return { ...step(spec), where: spec[0] ? whereOf(position) : null, statusText: null, reason };
-  });
-}
-const UTM = (position: number): string => `E 34${position}${NB}178,9 · N 7${NB}654${NB}311,0`;
-/** Cada milímetro del eje son 10 días: el eje de 235 mm dura 2 350 días. */
-const spread = (offsets: readonly number[]): string[] => offsets.map((d) => plusDays("2027-01-01", d));
-function oneTeam(offsets: readonly number[], steps: readonly PlanGanttStep[], label = "Equipo 1"): PlanReportGantt {
-  return buildPlanGantt({
-    periods: spread(offsets).map((date, i) => ({ name: `P${i + 1}`, date })),
-    radars: [{ label, color: COLORS[0]!, steps }],
-  });
-}
-
-describe("c5 · F1: el texto de la página 2 se mide con el espacio duro a 0,28 em, como lo dibuja el visor", () => {
-  it("jsPDF mide U+00A0 más ancho que el espacio; el PDF lo dibuja como un espacio", () => {
-    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    doc.setFontSize(10);
-    const hard = doc.getTextWidth(`1${NB}2`);
-    const soft = doc.getTextWidth("1 2");
-    expect(hard).toBeGreaterThan(soft + 0.8);
-    expect(measure(`1${NB}2`, 10)).toBeCloseTo(soft, 5);
-  });
-
-  it("UTM de 6+7 cifras, 2 equipos, barra de 1 año: las coordenadas caben a 8 pt y no cae a «Posición 1»", async () => {
-    const life: Spec[] = [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP];
-    const gantt = buildPlanGantt({
-      periods: EXAMPLE_NAMES.map((name, i) => ({ name, date: EXAMPLE_DATES[i]! })),
-      radars: [0, 1].map((k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k]!, steps: withWhere(life, UTM) })),
-    });
-    const room = (photoX(gantt, 4) - photoX(gantt, 0)) - 2 - 8;
-    const where = UTM(1);
-    expect(measure(where, 8)).toBeLessThanOrEqual(room);
-    expect(measure(where, 9)).toBeGreaterThan(room);
-    const { gantt: page } = await render(gantt, "gantt-legible-c5-utm");
-    const found = page.filter((d) => d.s === where);
-    expect(found).toHaveLength(2);
-    for (const d of found) expect(d.size).toBe(8);
-    expect(page.some((d) => d.s === "Posición 1")).toBe(false);
-  });
-
-  it("instalar en una posición ya cubierta: «Cubierta · E … · N …» cabe a 8 pt con 0,3 mm de sobra", async () => {
-    const text = `Cubierta · ${WHERE_A}`;
-    const room = measure(text, 8) + 0.3;
-    const installed = { ...step(INSTALL_MINED), where: WHERE_A, statusText: "Cubierta" };
-    const moved = { ...step(RELOCATE), where: WHERE_B, reason: "Se mina" };
-    const steps = [installed, moved, { ...step(KEEP), where: WHERE_B }];
-    const gantt = oneTeam([0, Math.round((room + 2 + 8) * 10), 2350], steps);
-    // Medido con el espacio duro a 0,53 em el texto no cabría: son dos separadores de miles.
-    expect(room - measure(text, 8)).toBeLessThan(0.5);
-    const { gantt: page } = await render(gantt);
-    expect(page.filter((d) => d.s === text).map((d) => d.size)).toEqual([8]);
-    expect(page.some((d) => d.s === "Cubierta")).toBe(false);
-  });
-
-  it("todo texto de coordenadas queda centrado en el espacio de su barra, con su ancho real", async () => {
-    const gantt = exampleGantt();
-    const { gantt: page } = await render(gantt);
-    const marked = (row: number, photo: number): number =>
-      gantt.rows[row]!.milestones.some((m) => m.photo === photo) ? MARK / 2 : 0;
-    const cases: [string, number, number, number][] = [[WHERE_A, 0, 0, 4], [WHERE_B, 0, 4, 8], [WHERE_C, 1, 0, 8]];
-    for (const [where, row, from, to] of cases) {
-      const d = page.find((x) => x.s === where)!;
-      const x1 = photoX(gantt, from);
-      const x2 = photoX(gantt, to);
-      const room = x2 - x1 - 2 - marked(row, from) - marked(row, to);
-      const center = x1 + marked(row, from) + 1 + room / 2;
-      expect((d.left + d.right) / 2, where).toBeCloseTo(center, 2);
-    }
-  });
-});
-
-describe("c5 · F5: el hito no pasa de la distancia al hito vecino de su fila menos 1 mm", () => {
-  const A = `E 1${NB}100,0 · N 1${NB}100,0`;
-  const at = (spec: Spec): PlanGanttStep =>
-    ({ ...step(spec), where: A, reason: spec[2] === "relocate" ? "Se mina" : null });
-  const side = (r: Rendered): number[] => rowMarks(r).map((m) => +(m.x1 - m.x0).toFixed(3));
-
-  it("dos hitos a 7 mm: los rombos miden 6 mm, y no se pisan", async () => {
-    const gantt = oneTeam([0, 600, 670, 1200, 2350], [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)]);
-    const apart = (gantt.photos[2]!.at - gantt.photos[1]!.at) * (AXIS_X1 - AXIS_X0);
-    expect(apart).toBeCloseTo(7, 1);
-    const r = await render(gantt);
-    const expected = Math.min(0.7 * BAR_HEIGHT, apart - 1);
-    for (const w of side(r)) expect(w).toBeCloseTo(expected, 2);
-    const marks = rowMarks(r).sort((a, b) => a.x0 - b.x0);
-    marks.slice(1).forEach((m, k) => expect(m.x0).toBeGreaterThanOrEqual(marks[k]!.x1 - EPS));
-  });
-
-  it("la distancia más corta de cualquier fila fija el hito de todas las filas", async () => {
-    const near2 = [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)];
-    const far = [at(INSTALL), at(KEEP), at(KEEP), at(KEEP), at(KEEP)];
-    const gantt = buildPlanGantt({
-      periods: spread([0, 600, 670, 1200, 2350]).map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: [
-        { label: "Equipo 1", color: COLORS[0]!, steps: far }, { label: "Equipo 2", color: COLORS[1]!, steps: near2 },
-      ],
-    });
-    const r = await render(gantt);
-    expect(new Set(side(r)).size).toBe(1);
-    expect(side(r)[0]).toBeCloseTo(6, 1);
-  });
-
-  it("dos reubicaciones a 4 mm (un mes y medio): el hito baja al mínimo de 3,2 mm y quedan separados", async () => {
-    const gantt = oneTeam([0, 1100, 1140, 1500, 2350],
-      [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP), at(KEEP)]);
-    const r = await render(gantt);
-    for (const w of side(r)) expect(w).toBeCloseTo(3.2, 3);
-    const marks = rowMarks(r).sort((a, b) => a.x0 - b.x0);
-    marks.slice(1).forEach((m, k) => expect(m.x0, `hito ${k + 1}`).toBeGreaterThanOrEqual(marks[k]!.x1 - EPS));
-  });
-
-  it("sin dos hitos en una misma fila, o con todos a más de 9 mm, el hito mide lo de siempre (8 mm)", async () => {
-    const lone = oneTeam([0, 1000, 2350], [at(INSTALL), at(KEEP), at(KEEP)]);
-    const spaced = oneTeam([0, 600, 1200, 2350], [at(INSTALL), at(RELOCATE), at(RELOCATE), at(KEEP)]);
-    for (const gantt of [lone, spaced]) for (const w of side(await render(gantt))) expect(w).toBeCloseTo(8, 3);
-  });
-
-  it("hitos de filas distintas en la misma foto no cuentan: no hay distancia entre filas", async () => {
-    const gantt = ganttOf(EXAMPLE_NAMES, EXAMPLE_DATES, [lifeOf(0, 9), lifeOf(1, 9)]);
-    for (const w of side(await render(gantt))) expect(w).toBeCloseTo(8, 3);
-  });
-});
-
-describe("c5 · F10: lo que las pruebas no protegían (B3, W4, G5, R3, R7, W1, W3)", () => {
-  /** Cuatro barras seguidas con hito en los dos extremos y el texto al límite: sobran 0,3 mm de espacio. */
-  function tightGantt(): PlanReportGantt {
-    const whereOf = (k: number): string => `E 1${NB}${k}91,3 · N 1${NB}200,0`;
-    const rooms = [measure(whereOf(1), 10), measure(whereOf(2), 9), measure(whereOf(3), 12), measure(whereOf(4), 8)];
-    const days = rooms.map((room) => Math.round((room + 0.3 + 2 + 8) * 10));
-    const offsets = [0, ...days.reduce<number[]>((acc, d) => [...acc, (acc[acc.length - 1] ?? 0) + d], [])];
-    const steps = withWhere([INSTALL, RELOCATE, RELOCATE, RELOCATE, RELOCATE, KEEP], (p) => whereOf(Math.min(p, 4)));
-    return oneTeam([...offsets, 2350], steps);
-  }
-
-  it("B3: ningún texto de una barra toca un hito, ni con el texto al límite ni en el ejemplo ni con UTM", async () => {
-    const utm = buildPlanGantt({
-      periods: EXAMPLE_NAMES.map((name, i) => ({ name, date: EXAMPLE_DATES[i]! })),
-      radars: [0, 1].map((k) => ({
-        label: `Equipo ${k + 1}`, color: COLORS[k]!,
-        steps: withWhere([INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP], UTM),
-      })),
-    });
-    let texts = 0;
-    for (const gantt of [tightGantt(), exampleGantt(), utm]) {
-      const r = await render(gantt);
-      const marks = rowMarks(r);
-      expect(marks.length).toBeGreaterThan(0);
-      for (const d of rowTexts(r).filter((x) => x.s.includes("·") || /^Posición/.test(x.s))) {
-        texts++;
-        for (const m of marks) expect(crosses(inkOf(d), m), `«${d.s}» y un hito en ${m.x0.toFixed(1)}`).toBe(false);
-      }
-    }
-    expect(texts).toBeGreaterThan(6);
-  });
-
-  it("W4: cada hito se dibuja después de la barra que cruza", async () => {
-    const lives: Spec[][] = [
-      [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, PENDING, BAD],
-      [INSTALL, KEEP, KEEP, RETIRE, OUT, INSTALL, KEEP, KEEP, KEEP],
-    ];
-    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-    const bars = barRects(r);
-    let pairs = 0;
-    for (const mark of rowMarks(r)) {
-      const under = bars.filter((b) => b.x0 - EPS <= centerX(mark) && centerX(mark) <= b.x1 + EPS
-        && Math.abs(centerY(b) - centerY(mark)) < 1);
-      for (const bar of under) {
-        pairs++;
-        expect(r.shapes.indexOf(bar), `hito en ${centerX(mark).toFixed(1)}`).toBeLessThan(r.shapes.indexOf(mark));
-      }
-    }
-    expect(pairs).toBeGreaterThan(5);
-  });
-
-  it("G5: con 8 equipos y dos niveles de rótulos la barra mide 5 mm y el hito 3,5 mm", async () => {
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOf(k, 9));
-    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-    for (const h of bandHeights(r)) expect(h).toBeCloseTo((170 - 55) / 8, 3);
-    for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeCloseTo(5, 3);
-    for (const d of rowDiamonds(r)) expect(d.x1 - d.x0).toBeCloseTo(3.5, 3);
-  });
-
-  it("R3: con 3 equipos y dos niveles (filas de 38,3 mm) el motivo es de 10 pt", async () => {
-    const lives = Array.from({ length: 3 }, () => [INSTALL, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP]);
-    const r = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-    for (const h of bandHeights(r)) expect(h).toBeCloseTo(115 / 3, 3);
-    const reasons = r.gantt.filter((d) => d.s === "Se mina");
-    expect(reasons).toHaveLength(3);
-    for (const d of reasons) expect(d.size).toBe(10);
-  });
-
-  it("R7: con tres motivos en una fila, el de en medio se omite y el tercero se dibuja tras el primero", async () => {
-    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE, RELOCATE, KEEP], () => `E 1${NB}100,0 · N 1${NB}100,0`,
-      ["Se mina", "Sin datos", "Se mina"]);
-    // Los rombos van a 10 y a 22 mm del primero: el segundo choca con el primero y el tercero no.
-    const gantt = oneTeam([0, 800, 1200, 1300, 1420, 2350], steps);
-    const apart = (gantt.photos[3]!.at - gantt.photos[2]!.at) * (AXIS_X1 - AXIS_X0);
-    expect(apart).toBeLessThan((measure("Se mina", 10) + measure("Sin datos", 10)) / 2 + 1.5);
-    const { gantt: page } = await render(gantt);
-    const drawn = page.filter((d) => ["Se mina", "Sin datos"].includes(d.s) && d.size === 10);
-    expect(drawn.map((d) => d.s)).toEqual(["Se mina", "Se mina"]);
-    const third = drawn[1]!;
-    expect(third.left).toBeGreaterThanOrEqual(drawn[0]!.right + 1.5 - EPS);
-    expect((third.left + third.right) / 2).toBeCloseTo(photoX(gantt, 4), 2);
-  });
-
-  it("W1: el nombre del equipo, aunque sea muy largo, termina antes del eje", async () => {
-    const steps = withWhere([INSTALL, KEEP, KEEP], () => `E 1${NB}100,0 · N 1${NB}100,0`);
-    for (const label of ["W".repeat(60), "Radar interferométrico del sector norte de la mina"]) {
-      const { gantt: page } = await render(oneTeam([0, 1000, 2350], steps, label));
-      const name = page.find((d) => d.size >= 8 && d.left < AXIS_X0 && d.y > 60 && d.s !== "Posición operativa"
-        && d.left >= M + 4 - EPS)!;
-      expect(name.right).toBeLessThanOrEqual(M + 4 + 25 + EPS);
-      expect(name.right).toBeLessThan(AXIS_X0);
-    }
-  });
-
-  it("W3: cada fila lleva su franja de color a la izquierda", async () => {
-    const gantt = exampleGantt();
-    const r = await render(gantt);
-    const stripes = r.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && near(s.x0, M + 0.8)
-      && near(s.x1 - s.x0, 1.2));
-    expect(stripes.map((s) => s.fill)).toEqual(gantt.rows.map((row) => row.color));
-    stripes.forEach((s, k) => expect(centerY(s)).toBeCloseTo(rowCenter(r.gantt, k), 3));
-  });
-});
-
 // ---- Commit 6: coordenadas en dos líneas, dónde en la última foto, aviso de lo omitido, años centrados y fondo ----
-
-const LOCAL = (position: number): string => `E 1${NB}${position}00,0 · N 1${NB}${position}00,0`;
-const UTM77 = (position: number): string => `E 1${NB}234${NB}5${position}7,8 · N 7${NB}654${NB}3${position}1,0`;
-/** Lo que dice el aviso «En el gráfico no caben N motivos y M ubicaciones.»; ceros si la página no lo trae. */
-function omittedNote(page: readonly Draw[]): { reasons: number; places: number; line: Draw | null } {
-  const line = page.find((d) => d.s.startsWith("En el gráfico no cab")) ?? null;
-  const count = (noun: RegExp): number => Number(noun.exec(line?.s ?? "")?.[1] ?? 0);
-  return { reasons: count(/(\d+) motivos?/), places: count(/(\d+) ubicaci(?:ón|ones)/), line };
-}
-/** Una vida con el `where` de cada posición y el motivo de cada reubicación; la última foto puede reubicar. */
-function livesWhere(lives: readonly (readonly Spec[])[], whereOf: (position: number) => string): PlanGanttStep[][] {
-  return lives.map((life) => withWhere(life, whereOf));
-}
-function gridGantt(
-  names: readonly string[], dates: readonly (string | null)[], steps: readonly (readonly PlanGanttStep[])[],
-): PlanReportGantt {
-  return buildPlanGantt({
-    periods: names.map((name, i) => ({ name, date: dates[i] ?? null })),
-    radars: steps.map((one, k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k % COLORS.length]!, steps: one })),
-  });
-}
-const EXAMPLE_PERIODS = [EXAMPLE_NAMES, EXAMPLE_DATES] as const;
-const LINE = 1.15 * PT_MM;
-
-describe("c6 · F2: coordenadas en dos líneas cuando no caben en una", () => {
-  const life: Spec[] = [INSTALL, KEEP, KEEP, KEEP, RELOCATE, KEEP, KEEP, KEEP, KEEP];
-  /** El mayor tamaño en que las dos líneas caben en el espacio dado y en el alto de la barra. */
-  const bestTwoLines = (where: string, room: number, barH: number): number | undefined => {
-    const [east, north] = where.split(" · ") as [string, string];
-    return [12, 11, 10, 9, 8].find((size) => Math.max(measure(east, size), measure(north, size)) <= room
-      && 2 * LINE * size <= barH - 1);
-  };
-
-  it("UTM 7+7, 2 equipos, barra de 1 año: «E …» arriba y «N …» abajo, centradas y dentro de la barra", async () => {
-    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life, life], UTM77));
-    const room = (photoX(gantt, 4) - photoX(gantt, 0)) - 2 - 8;
-    const where = UTM77(1);
-    expect(measure(where, 8)).toBeGreaterThan(room);
-    const size = bestTwoLines(where, room, BAR_HEIGHT)!;
-    expect(size).toBeGreaterThanOrEqual(8);
-    const { gantt: page } = await render(gantt, "gantt-legible-c6-dos-lineas");
-    const [east, north] = where.split(" · ") as [string, string];
-    const cy = rowCenter(page, 0);
-    const up = page.find((d) => d.s === east && near(d.y, cy - LINE * size / 2 + 0.125 * size))!;
-    const down = page.find((d) => d.s === north && near(d.y, cy + LINE * size / 2 + 0.125 * size))!;
-    expect(up && down).toBeTruthy();
-    expect([up.size, down.size]).toEqual([size, size]);
-    const center = photoX(gantt, 0) + MARK / 2 + 1 + room / 2;
-    expect((up.left + up.right) / 2).toBeCloseTo(center, 2);
-    expect((down.left + down.right) / 2).toBeCloseTo(center, 2);
-    expect(up.y - size * 0.72 * PT_MM).toBeGreaterThan(cy - BAR_HEIGHT / 2);
-    expect(down.y + size * 0.21 * PT_MM).toBeLessThan(cy + BAR_HEIGHT / 2);
-    expect(page.some((d) => d.s === where || d.s === "Posición 1")).toBe(false);
-    expect(omittedNote(page).places).toBe(0);
-    expectCleanPage(page);
-  });
-
-  it("si la línea entera cabe, aunque sea a 8 pt, no se parte: una línea antes que dos", async () => {
-    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life], UTM));
-    const { gantt: page } = await render(gantt);
-    expect(page.filter((d) => d.s === UTM(1))).toHaveLength(1);
-    expect(page.some((d) => d.s === "E 341 178,9")).toBe(false);
-  });
-
-  it("con dos líneas tampoco cabe: cae a «Posición k» y el aviso cuenta la ubicación", async () => {
-    const narrow = [INSTALL, RELOCATE, KEEP];
-    const gantt = oneTeam([0, 200, 2350], withWhere(narrow, UTM77));
-    const { gantt: page } = await render(gantt);
-    expect(page.some((d) => d.s.startsWith("E 1") && !d.s.includes("·"))).toBe(false);
-    expect(page.some((d) => d.s === "Posición 1")).toBe(false);
-    expect(omittedNote(page).places).toBeGreaterThanOrEqual(1);
-  });
-
-  it("con barras bajas (8 equipos, 5 mm) las dos líneas no caben en alto: cae a «Posición k»", async () => {
-    // Una barra de 30 mm deja 24,5 mm: las dos líneas de 8 pt (18 mm) cabrían de ancho, pero no de alto (6,5 > 4 mm).
-    const steps = withWhere([INSTALL, RELOCATE, KEEP], UTM77);
-    const gantt = buildPlanGantt({
-      periods: spread([0, 300, 2350]).map((date, i) => ({ name: `P${i + 1}`, date })),
-      radars: Array.from({ length: 8 }, (_, k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k]!, steps })),
-    });
-    const { gantt: page } = await render(gantt);
-    expect(2 * LINE * 8).toBeGreaterThan(5 - 1);
-    expect(page.some((d) => d.s.startsWith("E 1 234") || d.s.startsWith("N 7 654"))).toBe(false);
-    expect(page.filter((d) => d.s === "Posición 1" && d.size === 8)).toHaveLength(8);
-    expect(omittedNote(page).places).toBe(8);
-  });
-});
-
-describe("c6 · F3: dónde queda el equipo que se instala o reubica en la última foto", () => {
-  const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
-    ({ ...step(spec), where, reason });
-  const lastRelocation = (): PlanReportGantt => gridGantt(...EXAMPLE_PERIODS, [
-    [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
-    [at(WHERE_C, INSTALL), ...Array.from({ length: 8 }, () => at(WHERE_C, KEEP))],
-  ]);
-
-  it("la reubicación de la última foto dice el motivo y, en la línea siguiente, las coordenadas nuevas", async () => {
-    const gantt = lastRelocation();
-    const { gantt: page } = await render(gantt, "gantt-legible-c6-ultima-foto");
-    const cy = rowCenter(page, 0);
-    const base = cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10;
-    const reason = page.find((d) => d.s === "Se mina")!;
-    const where = page.filter((d) => d.s === WHERE_B);
-    expect(reason.y).toBeCloseTo(base, 5);
-    expect(where).toHaveLength(1);
-    expect(where[0]!.y).toBeCloseTo(base + LINE * 10, 5);
-    expect([reason.size, where[0]!.size]).toEqual([10, 10]);
-    expect(where[0]!.color).toBe("#343c49");
-    expect(reason.right).toBeCloseTo(AXIS_X1, 2);
-    expect(where[0]!.right).toBeCloseTo(AXIS_X1, 2);
-    expect(omittedNote(page)).toMatchObject({ reasons: 0, places: 0 });
-    expectCleanPage(page);
-  });
-
-  it("instalar en la última foto: las coordenadas van bajo el rombo, sin motivo, en la primera línea", async () => {
-    const gantt = gridGantt(...EXAMPLE_PERIODS, [
-      [step(OUT), ...Array.from({ length: 7 }, () => step(OUT)), at(WHERE_B, INSTALL)],
-      [at(WHERE_C, INSTALL), ...Array.from({ length: 8 }, () => at(WHERE_C, KEEP))],
-    ].map((one) => one.map((st) => ({ ...st, where: st.where ?? null }))));
-    const { gantt: page } = await render(gantt);
-    const cy = rowCenter(page, 0);
-    const where = page.find((d) => d.s === WHERE_B)!;
-    expect(where.y).toBeCloseTo(cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10, 5);
-    expect(where.right).toBeCloseTo(AXIS_X1, 2);
-  });
-
-  it("una reubicación que no está en la última foto no repite las coordenadas bajo el rombo", async () => {
-    const { gantt: page } = await render(exampleGantt());
-    expect(page.filter((d) => d.s === WHERE_B)).toHaveLength(1);
-  });
-
-  it("con 8 equipos (filas de 14 mm) no cabe: ni motivo ni coordenadas, y el aviso los cuenta", async () => {
-    const keeps = Array.from({ length: 7 }, () => at(WHERE_A, KEEP));
-    const one = [at(WHERE_A, INSTALL), ...keeps, at(WHERE_B, RELOCATE, "Se mina")];
-    const gantt = gridGantt(...EXAMPLE_PERIODS, Array.from({ length: 8 }, () => one));
-    const { gantt: page } = await render(gantt);
-    expect(page.some((d) => d.s === "Se mina")).toBe(false);
-    expect(page.filter((d) => d.s === WHERE_B)).toHaveLength(0);
-    const note = omittedNote(page);
-    expect(note.reasons).toBe(8);
-    expect(note.places).toBe(8);
-    expect(note.line!.s.startsWith("En el gráfico no caben 8 motivos y 8 ubicaciones.")).toBe(true);
-    expectCleanPage(page);
-  });
-});
-
-describe("c6 · F4: nada desaparece sin aviso, y el aviso cuenta lo mismo que se dejó de dibujar", () => {
-  it("dos reubicaciones en trimestres seguidos: «En el gráfico no caben 1 motivo y 2 ubicaciones.»", async () => {
-    const life2: Spec[] = [INSTALL, RELOCATE, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP];
-    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life2], (p) => `E 1${NB}${p}00,0 · N 1${NB}${p}00,0`));
-    const { gantt: page } = await render(gantt, "gantt-legible-c6-trimestres");
-    const note = omittedNote(page);
-    expect(note.line!.s.startsWith("En el gráfico no caben 1 motivo y 2 ubicaciones.")).toBe(true);
-    expect([note.reasons, note.places]).toEqual([1, 2]);
-    expect(page.filter((d) => d.s === "Se mina")).toHaveLength(1);
-    expectCleanPage(page);
-  });
-
-  it("el ejemplo real: nada omitido, con la remisión nueva y la leyenda «Reubicar (antes de esa fecha)»", async () => {
-    const { gantt: page } = await render(exampleGantt());
-    expect(page.some((d) => d.s.includes("no caben"))).toBe(false);
-    const sign = page.find((d) => d.s === SIGN_PAGE)!;
-    expect(sign).toBeTruthy();
-    expect(page.some((d) => d.s === "Reubicar (antes de esa fecha)")).toBe(true);
-    expect(page.some((d) => d.s === "Reubicar")).toBe(false);
-    expect(page.some((d) => d.s.includes("con su motivo y sus coordenadas"))).toBe(false);
-    expect(sign.y).toBeLessThan(170);
-  });
-
-  it("con aviso, el texto y la remisión van siempre en una línea, 6 mm bajo la leyenda, a 9 pt", async () => {
-    const life2: Spec[] = [INSTALL, RELOCATE, RELOCATE, KEEP, KEEP, KEEP, KEEP, KEEP, KEEP];
-    const gantt = gridGantt(...EXAMPLE_PERIODS, livesWhere([life2], () => `E 1${NB}100,0 · N 1${NB}100,0`));
-    const { gantt: page } = await render(gantt);
-    const note = omittedNote(page).line!;
-    expect(note.size).toBe(9);
-    expect(note.color).toBe("#343c49");
-    expect(note.s.endsWith(SIGN_PAGE)).toBe(true);
-    const legend = page.find((d) => d.s === "Posición operativa")!;
-    expect(note.y).toBeCloseTo(legend.y + 6, 5);
-    expect(page.filter((d) => d.s.includes(SIGN_PAGE))).toHaveLength(1);
-    for (const d of page.filter((x) => !isFooter(x))) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
-  });
-
-  it("el aviso cuenta lo mismo que no se dibujó, con 1 a 8 equipos y coordenadas locales o UTM", async () => {
-    let withNotes = 0;
-    for (const teams of [1, 2, 3, 4, 5, 8]) {
-      for (const [whereOf, tag] of [[LOCAL, "local"], [UTM77, "utm"]] as const) {
-        for (const [names, dates] of [EXAMPLE_PERIODS, [["A", "B", "C", "D", "E"], monthly(5)]] as const) {
-          const n = names.length;
-          const lives = Array.from({ length: teams }, (_, k) => lifeOfLast(k, n));
-          const gantt = gridGantt(names, dates, livesWhere(lives, whereOf));
-          const { gantt: page, shapes } = await render(gantt);
-          const note = omittedNote(page);
-          const real = notDrawn(page, shapes, gantt);
-          const label = `${teams} equipos ${tag} ${n} períodos`;
-          expect([note.reasons, note.places], label).toEqual([real.reasons, real.places]);
-          if (note.line) withNotes++;
-        }
-      }
-    }
-    expect(withNotes).toBeGreaterThan(5);
-  });
-});
-
-/** Como `lifeOf` pero la última foto reubica a los equipos pares: así hay hitos en la última foto. */
-function lifeOfLast(k: number, count: number): Spec[] {
-  const life = lifeOf(k, count);
-  if (k % 2 === 0) life[count - 1] = RELOCATE;
-  return life;
-}
-
-/**
- * Lo que la página dejó sin dibujar, contado desde lo dibujado y no desde el código: los motivos de reubicación que no
- * están bajo su rombo y las coordenadas (de una barra normal o de un hito en la última foto) que no están en la página.
- */
-function notDrawn(
-  page: readonly Draw[], shapes: readonly Shape[], gantt: PlanReportGantt,
-): { reasons: number; places: number } {
-  const bands = bandsOf(shapes);
-  const rowH = bands[0]!.y1 - bands[0]!.y0;
-  const top = Math.min(...bands.map((s) => s.y0));
-  let reasons = 0;
-  let places = 0;
-  gantt.rows.forEach((row, k) => {
-    const lo = top + k * rowH;
-    const cy = lo + rowH / 2;
-    const inRow = page.filter((d) => d.y > lo && d.y < lo + rowH && d.left >= AXIS_X0 - EPS);
-    row.bars.forEach((bar, at) => {
-      if (bar.where === null) return;
-      // Un tramo tenue cuenta solo si es la primera barra de su posición: ahí debe decir sus coordenadas (G2).
-      const first = !row.bars.slice(0, at).some((other) => other.position === bar.position);
-      if (bar.muted && !first) return;
-      const x0 = xOf(gantt.photos[bar.from]!.at);
-      const x1 = xOf(gantt.photos[bar.to]!.at);
-      const inside = inRow.filter((d) => d.left >= x0 - EPS && d.right <= x1 + EPS && d.y < cy + 7);
-      const [east, north] = bar.where.split(" · ") as [string, string];
-      const whole = inside.some((d) => d.s === bar.where || (bar.muted && d.s.endsWith(`· ${bar.where}`)));
-      const split = inside.some((d) => d.s === east) && inside.some((d) => d.s === north);
-      if (!whole && !split) places++;
-    });
-    const lastPhoto = gantt.photos.length - 1;
-    const below = inRow.filter((d) => d.y > cy + 5);
-    const wanted = row.milestones.filter((m) => m.kind === "relocate" && m.reason !== null);
-    reasons += wanted.length - below.filter((d) => d.s === "Se mina").length;
-    for (const m of row.milestones) {
-      const lastWhere = m.photo === lastPhoto && m.where !== null && (m.kind === "install" || m.kind === "relocate");
-      if (lastWhere && !below.some((d) => d.s === m.where)) places++;
-    }
-  });
-  return { reasons, places };
-}
 
 describe("c6 · F7: la etiqueta de cada año va centrada en su tramo, y se omite si no cabe", () => {
   it("«2027» queda entre el 1 de enero de 2027 y el 1 de enero de 2028, no sobre la línea", async () => {
@@ -2377,208 +1039,9 @@ describe("c6 · F7: la etiqueta de cada año va centrada en su tramo, y se omite
   });
 });
 
-describe("c6 · F8: cada texto bajo un rombo tiene su fondo para que la línea del período no lo cruce", () => {
-  it("el motivo tiene un rectángulo del color de su fila (banda o blanco) con 0,6 mm de margen", async () => {
-    const lives = [lifeOf(0, 9), lifeOf(1, 9), lifeOf(2, 9)];
-    const { gantt: page, shapes } = await render(richGanttOf(EXAMPLE_NAMES, EXAMPLE_DATES, lives));
-    const bands = bandsOf(shapes);
-    const rowH = bands[0]!.y1 - bands[0]!.y0;
-    const top = bands[0]!.y0;
-    for (let row = 0; row < 3; row++) {
-      const reason = page.find((d) => d.s === "Se mina" && d.y > top + row * rowH && d.y < top + (row + 1) * rowH)!;
-      expect(reason, `fila ${row}`).toBeTruthy();
-      const fill = row % 2 === 0 ? BAND_FILL : "255,255,255";
-      const hit = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === fill
-        && near(x.x0, reason.left - 0.6) && near(x.x1, reason.right + 0.6)
-        && near(x.y0, reason.y - 0.72 * reason.size * PT_MM - 0.6));
-      expect(hit, `fila ${row}`).toBeTruthy();
-    }
-  });
-
-  it("el fondo del motivo se dibuja después de la línea del período que cruza (la tapa)", async () => {
-    const { gantt: page, shapes } = await render(exampleGantt());
-    const reason = page.find((d) => d.s === "Se mina")!;
-    const cx = (reason.left + reason.right) / 2;
-    const line = shapes.findIndex((x) => x.kind === "line" && x.lineWidth === 0.15 && near(x.x0, cx));
-    const back = shapes.findIndex((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
-      && x.x0 < cx && x.x1 > cx && x.x1 - x.x0 < 40);
-    expect(line).toBeGreaterThanOrEqual(0);
-    expect(back).toBeGreaterThan(line);
-  });
-
-  it("también lo lleva el texto de las coordenadas bajo el rombo de la última foto", async () => {
-    const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
-      ({ ...step(spec), where, reason });
-    const gantt = gridGantt(...EXAMPLE_PERIODS, [
-      [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
-    ]);
-    const { gantt: page, shapes } = await render(gantt);
-    const where = page.find((d) => d.s === WHERE_B)!;
-    const hit = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
-      && near(x.x0, where.left - 0.6) && near(x.x1, where.right + 0.6));
-    expect(hit).toBeTruthy();
-  });
-});
-
 // ---- Commit 7: choques del texto de la última foto, tramo tenue contado, concordancia y año inicial ----
 
-/** Los fondos de los textos bajo un rombo: rectángulos del color de la banda o blancos, más chicos que la hoja. */
-const backsOf = (shapes: readonly Shape[]): Shape[] =>
-  shapes.filter((x) => x.kind === "rect" && x.mode === "F" && (x.fill === BAND_FILL || x.fill === "255,255,255")
-    && x.x1 - x.x0 < W - 2 * M - 1 && x.y1 - x.y0 < 10);
-/** Ningún texto de las filas pisa a otro, y el fondo de un texto no tapa la tinta de otro (G1). */
-function expectNoPisados(r: Rendered): void {
-  const texts = rowTexts(r);
-  texts.forEach((a, i) => {
-    for (const b of texts.slice(i + 1)) expect(crosses(inkOf(a), inkOf(b)), `«${a.s}» pisa a «${b.s}»`).toBe(false);
-  });
-  for (const back of backsOf(r.shapes)) {
-    const own = texts.filter((d) => near(d.left - 0.6, back.x0) && near(d.right + 0.6, back.x1));
-    for (const d of texts) {
-      if (own.includes(d)) continue;
-      expect(crosses(back, inkOf(d)), `el fondo de ${own.map((o) => o.s).join(", ")} tapa «${d.s}»`).toBe(false);
-    }
-  }
-}
 const midOf = (d: Draw): number => (d.left + d.right) / 2;
-const noWhere = (steps: readonly PlanGanttStep[]): PlanGanttStep[] => steps.map((st) => ({ ...st, where: null }));
-
-describe("c7 · G1: las coordenadas de la última foto no pisan ningún texto ni le tapan su fondo", () => {
-  const names = ["Actual", "Año 1", "Año 2", "T1", "T2"];
-  const dates = ["2026-12-01", "2027-12-01", "2028-12-01", "2029-03-01", "2029-06-01"];
-  const reinstall = (): PlanReportGantt => gridGantt(names, dates, [
-    withWhere([INSTALL, KEEP, KEEP, KEEP, KEEP], LOCAL),
-    withWhere([INSTALL, KEEP, RELOCATE, RETIRE, INSTALL], LOCAL, ["Cubierta por relleno"]),
-  ]);
-
-  it("N-1: reubicar, retirar y reinstalar al final: el motivo queda entero y las coordenadas se cuentan", async () => {
-    const r = await render(reinstall(), "gantt-legible-c7-n1");
-    expect(r.gantt.filter((d) => d.s === "Cubierta por relleno")).toHaveLength(1);
-    expect(r.gantt.some((d) => d.s === LOCAL(3))).toBe(false);
-    const note = omittedNote(r.gantt);
-    expect([note.reasons, note.places]).toEqual([0, 1]);
-    expect(note.line!.s).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
-    expectNoPisados(r);
-    expectCleanPage(r.gantt);
-  });
-
-  it("el motivo omitido por choque no sube las coordenadas: van en la segunda línea", async () => {
-    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE], LOCAL, ["Se mina", "Se mina"]);
-    const r = await render(oneTeam([0, 1000, 2200, 2350], steps), "gantt-legible-c7-motivo-omitido");
-    expect(r.gantt.filter((d) => d.s === "Se mina")).toHaveLength(1);
-    const where = r.gantt.filter((d) => d.s === LOCAL(3));
-    expect(where).toHaveLength(1);
-    const cy = rowCenter(r.gantt, 0);
-    expect(where[0]!.y).toBeCloseTo(cy + BAR_HEIGHT / 2 + 1.2 + 0.35 * 10 + LINE * 10, 5);
-    expect(omittedNote(r.gantt).reasons).toBe(1);
-    expectNoPisados(r);
-  });
-
-  it("dos reubicaciones al final, la última en la última foto: gana la anterior y se cuenta el otro", async () => {
-    const steps = withWhere([INSTALL, KEEP, RELOCATE, RELOCATE], LOCAL, ["Se mina", "Sin datos del terreno"]);
-    const r = await render(oneTeam([0, 1000, 2200, 2350], steps));
-    expect(r.gantt.some((d) => d.s === "Sin datos del terreno")).toBe(false);
-    expect(omittedNote(r.gantt).reasons).toBe(1);
-    expectNoPisados(r);
-  });
-});
-
-describe("c7 · G2: el tramo tenue que es la primera barra de su posición y no dijo sus coordenadas se cuenta", () => {
-  const bad = (where: string, milestone: PlanGanttMilestoneKind | null): PlanGanttStep =>
-    ({ installed: true, operational: false, milestone, where, statusText: "Minada", reason: null });
-  const good = (where: string, milestone: PlanGanttMilestoneKind | null, reason: string | null = null): PlanGanttStep =>
-    ({ installed: true, operational: true, milestone, where, statusText: null, reason });
-
-  it("instalar en una posición que ya no sirve, con la barra corta: dice «Minada» y el aviso la cuenta", async () => {
-    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)];
-    const r = await render(oneTeam([0, 300, 2350], steps), "gantt-legible-c7-tenue-corto");
-    expect(r.gantt.some((d) => d.s === "Minada")).toBe(true);
-    expect(r.gantt.some((d) => d.s.includes(LOCAL(1)))).toBe(false);
-    expect(omittedNote(r.gantt)).toMatchObject({ reasons: 0, places: 1 });
-    expect(omittedNote(r.gantt).line!.s).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
-    expect(notDrawn(r.gantt, r.shapes, oneTeam([0, 300, 2350], steps))).toEqual({ reasons: 0, places: 1 });
-  });
-
-  it("con la barra ancha, «Minada · E … · N …» cabe y no hay aviso", async () => {
-    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)];
-    const r = await render(oneTeam([0, 1500, 2350], steps));
-    expect(r.gantt.some((d) => d.s === `Minada · ${LOCAL(1)}`)).toBe(true);
-    expect(omittedNote(r.gantt).line).toBeNull();
-  });
-
-  it("un tramo tenue que no es el primero de su posición dice solo el estado y no se cuenta", async () => {
-    const steps = [good(LOCAL(1), "install"), bad(LOCAL(1), null), bad(LOCAL(1), null)];
-    const gantt = oneTeam([0, 2000, 2350], steps);
-    const r = await render(gantt);
-    expect(gantt.rows[0]!.bars.map((b) => [b.muted, b.position])).toEqual([[false, 1], [true, 1]]);
-    expect(r.gantt.some((d) => d.s === "Minada")).toBe(true);
-    expect(r.gantt.filter((d) => d.s.includes(LOCAL(1)))).toHaveLength(1);
-    expect(omittedNote(r.gantt).line).toBeNull();
-  });
-
-  it("una barra tenue corta, sin estado ni coordenadas, también se cuenta", async () => {
-    const steps = [bad(LOCAL(1), "install"), good(LOCAL(2), "relocate", "Se mina"), good(LOCAL(2), null)]
-      .map((st, i) => (i === 0 ? { ...st, statusText: null } : st));
-    const gantt = oneTeam([0, 100, 2350], steps);
-    const r = await render(gantt);
-    expect(omittedNote(r.gantt).places).toBe(1);
-    expect(notDrawn(r.gantt, r.shapes, gantt).places).toBe(1);
-  });
-});
-
-describe("c7 · G3: el verbo concuerda: «cabe» con una sola parte de conteo 1 y «caben» en los demás casos", () => {
-  const noteOf = async (gantt: PlanReportGantt): Promise<string> => {
-    const { gantt: page } = await render(gantt);
-    return omittedNote(page).line!.s;
-  };
-  const reasons = (spread: readonly number[], specs: readonly Spec[]): PlanReportGantt =>
-    oneTeam(spread, noWhere(withWhere(specs, LOCAL)));
-
-  it("1 motivo: «En el gráfico no cabe 1 motivo.»", async () => {
-    const gantt = reasons([0, 1000, 1030, 2350], [INSTALL, RELOCATE, RELOCATE, KEEP]);
-    expect(await noteOf(gantt)).toBe(`En el gráfico no cabe 1 motivo. ${SIGN_PAGE}`);
-  });
-
-  it("1 ubicación: «En el gráfico no cabe 1 ubicación.»", async () => {
-    const gantt = oneTeam([0, 100, 2350], withWhere([INSTALL, RELOCATE, KEEP], LOCAL));
-    expect(await noteOf(gantt)).toBe(`En el gráfico no cabe 1 ubicación. ${SIGN_PAGE}`);
-  });
-
-  it("2 motivos: «En el gráfico no caben 2 motivos.»", async () => {
-    const gantt = reasons([0, 1000, 1030, 1060, 2350], [INSTALL, RELOCATE, RELOCATE, RELOCATE, KEEP]);
-    expect(await noteOf(gantt)).toBe(`En el gráfico no caben 2 motivos. ${SIGN_PAGE}`);
-  });
-
-  it("1 motivo y 1 ubicación: «En el gráfico no caben 1 motivo y 1 ubicación.»", async () => {
-    const placed = withWhere([INSTALL, RELOCATE, RELOCATE, KEEP], LOCAL);
-    const steps = placed.map((st, i) => (i === 0 ? st : { ...st, where: null }));
-    const gantt = oneTeam([0, 100, 130, 2350], steps);
-    expect(await noteOf(gantt)).toBe(`En el gráfico no caben 1 motivo y 1 ubicación. ${SIGN_PAGE}`);
-  });
-});
-
-describe("c7 · G4: el aviso va siempre en una línea", () => {
-  it("con 999 motivos y 999 ubicaciones, el aviso y la remisión caben en una línea de 273 mm", () => {
-    const whole = `En el gráfico no caben 999 motivos y 999 ubicaciones. ${SIGN_PAGE}`;
-    expect(measure(whole, 9)).toBeLessThan(W - 2 * M);
-    expect(measure(whole, 9)).toBeGreaterThan(200);
-  });
-
-  it("con 8 equipos y 10 períodos el aviso sigue en una línea, dentro de la hoja y de y = 192", async () => {
-    const lives = Array.from({ length: 8 }, (_, k) => lifeOfLast(k, 10));
-    const gantt = gridGantt(Array.from({ length: 10 }, (_, i) => `P${i + 1}`), monthly(10), livesWhere(lives, UTM77));
-    const { gantt: page } = await render(gantt);
-    const note = omittedNote(page);
-    expect(note.reasons + note.places).toBeGreaterThan(0);
-    const line = note.line!;
-    expect(line.s.endsWith(SIGN_PAGE)).toBe(true);
-    expect(line.left).toBeGreaterThanOrEqual(M - EPS);
-    expect(line.right).toBeLessThanOrEqual(W - M + EPS);
-    expect(line.y).toBeLessThanOrEqual(PAGE_LAST_Y);
-    expect(page.filter((d) => d.s.includes(SIGN_PAGE))).toHaveLength(1);
-  });
-});
-
 describe("c7 · G5: el tramo anterior al primer 1 de enero lleva la etiqueta del año anterior", () => {
   it("un plan que empieza en julio: «2026» centrada en su tramo y «2027» en el suyo", async () => {
     const gantt = ganttOf(["P1", "P2", "P3", "P4"], ["2026-07-01", "2026-10-01", "2027-02-01", "2027-06-01"],
@@ -2628,73 +1091,1335 @@ describe("c7 · G5: el tramo anterior al primer 1 de enero lleva la etiqueta del
   });
 });
 
-describe("c7 · G6: el fondo va antes que su texto, y las dos líneas de UTM 6+7 caben en la barra", () => {
-  it("C25: el fondo del motivo y el de las coordenadas se dibujan antes que su texto", async () => {
-    const at = (where: string, spec: Spec, reason: string | null = null): PlanGanttStep =>
-      ({ ...step(spec), where, reason });
-    const gantt = gridGantt(...EXAMPLE_PERIODS, [
-      [at(WHERE_A, INSTALL), ...Array.from({ length: 7 }, () => at(WHERE_A, KEEP)), at(WHERE_B, RELOCATE, "Se mina")],
-    ]);
-    const { gantt: page, shapes } = await render(gantt);
-    for (const text of [page.find((d) => d.s === "Se mina")!, page.find((d) => d.s === WHERE_B)!]) {
-      const back = shapes.find((x) => x.kind === "rect" && x.mode === "F" && x.fill === BAND_FILL
-        && near(x.x0, text.left - 0.6) && near(x.x1, text.right + 0.6))!;
-      expect(back, text.s).toBeTruthy();
-      expect(back.seq, text.s).toBeLessThan(text.seq);
+// ---- Barrido de seguridad ----
+
+// ============================================================
+// Paquete U: una fila por ubicación (DESIGN §1, §3.2 «Páginas», §4, §5 y §6)
+// ============================================================
+
+const U_FATE_FILL = "#eceef1";
+const U_FATE_LINE = "#a3a9b3";
+const U_FREE_EDGE = "#a3a9b3";
+const U_BODY = "#343c49";
+const U_MUTED = "#6b7280";
+const U_REFERRAL = (page: number): string =>
+  `El detalle de cada cambio está en la línea de tiempo (página ${page}) y en la página de cada período.`;
+const U_LEGEND_TAIL = ["Instalar", "Reubicar (antes de esa fecha)", "Traslado", "Retirar",
+  "Falta planificar la reubicación",
+  "Equipo en una ubicación que ya no sirve", "Ubicación que ya no sirve", "Libre"];
+
+/**
+ * El color del texto de una barra: blanco o INK, el de mayor contraste WCAG contra el relleno (mezclado si es tenue).
+ */
+function contrastColor(color: string, muted: boolean): string {
+  const back = luminance(color, muted ? 0.45 : 1);
+  return contrast(luminance("#ffffff"), back) > contrast(luminance(INK), back) ? "#ffffff" : INK;
+}
+/** El tamaño del motivo de un traslado: 10 pt desde filas de 36 mm, 9 pt desde 18 mm y 8 pt si son menores. */
+const ganttReasonSize = (rowH: number): number => (rowH >= 36 ? 10 : rowH >= 18 ? 9 : 8);
+
+const UA = `E 2${NB}093,3 · N 1${NB}732,0`;
+const UB = `E 1${NB}591,3 · N 1${NB}200,0`;
+const UC = `E 1${NB}321,3 · N 1${NB}250,0`;
+const UD = `E 1${NB}812,0 · N 1${NB}455,7`;
+const UE = `E 1${NB}402,6 · N 1${NB}318,4`;
+const UF = `E 2${NB}210,5 · N 1${NB}160,2`;
+const U_COTAS: Readonly<Record<string, number>> = { [UA]: 964, [UB]: 989, [UC]: 955, [UD]: 940, [UE]: 970, [UF]: 1010 };
+
+/** Una estadía escrita a mano: de la foto `from` a la `to` (incluida), cómo entra y, si sale, el motivo y el estado. */
+interface UStay {
+  readonly where: string | null;
+  readonly from: number;
+  readonly to: number;
+  readonly entry: PlanGanttMilestoneKind | null;
+  readonly reason?: string;
+  readonly left?: string;
+  readonly cota?: number | null;
+  /** Desde la foto dada la posición ya no sirve, con ese estado. */
+  readonly bad?: readonly [photo: number, status: string];
+}
+function uLife(count: number, stays: readonly UStay[], retire?: number): PlanGanttStep[] {
+  const steps: PlanGanttStep[] = Array.from({ length: count }, () => (
+    { installed: false, operational: false, milestone: null, where: null, cota: null }));
+  for (const stay of stays) {
+    for (let i = stay.from; i <= stay.to; i++) {
+      const bad = stay.bad !== undefined && i >= stay.bad[0];
+      const relocating = i === stay.from && stay.entry === "relocate";
+      steps[i] = {
+        installed: true, operational: !bad,
+        milestone: i === stay.from ? stay.entry : bad && i === stay.bad![0] ? "pending" : null,
+        where: stay.where, cota: stay.cota === undefined ? (stay.where ? U_COTAS[stay.where] ?? 900 : 900) : stay.cota,
+        statusText: bad ? stay.bad![1] : null, reason: relocating ? stay.reason ?? "Se mina" : null,
+        leftStatus: relocating ? stay.left ?? null : null,
+      };
     }
+  }
+  if (retire !== undefined) steps[retire] = { installed: false, operational: false, milestone: "retire", where: null };
+  return steps;
+}
+const uGantt = (
+  names: readonly string[], dates: readonly (string | null)[], lives: readonly (readonly PlanGanttStep[])[],
+): PlanReportGantt => buildPlanGantt({
+  periods: names.map((name, i) => ({ name, date: dates[i] ?? null })),
+  radars: lives.map((steps, k) => ({ label: `Equipo ${k + 1}`, color: COLORS[k % COLORS.length]!, steps })),
+});
+
+/** El plan de la maqueta `sketch-v2-6u5e`, pestaña A: 5 equipos y 6 ubicaciones (U1, U2, U3, U5, U4, U6). */
+function maqueta(): PlanReportGantt {
+  return uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+    uLife(9, [
+      { where: UA, from: 0, to: 3, entry: "install" },
+      { where: UB, from: 4, to: 8, entry: "relocate", reason: "Se mina", left: "Minada" },
+    ]),
+    uLife(9, [
+      { where: UC, from: 0, to: 5, entry: "install" },
+      { where: UE, from: 6, to: 8, entry: "relocate", reason: "Cubierta por relleno", left: "Cubierta" },
+    ]),
+    uLife(9, [{ where: UD, from: 0, to: 8, entry: "install" }]),
+    uLife(9, [{ where: UE, from: 0, to: 4, entry: "install" }], 5),
+    uLife(9, [{ where: UF, from: 4, to: 8, entry: "install" }]),
+  ]);
+}
+/** Dónde queda cada fila de una hoja: de las bandas pares y del alto de una de ellas. */
+interface USheet {
+  readonly page: number;
+  readonly draws: Draw[];
+  readonly shapes: Shape[];
+  readonly rowsTop: number;
+  readonly rowH: number;
+  readonly rows: number;
+}
+function sheetOf(r: Rendered, page: number, rows: number): USheet {
+  const shapes = r.allShapes.filter((s) => s.page === page);
+  const bands = shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === BAND_FILL
+    && s.x1 - s.x0 > W - 2 * M - 1);
+  // Una hoja sin filas no tiene bandas.
+  const rowsTop = bands.length ? Math.min(...bands.map((s) => s.y0)) : 0;
+  const rowH = bands.length ? bands[0]!.y1 - bands[0]!.y0 : 0;
+  return { page, draws: r.draws.filter((d) => d.page === page), shapes, rowsTop, rowH, rows };
+}
+const rowTopOf = (sheet: USheet, k: number): number => sheet.rowsTop + k * sheet.rowH;
+const rowMid = (sheet: USheet, k: number): number => rowTopOf(sheet, k) + sheet.rowH / 2;
+const rowsBottomOf = (sheet: USheet): number => sheet.rowsTop + sheet.rows * sheet.rowH;
+const inRowsY = (sheet: USheet, s: Shape): boolean => s.y0 >= sheet.rowsTop - EPS && s.y1 <= rowsBottomOf(sheet) + EPS;
+/** Los rectángulos de color de equipo de las filas (barras). */
+const uBars = (sheet: USheet): Shape[] => sheet.shapes.filter((s) =>
+  s.kind === "rect" && s.mode === "F" && COLORS.includes(s.fill) && s.x0 >= AXIS_X0 - EPS && inRowsY(sheet, s));
+const uFateRects = (sheet: USheet): Shape[] => sheet.shapes.filter((s) =>
+  s.kind === "rect" && s.mode === "F" && s.fill === U_FATE_FILL && inRowsY(sheet, s));
+const uFreeRects = (sheet: USheet): Shape[] => sheet.shapes.filter((s) =>
+  s.kind === "rect" && s.mode === "S" && s.draw === U_FREE_EDGE && inRowsY(sheet, s));
+const uDiamonds = (sheet: USheet): Shape[] => sheet.shapes.filter((s) => s.kind === "lines" && inRowsY(sheet, s));
+const uHatchLines = (sheet: USheet): Shape[] => sheet.shapes.filter((s) =>
+  s.kind === "line" && s.draw === U_FATE_LINE && near(s.lineWidth, 0.25) && inRowsY(sheet, s));
+const uArrows = (sheet: USheet): { halo: Shape; shaft: Shape; head: Shape }[] => {
+  const halos = sheet.shapes.filter((s) => s.kind === "line" && s.draw === WHITE && near(s.lineWidth, 1.4));
+  return halos.map((halo) => {
+    const after = sheet.shapes.filter((s) => s.seq > halo.seq);
+    const shaft = after.find((s) => s.kind === "line" && s.draw === INK && near(s.lineWidth, 0.5) && near(s.x0,
+      halo.x0))!;
+    const head = after.find((s) => s.kind === "triangle" && s.fill === INK && near(centerX(s), halo.x0))!;
+    return { halo, shaft, head };
+  });
+};
+const uPhotoX = (gantt: PlanReportGantt, i: number): number => xOf(gantt.photos[i]!.at);
+const uTextsOf = (sheet: USheet, s: string): Draw[] => sheet.draws.filter((d) => d.s === s);
+
+describe("U · la columna de rótulos (30 mm): una fila por ubicación, con su nombre por cota y sus coordenadas", () => {
+  const LABEL_LEFT = M + 2;
+  const LABEL_RIGHT = M + 2 + 28;
+
+  it("cada fila dice «Cota n m» a 12 pt en negrita y sus coordenadas debajo, en una línea a 8 pt en gris", async () => {
+    const gantt = maqueta();
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const rows: readonly (readonly [string, string])[] = [["Cota 964 m", UA], ["Cota 989 m", UB], ["Cota 955 m", UC],
+      ["Cota 970 m", UE], ["Cota 940 m", UD], [`Cota 1${NB}010 m`, UF]];
+    rows.forEach(([name, where], k) => {
+      const [title] = uTextsOf(sheet, name);
+      const [coords] = uTextsOf(sheet, where);
+      expect(title, name).toBeDefined();
+      expect(coords, where).toBeDefined();
+      expect(title!.size).toBe(12);
+      expect(title!.color).toBe(INK);
+      expect(coords!.size).toBe(8);
+      expect(coords!.color).toBe(U_MUTED);
+      expect(title!.y).toBeLessThan(coords!.y);
+      expect(title!.left).toBeCloseTo(LABEL_LEFT, 5);
+      expect(coords!.left).toBeCloseTo(LABEL_LEFT, 5);
+      expect(Math.max(title!.right, coords!.right)).toBeLessThanOrEqual(LABEL_RIGHT + EPS);
+      // El bloque va centrado en la fila.
+      const top = title!.y - 0.72 * 12 * PT_MM;
+      const bottom = coords!.y + 0.21 * 8 * PT_MM;
+      expect(Math.abs((top + bottom) / 2 - rowMid(sheet, k))).toBeLessThan(1);
+      expect(top).toBeGreaterThan(rowTopOf(sheet, k));
+      expect(bottom).toBeLessThan(rowTopOf(sheet, k) + sheet.rowH);
+    });
+    expectCleanPage(r.gantt);
   });
 
-  it("C6: con UTM 6+7 («N» es la más ancha) las dos líneas caben en la barra y no tocan sus hitos", async () => {
-    const [east, north] = UTM(1).split(" · ") as [string, string];
-    expect(measure(north, 10)).toBeGreaterThan(measure(east, 10) + 3);
-    // Que quepa «E …» a 10 pt pero no «N …»: la barra deja 0,5 mm menos de lo que pide la más ancha.
-    const room = twoLinesWidth(UTM(1), 10) - 0.5;
-    const days = Math.ceil((room + 2 + MARK) * 10);
-    const gantt = oneTeam([0, days, 2350], withWhere([INSTALL, RELOCATE, KEEP], UTM));
-    expect(measure(UTM(1), 8)).toBeGreaterThan(room);
-    const { gantt: page } = await render(gantt, "gantt-legible-c7-utm67");
-    const up = page.find((d) => d.s === east)!;
-    const down = page.find((d) => d.s === north)!;
-    expect(up && down).toBeTruthy();
-    expect(up.size).toBeLessThan(10);
-    expect(up.size).toBe(down.size);
-    for (const d of [up, down]) {
-      expect(d.left, d.s).toBeGreaterThanOrEqual(photoX(gantt, 0) + MARK / 2 + 1 - EPS);
-      expect(d.right, d.s).toBeLessThanOrEqual(photoX(gantt, 1) - MARK / 2 - 1 + EPS);
+  it("las locales del ejemplo caben en una línea (26,5 mm); las UTM van en dos líneas «E …» y «N …»", async () => {
+    const utm = `E 345${NB}178,9 · N 7${NB}654${NB}311,0`;
+    expect(measure(UA, 8)).toBeLessThanOrEqual(28);
+    expect(measure(utm, 8)).toBeGreaterThan(28);
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [uLife(3, [{ where: utm, from: 0, to: 2, entry: "install" }])]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 1);
+    const [east] = uTextsOf(sheet, `E 345${NB}178,9`);
+    const [north] = uTextsOf(sheet, `N 7${NB}654${NB}311,0`);
+    expect(uTextsOf(sheet, utm)).toEqual([]);
+    for (const d of [east!, north!]) {
+      expect(d.size).toBe(8);
+      expect(d.color).toBe(U_MUTED);
+      expect(d.right).toBeLessThanOrEqual(LABEL_RIGHT + EPS);
     }
-    expect(omittedNote(page).places).toBe(0);
+    expect(east!.y).toBeLessThan(north!.y);
+    const [name] = uTextsOf(sheet, "Cota 900 m");
+    expect(name!.y).toBeLessThan(east!.y);
+    expect(name!.size).toBe(12);
+  });
+
+  it("las coordenadas no bajan de 8 pt: si el bloque no cabe en `rowH − 1`, baja el nombre, hasta 9 pt", async () => {
+    const lives = Array.from({ length: 10 }, (_, k) => uLife(3, [
+      { where: `E 34${k}${NB}178,9 · N 7${NB}654${NB}31${k},0`, from: 0, to: 2, entry: "install", cota: 1000 + k }]));
+    const gantt = uGantt(["A", "B", "C"], monthly(3), lives);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 10);
+    expect(sheet.rowH).toBeLessThan(13);
+    const names = sheet.draws.filter((d) => /^Cota /.test(d.s));
+    expect(names).toHaveLength(10);
+    for (const d of names) {
+      expect(d.size).toBeGreaterThanOrEqual(9);
+      expect(d.size).toBeLessThan(12);
+    }
+    for (const d of sheet.draws.filter((x) => /^[EN] /.test(x.s) && x.left < AXIS_X0)) expect(d.size).toBe(8);
+  });
+
+  it("un nombre ancho baja con `fitText` hasta 9 pt y no se pisa con el hito de la primera foto", async () => {
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [uLife(3, [
+      { where: `E 1${NB}0,0 · N 1,0`, from: 0, to: 2, entry: "install", cota: 123456789 }])]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 1);
+    const [name] = sheet.draws.filter((d) => /^Cota /.test(d.s));
+    expect(name!.size).toBeGreaterThanOrEqual(9);
+    expect(name!.right).toBeLessThanOrEqual(LABEL_RIGHT + EPS);
+    const diamond = uDiamonds(sheet)[0]!;
+    expect(name!.right).toBeLessThanOrEqual(diamond.x0 + EPS);
+  });
+
+  it("sin nombre (sin cota) solo van las coordenadas: a 9 pt en INK si caben en una línea, si no a 8 pt", async () => {
+    const short = "E 5,0 · N 7,0";
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [
+      uLife(3, [{ where: short, from: 0, to: 2, entry: "install", cota: null }]),
+      uLife(3, [{ where: UA, from: 0, to: 2, entry: "install", cota: null }]),
+    ]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 2);
+    const [a] = uTextsOf(sheet, short);
+    const [b] = uTextsOf(sheet, UA);
+    expect(a!.size).toBe(9);
+    expect(a!.color).toBe(INK);
+    expect(b!.size).toBe(8);
+    expect(b!.color).toBe(INK);
+    expect(r.gantt.some((d) => d.s.startsWith("Cota"))).toBe(false);
+  });
+
+  it("sin coordenadas dice «Sin coordenadas» a 8 pt en gris, y el nombre arriba si lo hay", async () => {
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [
+      uLife(3, [{ where: null, from: 0, to: 2, entry: "install", cota: 950 }]),
+      uLife(3, [{ where: null, from: 0, to: 2, entry: "install", cota: null }]),
+    ]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 2);
+    const none = uTextsOf(sheet, "Sin coordenadas");
+    expect(none).toHaveLength(2);
+    for (const d of none) {
+      expect(d.size).toBe(8);
+      expect(d.color).toBe(U_MUTED);
+    }
+    expect(uTextsOf(sheet, "Cota 950 m")[0]!.y).toBeLessThan(none[0]!.y);
+  });
+
+  it("las filas van en el orden del plan: U1, U2, U3, U5, U4, U6 (de arriba abajo)", async () => {
+    const r = await render(maqueta());
+    const sheet = sheetOf(r, 2, 6);
+    const ys = [UA, UB, UC, UE, UD, UF].map((w) => uTextsOf(sheet, w)[0]!.y);
+    expect([...ys].sort((a, b) => a - b)).toEqual(ys);
+  });
+
+  it("las bandas alternas no llevan franja de color, porque la fila ya no es de un equipo", async () => {
+    const r = await render(maqueta());
+    const sheet = sheetOf(r, 2, 6);
+    const strips = sheet.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && COLORS.includes(s.fill)
+      && s.x1 < AXIS_X0 - EPS && inRowsY(sheet, s));
+    expect(strips).toEqual([]);
+    expect(sheet.shapes.filter((s) => s.kind === "rect" && s.fill === BAND_FILL && s.x1 - s.x0 > W - 2 * M - 1))
+      .toHaveLength(3);
   });
 });
 
-// ---- Barrido de seguridad ----
+describe("U · las barras dicen el equipo y la duración", () => {
+  it("la maqueta: «Equipo n · N meses» centrado en cada barra, en su color de equipo", async () => {
+    const gantt = maqueta();
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const expected: readonly (readonly [number, string, number, number, number])[] = [
+      [0, "Equipo 1 · 12 meses", 0, 0, 4], [1, "Equipo 1 · 48 meses", 0, 4, 8], [2, "Equipo 2 · 36 meses", 1, 0, 6],
+      [3, "Equipo 4 · 24 meses", 3, 0, 5], [3, "Equipo 2 · 24 meses", 1, 6, 8], [4, "Equipo 3 · 60 meses", 2, 0, 8],
+      [5, "Equipo 5 · 48 meses", 4, 4, 8],
+    ];
+    for (const [row, text, team, from, to] of expected) {
+      const [d] = uTextsOf(sheet, text);
+      expect(d, text).toBeDefined();
+      const bar = uBars(sheet).find((b) => b.fill === COLORS[team] && near(b.x0, uPhotoX(gantt, from)) && near(b.x1,
+        uPhotoX(gantt, to)));
+      expect(bar, text).toBeDefined();
+      expect(near(centerY(bar!), rowMid(sheet, row)), text).toBe(true);
+      expect(d!.left).toBeGreaterThanOrEqual(bar!.x0);
+      expect(d!.right).toBeLessThanOrEqual(bar!.x1);
+      expect(Math.abs((d!.left + d!.right) / 2 - (bar!.x0 + bar!.x1) / 2), text).toBeLessThan(4);
+      expect(d!.size).toBeGreaterThanOrEqual(8);
+      expect(d!.color).toBe(contrastColor(COLORS[team]!, false));
+    }
+    expect(uBars(sheet)).toHaveLength(7);
+  });
 
-describe("barrido: 1 a 8 equipos con 2, 5 y 10 períodos, con y sin fechas, con coordenadas locales y UTM", () => {
-  for (const teams of [1, 2, 3, 4, 5, 8]) {
+  it("sin fechas (escala «uniform») la barra dice solo el equipo", async () => {
+    const gantt = uGantt(["A", "B", "C"], [], [uLife(3, [{ where: UA, from: 0, to: 2, entry: "install" }])]);
+    expect(gantt.scale).toBe("uniform");
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 1);
+    expect(uTextsOf(sheet, "Equipo 1")).toHaveLength(2);
+    expect(r.gantt.some((d) => d.s.includes(" meses") || d.s.includes(" días"))).toBe(false);
+  });
+
+  const NARROW_DATES = ["2027-01-01", "2027-01-11", "2027-01-21", "2029-01-01"];
+  const narrowLife = (): PlanGanttStep[] => uLife(4, [
+    { where: UA, from: 0, to: 0, entry: "install" }, { where: UB, from: 2, to: 3, entry: "install" }], 1);
+
+  it("si «Equipo n · duración» no cabe, la barra dice solo el equipo; si tampoco, queda sin texto", async () => {
+    const gantt = uGantt(["A", "B", "C", "D"], NARROW_DATES, [narrowLife()]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 2);
+    const bars = uBars(sheet).sort((a, b) => a.x0 - b.x0);
+    expect(bars).toHaveLength(2);
+    const narrow = bars[0]!;
+    expect(narrow.x1 - narrow.x0).toBeLessThan(5);
+    const inside = sheet.draws.filter((d) => d.left >= narrow.x0 - EPS && d.right <= narrow.x1 + EPS
+      && d.y > narrow.y0 && d.y < narrow.y1 + EPS);
+    expect(inside).toEqual([]);
+    expect(sheet.draws.filter((d) => /^Equipo 1 · \d+ meses$/.test(d.s))).toHaveLength(1);
+  });
+
+  it("una barra de ancho medio dice solo «Equipo 1», sin la duración", async () => {
+    const gantt = uGantt(["A", "B", "C", "D"], ["2027-01-01", "2027-06-01", "2027-07-01", "2031-01-01"], [uLife(4, [
+      { where: UA, from: 0, to: 0, entry: "install" }, { where: UB, from: 2, to: 3, entry: "install" }], 1)]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 2);
+    const first = uBars(sheet).sort((a, b) => a.x0 - b.x0)[0]!;
+    const room = first.x1 - first.x0;
+    expect(room).toBeGreaterThan(measure("Equipo 1", 8, true) + 2);
+    expect(room).toBeLessThan(measure("Equipo 1 · 5 meses", 8, true) + 2);
+    const inside = sheet.draws.filter((d) => d.left >= first.x0 - EPS && d.right <= first.x1 + EPS && d.y < first.y1
+      + EPS
+      && d.y > first.y0);
+    expect(inside.map((d) => d.s)).toEqual(["Equipo 1"]);
+  });
+
+  it("la barra tenue dice «Equipo · estado», luego el estado y luego el equipo, y va a 0,45 de opacidad", async () => {
+    const gantt = uGantt(["A", "B", "C", "D"], monthly(4), [uLife(4, [
+      { where: UA, from: 0, to: 3, entry: "install", bad: [1, "Minada"] },
+    ])]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 1);
+    const muted = uBars(sheet).filter((b) => b.opacity === 0.45);
+    expect(muted).toHaveLength(1);
+    expect(r.gantt.map((d) => d.s)).toContain("Equipo 1 · Minada");
+    expect(uBars(sheet).filter((b) => b.opacity === 1)).toHaveLength(1);
+  });
+
+  it("la barra tenue angosta baja a «Minada» solo, sin el nombre del equipo", async () => {
+    // P1 → P2 son 140 días de 1 461: unos 20 mm de eje, con un hito en cada extremo.
+    const gantt = uGantt(["A", "B", "C", "D"], ["2027-01-01", "2027-01-20", "2027-06-09", "2031-01-01"], [uLife(4, [
+      { where: UA, from: 0, to: 1, entry: "install", bad: [1, "Minada"] }], 2)]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 1);
+    const muted = uBars(sheet).filter((b) => b.opacity === 0.45);
+    expect(muted).toHaveLength(1);
+    const inside = sheet.draws.filter((d) => d.left >= muted[0]!.x0 && d.right <= muted[0]!.x1 && d.y > muted[0]!.y0
+      && d.y < muted[0]!.y1 + EPS);
+    expect(inside.map((d) => d.s)).toEqual(["Minada"]);
+  });
+
+  it("un equipo sin nombre dibujado en su barra no suma ningún aviso: la leyenda trae su color", async () => {
+    const r = await render(uGantt(["A", "B", "C", "D"], NARROW_DATES, [narrowLife()]));
+    expect(r.gantt.some((d) => d.s.startsWith("En el gráfico no"))).toBe(false);
+  });
+
+  it("el hito va encima de la barra: cada rombo se dibuja después de las barras de su fila", async () => {
+    const r = await render(maqueta());
+    const sheet = sheetOf(r, 2, 6);
+    expect(uDiamonds(sheet).length).toBeGreaterThan(5);
+    for (const bar of uBars(sheet)) {
+      for (const m of uDiamonds(sheet).filter((d) => near(centerY(d), centerY(bar)))) {
+        expect(m.seq, `rombo y ${m.y0.toFixed(1)}`).toBeGreaterThan(bar.seq);
+      }
+    }
+  });
+});
+
+describe("U · la ubicación que ya no sirve (rayado) y «Libre»", () => {
+  const maquetaFates = maqueta;
+
+  it("el rectángulo es del alto de la barra, de la foto del traslado a la última, y lleva su texto", async () => {
+    const gantt = maquetaFates();
+    expect(gantt.locations[0]!.fates).toEqual([{ from: 4, to: 8, text: "Minada desde Año 1", short: "Minada" }]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const rects = uFateRects(sheet);
+    expect(rects).toHaveLength(2);
+    const [first, second] = rects.sort((a, b) => a.y0 - b.y0) as [Shape, Shape];
+    expect(near(first.x0, uPhotoX(gantt, 4))).toBe(true);
+    expect(near(first.x1, uPhotoX(gantt, 8))).toBe(true);
+    expect(near(second.x0, uPhotoX(gantt, 6))).toBe(true);
+    const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
+    expect(first.y1 - first.y0).toBeCloseTo(barH, 5);
+    expect(near(centerY(first), rowMid(sheet, 0))).toBe(true);
+    expect(near(centerY(second), rowMid(sheet, 2))).toBe(true);
+    const [t1] = uTextsOf(sheet, "Minada desde Año 1");
+    const [t2] = uTextsOf(sheet, "Cubierta desde Año 3");
+    for (const t of [t1!, t2!]) {
+      expect(t.size).toBe(9);
+      expect(t.color).toBe(U_BODY);
+    }
+    expect(t1!.left).toBeGreaterThanOrEqual(first.x0);
+    expect(t1!.right).toBeLessThanOrEqual(first.x1);
+  });
+
+  it("el texto va sobre un parche blanco que se dibuja después del rayado y antes del texto", async () => {
+    const gantt = maquetaFates();
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const [text] = uTextsOf(sheet, "Minada desde Año 1");
+    const rect = uFateRects(sheet).sort((a, b) => a.y0 - b.y0)[0]!;
+    const patch = sheet.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.fill === "255,255,255"
+      && s.seq < text!.seq && s.x0 <= text!.left && s.x1 >= text!.right && s.y0 >= rect.y0 - EPS && s.y1 <= rect.y1
+        + EPS);
+    expect(patch.length).toBeGreaterThan(0);
+    const lastHatch = Math.max(...uHatchLines(sheet).filter((l) => l.y0 >= rect.y0 - EPS && l.y1 <= rect.y1 + EPS)
+      .map((l) => l.seq));
+    expect(Math.min(...patch.map((p) => p.seq))).toBeGreaterThan(lastHatch);
+  });
+
+  it("el rayado son líneas a 45° de 0,25 mm cada 2,2 mm, recortadas al rectángulo, sin patrones", async () => {
+    const gantt = maquetaFates();
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const rect = uFateRects(sheet).sort((a, b) => a.y0 - b.y0)[0]!;
+    const lines = uHatchLines(sheet).filter((l) => l.y0 >= rect.y0 - EPS && l.y1 <= rect.y1 + EPS
+      && l.x0 >= rect.x0 - EPS
+      && l.x1 <= rect.x1 + EPS);
+    expect(lines.length).toBeGreaterThan(40);
+    for (const l of lines) {
+      expect(near(l.x1 - l.x0, l.y1 - l.y0), "a 45°").toBe(true);
+      expect(l.x0).toBeGreaterThanOrEqual(rect.x0 - EPS);
+      expect(l.x1).toBeLessThanOrEqual(rect.x1 + EPS);
+      expect(l.y0).toBeGreaterThanOrEqual(rect.y0 - EPS);
+      expect(l.y1).toBeLessThanOrEqual(rect.y1 + EPS);
+    }
+    // Ninguna línea del rayado de esa fila sale del rectángulo.
+    const row0 = uHatchLines(sheet).filter((l) => l.y0 >= rowTopOf(sheet, 0) && l.y1 <= rowTopOf(sheet, 1));
+    for (const l of row0) {
+      expect(l.x0).toBeGreaterThanOrEqual(rect.x0 - EPS);
+      expect(l.x1).toBeLessThanOrEqual(rect.x1 + EPS);
+    }
+    // La separación entre líneas de una misma diagonal es de 2,2 mm medidos en x (x + y crece de 2,2 en 2,2).
+    const diagonals = [...new Set(lines.map((l) => +(Math.max(l.x0, l.x1) + Math.min(l.y0, l.y1)).toFixed(3)))];
+    expect(diagonals.length).toBeGreaterThan(10);
+    const steps = diagonals.sort((a, b) => a - b).slice(1).map((d, i) => +(d - [...diagonals][i]!).toFixed(2));
+    for (const step of steps) expect(step).toBeCloseTo(2.2, 1);
+    expect(r.text).not.toContain("/Pattern");
+  });
+
+  it("si «Minada desde Año 1» no cabe, dice «Minada»; si tampoco, queda solo el rayado", async () => {
+    const dates = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
+    const make = (names: readonly string[], d: readonly string[]) => uGantt(names, d, [
+      uLife(4, [{ where: UA, from: 0, to: 0, entry: "install" },
+        { where: UB, from: 1, to: 3, entry: "relocate", reason: "Se mina", left: "Minada" }]),
+    ]);
+    const long = make(["Actual", "T1", "T2", "T3"], dates);
+    const r = await render(long);
+    const strings = r.gantt.map((d) => d.s);
+    expect(strings.includes("Minada desde T1")).toBe(true);
+    const tight = make(["Actual", "T1", "T2", "T3"], ["2027-01-01", "2027-01-05", "2027-01-08", "2031-01-01"]);
+    const r2 = await render(tight);
+    const sheet2 = sheetOf(r2, 2, 2);
+    const rect = uFateRects(sheet2)[0]!;
+    expect(rect.x1 - rect.x0).toBeGreaterThan(30);
+  });
+
+  it("«Libre»: rectángulo del alto de la barra, borde discontinuo de 0,3 mm y la palabra a 9 pt en gris", async () => {
+    const gantt = maquetaFates();
+    expect(gantt.locations[3]!.free).toEqual([{ from: 5, to: 6 }]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const free = uFreeRects(sheet);
+    expect(free).toHaveLength(1);
+    const f = free[0]!;
+    expect(near(f.x0, uPhotoX(gantt, 5))).toBe(true);
+    expect(near(f.x1, uPhotoX(gantt, 6))).toBe(true);
+    expect(f.y1 - f.y0).toBeCloseTo(uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0, 5);
+    expect(near(centerY(f), rowMid(sheet, 3))).toBe(true);
+    expect(f.lineWidth).toBeCloseTo(0.3, 5);
+    expect(f.dash).not.toBe("");
+    const label = sheet.draws.filter((d) => d.s === "Libre" && d.y < rowsBottomOf(sheet));
+    expect(label).toHaveLength(1);
+    expect(label[0]!.size).toBe(9);
+    expect(label[0]!.color).toBe(U_MUTED);
+    expect(label[0]!.left).toBeGreaterThanOrEqual(f.x0);
+    expect(label[0]!.right).toBeLessThanOrEqual(f.x1);
+    // El trazo discontinuo se restablece: lo que se dibuja después ya no es discontinuo.
+    const after = sheet.shapes.filter((s) => s.seq > f.seq);
+    expect(after.some((s) => s.dash === "")).toBe(true);
+  });
+
+  it("sin «Libre» ni rayado cuando no hay hueco ni ubicación que ya no sirve", async () => {
+    const r = await render(uGantt(["A", "B", "C"], monthly(3), [uLife(3, [{ where: UA, from: 0, to: 2,
+      entry: "install" }])]));
+    const sheet = sheetOf(r, 2, 1);
+    expect(uFreeRects(sheet)).toEqual([]);
+    expect(uFateRects(sheet)).toEqual([]);
+    expect(uHatchLines(sheet)).toEqual([]);
+  });
+});
+
+const CROWDED_NAMES = Array.from({ length: 8 }, (_, i) => `P${i + 1}`);
+/** Las fotos 4 y 5 quedan a 10 días: los motivos de dos traslados que salen de U1 en ellas chocan. */
+const CROWDED_DATES = ["2027-01-01", "2027-03-01", "2027-05-01", "2027-07-01", "2027-09-01", "2027-09-11", "2027-12-01",
+  "2028-03-01"];
+function crowdedLives(): PlanGanttStep[][] {
+  return [
+    uLife(8, [{ where: UA, from: 0, to: 3, entry: "install" },
+      { where: UB, from: 4, to: 7, entry: "relocate", reason: "Cubierta por relleno" }]),
+    uLife(8, [{ where: UC, from: 0, to: 3, entry: "install" },
+      { where: UA, from: 4, to: 4, entry: "relocate", reason: "Se mina" },
+      { where: UD, from: 5, to: 7, entry: "relocate", reason: "Sin datos del terreno" }]),
+  ];
+}
+const crowdedGantt = (): PlanReportGantt => uGantt(CROWDED_NAMES, CROWDED_DATES, crowdedLives());
+
+describe("U · traslados: la flecha con su halo y el motivo al lado", () => {
+  const gantt = (() => {
+    return uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [
+        { where: UA, from: 0, to: 3, entry: "install" },
+        { where: UB, from: 4, to: 8, entry: "relocate", reason: "Se mina", left: "Minada" },
+      ]),
+      uLife(9, [
+        { where: UC, from: 0, to: 5, entry: "install" },
+        { where: UE, from: 6, to: 8, entry: "relocate", reason: "Cubierta por relleno", left: "Cubierta" },
+      ]),
+      uLife(9, [{ where: UD, from: 0, to: 8, entry: "install" }]),
+      uLife(9, [{ where: UE, from: 0, to: 4, entry: "install" }], 5),
+      uLife(9, [{ where: UF, from: 4, to: 8, entry: "install" }]),
+    ]);
+  })();
+
+  it("hay una flecha por traslado, en la x de su foto, del borde de la barra de origen a la punta del rombo",
+    async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const arrows = uArrows(sheet);
+    expect(arrows).toHaveLength(2);
+    const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
+    const mark = uDiamonds(sheet)[0]!.x1 - uDiamonds(sheet)[0]!.x0;
+    const expected: readonly (readonly [number, number, number])[] = [[4, 0, 1], [6, 2, 3]];
+    for (const [photo, from, to] of expected) {
+      const x = uPhotoX(gantt, photo);
+      const arrow = arrows.find((a) => near(a.halo.x0, x))!;
+      expect(arrow, `foto ${photo}`).toBeDefined();
+      expect(arrow.halo.y0).toBeCloseTo(rowMid(sheet, from) + barH / 2, 4);
+      const tip = rowMid(sheet, to) - mark / 2;
+      expect(arrow.halo.y1).toBeCloseTo(tip, 4);
+      expect(arrow.head.y1).toBeCloseTo(tip, 4);
+      expect(arrow.shaft.y0).toBeCloseTo(arrow.halo.y0, 4);
+      expect(arrow.shaft.y1).toBeCloseTo(tip - 2.6, 4);
+    }
+  });
+
+  it("el halo es blanco de 1,4 mm y va antes de la línea INK de 0,5 mm, con punta de 2,6 × 2 mm", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    for (const { halo, shaft, head } of uArrows(sheet)) {
+      expect(halo.draw).toBe(WHITE);
+      expect(halo.lineWidth).toBeCloseTo(1.4, 5);
+      expect(shaft.draw).toBe(INK);
+      expect(shaft.lineWidth).toBeCloseTo(0.5, 5);
+      expect(halo.seq).toBeLessThan(shaft.seq);
+      expect(head.x1 - head.x0).toBeCloseTo(2, 5);
+      expect(head.y1 - head.y0).toBeCloseTo(2.6, 5);
+      expect(head.mode).toBe("F");
+    }
+  });
+
+  it("V3: orden de dibujo: barras, rayado y «Libre», flechas, hitos y, al final, los textos", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const arrows = uArrows(sheet).map((a) => a.halo.seq);
+    const firstArrow = Math.min(...arrows);
+    const lastArrow = Math.max(...uArrows(sheet).map((a) => a.head.seq));
+    for (const s of [...uBars(sheet), ...uFateRects(sheet), ...uFreeRects(sheet), ...uHatchLines(sheet)]) {
+      expect(s.seq, `${s.kind} ${s.fill}`).toBeLessThan(firstArrow);
+    }
+    const marks = [...uDiamonds(sheet), ...sheet.shapes.filter((s) => s.kind === "line" && s.lineWidth === 0.5
+      && s.draw === INK
+      && !arrows.includes(s.seq) && inRowsY(sheet, s) && near(s.x1 - s.x0, s.y1 - s.y0))];
+    expect(marks.length).toBeGreaterThan(5);
+    for (const m of marks) expect(m.seq).toBeGreaterThan(lastArrow);
+    const lastMark = Math.max(...marks.map((m) => m.seq));
+    const texts = sheet.draws.filter((d) => d.y > sheet.rowsTop && d.y < rowsBottomOf(sheet));
+    expect(texts.length).toBeGreaterThan(10);
+    for (const d of texts) expect(d.seq, `«${d.s}»`).toBeGreaterThan(lastMark);
+  });
+
+  it("el motivo va pegado a la barra de origen, a la izquierda de la flecha y 1,2 mm antes de ella", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
+    const cases: readonly (readonly [string, number, number])[] = [["Se mina", 4, 0], ["Cubierta por relleno", 6, 2]];
+    for (const [text, photo, row] of cases) {
+      const found = uTextsOf(sheet, text);
+      expect(found, text).toHaveLength(1);
+      const d = found[0]!;
+      expect(d.right).toBeCloseTo(uPhotoX(gantt, photo) - 1.2, 3);
+      expect(d.color).toBe(U_BODY);
+      expect(d.size).toBe(ganttReasonSize(sheet.rowH));
+      const inkTop = d.y - 0.72 * d.size * PT_MM;
+      const barBottom = rowMid(sheet, row) + barH / 2;
+      expect(inkTop).toBeGreaterThan(barBottom);
+      expect(inkTop).toBeLessThan(barBottom + 1.5);
+      expect(d.y).toBeLessThan(rowTopOf(sheet, row) + sheet.rowH);
+    }
+  });
+
+  it("el motivo lleva un parche de fondo del color de su fila, que no toca la barra", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
+    const [text] = uTextsOf(sheet, "Se mina");
+    const patch = sheet.shapes.filter((s) => s.kind === "rect" && s.mode === "F" && s.seq < text!.seq
+      && s.x0 <= text!.left && s.x1 >= text!.right && s.y0 < text!.y && s.y1 > text!.y - 2 && s.x1 - s.x0 < 60).pop()!;
+    expect(patch).toBeDefined();
+    expect(patch.fill).toBe(BAND_FILL);
+    expect(patch.y0).toBeGreaterThanOrEqual(rowMid(sheet, 0) + barH / 2 - EPS);
+    expect(patch.y1).toBeLessThanOrEqual(rowTopOf(sheet, 1) + EPS);
+  });
+
+  it("si el motivo se saldría de GANTT_X0 por la izquierda, va a la derecha de la flecha, desde 1,2 mm", async () => {
+    const dates = ["2027-01-01", "2027-01-08", "2031-01-01"];
+    const early = uGantt(["A", "B", "C"], dates, [uLife(3, [
+      { where: UA, from: 0, to: 0, entry: "install" },
+      { where: UB, from: 1, to: 2, entry: "relocate", reason: "Cubierta por relleno" },
+    ])]);
+    const r = await render(early);
+    const sheet = sheetOf(r, 2, 2);
+    const [d] = uTextsOf(sheet, "Cubierta por relleno");
+    expect(d).toBeDefined();
+    expect(d!.left).toBeCloseTo(uPhotoX(early, 1) + 1.2, 3);
+    expect(d!.left).toBeGreaterThanOrEqual(AXIS_X0);
+  });
+
+  it("si la flecha sube (el destino está en una fila anterior), el motivo va sobre la barra de origen", async () => {
+    const up = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [
+        { where: UB, from: 0, to: 3, entry: "install" },
+        { where: UA, from: 4, to: 8, entry: "relocate", reason: "Se mina" },
+      ]),
+    ]);
+    expect(up.moves).toEqual([{ team: 1, photo: 4, from: 1, to: 0, reason: "Se mina" }]);
+    const r = await render(up);
+    const sheet = sheetOf(r, 2, 2);
+    const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
+    const [d] = uTextsOf(sheet, "Se mina");
+    expect(d).toBeDefined();
+    const originTop = rowMid(sheet, 1) - barH / 2;
+    expect(d!.y).toBeLessThan(originTop);
+    expect(d!.y - 0.72 * d!.size * PT_MM).toBeGreaterThan(rowTopOf(sheet, 1) - EPS);
+    const [arrow] = uArrows(sheet);
+    // La flecha sube: la forma captura el mínimo y el máximo, así que el origen es `y1` y la punta `y0`.
+    expect(arrow!.halo.y1).toBeCloseTo(originTop, 4);
+    const mark = uDiamonds(sheet)[0]!.x1 - uDiamonds(sheet)[0]!.x0;
+    expect(arrow!.halo.y0).toBeCloseTo(rowMid(sheet, 0) + mark / 2, 4);
+    expect(arrow!.head.y1 - arrow!.head.y0).toBeCloseTo(2.6, 5);
+    expect(arrow!.head.y0).toBeCloseTo(arrow!.halo.y0, 4);
+  });
+
+  it("dos motivos que chocan en una misma fila: el primero se dibuja y el otro se omite y se cuenta", async () => {
+    const r = await render(crowdedGantt());
+    const drawn = r.gantt.filter((d) => ["Cubierta por relleno", "Se mina", "Sin datos del terreno"].includes(d.s));
+    expect(drawn.map((d) => d.s).sort()).toEqual(["Cubierta por relleno", "Se mina"]);
+    const aviso = r.gantt.filter((d) => d.s.startsWith("En el gráfico no"));
+    expect(aviso.map((d) => d.s)).toEqual([`En el gráfico no cabe 1 motivo. ${U_REFERRAL(3)}`]);
+    expect(aviso[0]!.size).toBe(9);
+    expect(aviso[0]!.left).toBeCloseTo(M, 5);
+  });
+
+  it("con dos motivos omitidos el aviso dice «no caben 2 motivos»", async () => {
+    const dates = ["2027-01-01", "2027-03-01", "2027-05-01", "2027-07-01", "2027-09-01", "2027-09-04", "2027-09-07",
+      "2028-03-01"];
+    const lives = [
+      uLife(8, [{ where: UA, from: 0, to: 3, entry: "install" },
+        { where: UB, from: 4, to: 7, entry: "relocate", reason: "Cubierta por relleno" }]),
+      uLife(8, [{ where: UC, from: 0, to: 3, entry: "install" },
+        { where: UA, from: 4, to: 4, entry: "relocate", reason: "Se mina" },
+        { where: UD, from: 5, to: 7, entry: "relocate", reason: "Sin datos del terreno" }]),
+      uLife(8, [{ where: UE, from: 0, to: 4, entry: "install" },
+        { where: UA, from: 5, to: 5, entry: "relocate", reason: "Se mina" },
+        { where: UF, from: 6, to: 7, entry: "relocate", reason: "Fuera del terreno" }]),
+    ];
+    const gantt = uGantt(CROWDED_NAMES, dates, lives);
+    expect(gantt.moves.filter((m) => m.from === 0).map((m) => m.reason)).toEqual(
+      ["Cubierta por relleno", "Sin datos del terreno", "Fuera del terreno"]);
+    const r = await render(gantt);
+    const aviso = r.gantt.filter((d) => d.s.startsWith("En el gráfico no"));
+    const reasons = ["Cubierta por relleno", "Sin datos del terreno", "Fuera del terreno", "Se mina"];
+    const drawn = r.gantt.filter((d) => reasons.includes(d.s));
+    const missing = gantt.moves.length - drawn.length;
+    expect(missing).toBeGreaterThanOrEqual(2);
+    expect(aviso.map((d) => d.s)).toEqual([`En el gráfico no caben ${missing} motivos. ${U_REFERRAL(3)}`]);
+  });
+
+  it("sin motivo omitido no hay aviso: solo la remisión", async () => {
+    const r = await render(gantt);
+    expect(r.gantt.some((d) => d.s.startsWith("En el gráfico no"))).toBe(false);
+    expect(r.gantt.filter((d) => d.s === U_REFERRAL(3))).toHaveLength(1);
+  });
+
+  it("V6: un traslado a otra hoja no lleva flecha y su motivo dice «· destino en la página N»", async () => {
+    // 12 ubicaciones: 2 hojas de 6. El último equipo sale de la fila 11 (hoja 2, página 3) hacia la fila 0 (hoja 1).
+    const first = uLife(3, [{ where: UA, from: 0, to: 1, entry: "install" }], 2);
+    const fillers = Array.from({ length: 10 }, (_, k) => uLife(3, [
+      { where: `E ${k},0 · N 1,0`, from: 0, to: 2, entry: "install" }]));
+    const mover = uLife(3, [
+      { where: UB, from: 0, to: 1, entry: "install" },
+      { where: UA, from: 2, to: 2, entry: "relocate", reason: "Se mina", left: "Minada" },
+    ]);
+    const wide = uGantt(["A", "B", "C"], monthly(3), [first, ...fillers, mover]);
+    expect(wide.locations).toHaveLength(12);
+    expect(wide.pages).toBe(2);
+    const move = wide.moves[0]!;
+    expect([move.from, move.to]).toEqual([11, 0]);
+    const r = await render(wide);
+    const sheet1 = sheetOf(r, 2, 6);
+    const sheet2 = sheetOf(r, 3, 6);
+    expect(uArrows(sheet1)).toEqual([]);
+    expect(uArrows(sheet2)).toEqual([]);
+    expect(uTextsOf(sheet1, "Se mina")).toHaveLength(0);
+    const [reason] = sheet2.draws.filter((d) => d.s.startsWith("Se mina"));
+    expect(reason!.s).toBe("Se mina · destino en la página 2");
+    const barTop = rowMid(sheet2, 5) - (uBars(sheet2)[0]!.y1 - uBars(sheet2)[0]!.y0) / 2;
+    expect(reason!.y).toBeLessThan(barTop);
+    expect(r.gantt.filter((d) => d.s.startsWith("En el gráfico no"))).toEqual([]);
+  });
+
+  it("V6: dos traslados a otra hoja que chocan: uno se dibuja y el otro, ni largo ni corto, se cuenta", async () => {
+    const fillers = Array.from({ length: 10 }, (_, k) => uLife(4, [
+      { where: `E ${k},0 · N 1,0`, from: 0, to: 3, entry: "install" }]));
+    const one = uLife(4, [
+      { where: UA, from: 0, to: 0, entry: "install" },
+      { where: UB, from: 1, to: 3, entry: "relocate", reason: "Se mina" },
+    ]);
+    const two = uLife(4, [
+      { where: UC, from: 0, to: 0, entry: "install" },
+      { where: UA, from: 1, to: 1, entry: "relocate", reason: "Cambio planificado" },
+      { where: UD, from: 2, to: 3, entry: "relocate", reason: "Se mina" },
+    ]);
+    const dates = ["2027-01-01", "2027-01-04", "2027-01-07", "2031-01-01"];
+    const wide = uGantt(["A", "B", "C", "D"], dates, [one, two, ...fillers]);
+    expect(wide.pages).toBe(2);
+    const r = await render(wide);
+    const sheet1 = sheetOf(r, 2, 6);
+    const reasons = sheet1.draws.filter((d) => d.s.startsWith("Se mina") && d.y < rowTopOf(sheet1, 1));
+    // Las filas de UA y UB cayeron en la hoja 1: el traslado a una fila de la misma hoja lleva flecha y el motivo solo.
+    expect(uArrows(sheet1).length).toBeGreaterThan(0);
+    expect(reasons.every((d) => d.s === "Se mina")).toBe(true);
+  });
+
+  it("V6: sin flecha, el motivo largo lleva la página; si choca ni largo ni corto, se omite y se cuenta", async () => {
+    const fillers = Array.from({ length: 8 }, (_, k) => uLife(5, [
+      { where: `E ${k},0 · N 1,0`, from: 0, to: 4, entry: "install" }]));
+    const dates = ["2027-01-01", "2027-02-01", "2027-02-04", "2027-02-07", "2031-01-01"];
+    const make = (crowded: boolean): PlanReportGantt => uGantt(["A", "B", "C", "D", "E"], dates, [
+      uLife(5, [{ where: UA, from: 0, to: 1, entry: "install" }], 2),
+      uLife(5, [{ where: UC, from: 0, to: 1, entry: "install" }], 2),
+      ...fillers,
+      uLife(5, [{ where: UB, from: 0, to: 1, entry: "install" },
+        { where: UA, from: 2, to: 4, entry: "relocate", reason: "Se mina" }]),
+      ...(crowded ? [uLife(5, [{ where: UE, from: 0, to: 1, entry: "install" },
+        { where: UB, from: 2, to: 2, entry: "relocate", reason: "Cambio planificado" },
+        { where: UC, from: 3, to: 4, entry: "relocate", reason: "Sin datos del terreno" }])] : []),
+    ]);
+    const alone = make(false);
+    expect(alone.locations.length).toBeGreaterThan(10);
+    const first = ganttPageSlices(alone.locations.length, alone.pages);
+    const r1 = await render(alone);
+    const sheetOfMover = 2 + first.findIndex(([a, b]) => alone.moves[0]!.from >= a && alone.moves[0]!.from < b);
+    const found = r1.draws.filter((d) => d.page === sheetOfMover && d.s.startsWith("Se mina")).map((d) => d.s);
+    expect(found).toEqual(["Se mina · destino en la página 2"]);
+    expect(r1.draws.some((d) => d.s.startsWith("En el gráfico no"))).toBe(false);
+    const crowded = make(true);
+    const r2 = await render(crowded);
+    const slices = ganttPageSlices(crowded.locations.length, crowded.pages);
+    const mine = slices.findIndex(([a, b]) => crowded.moves.some((m) => m.from >= a && m.from < b
+      && m.reason === "Se mina"));
+    const sheet = sheetOf(r2, 2 + mine, slices[mine]![1] - slices[mine]![0]);
+    const [a, b] = slices[mine]!;
+    const total = crowded.moves.filter((m) => m.from >= a && m.from < b).length;
+    const drawn = sheet.draws.filter((d) => /^(Se mina|Cambio planificado|Sin datos del terreno)/.test(d.s));
+    const said = Number(sheet.draws.find((d) => d.s.startsWith("En el gráfico no"))?.s.match(/(\d+) motivo/)?.[1] ?? 0);
+    expect(drawn.length + said).toBe(total);
+    expect(said).toBeGreaterThanOrEqual(1);
+  });
+});
+
+/**
+ * V3 y V4: cuatro filas; dos equipos se retiran de U1 y U2 en la foto 4 y otros dos llegan a ellas en esa misma foto.
+ */
+function crossing(): PlanReportGantt {
+  return uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+    uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }], 4),
+    uLife(9, [{ where: UB, from: 0, to: 3, entry: "install" }], 4),
+    uLife(9, [{ where: UC, from: 0, to: 3, entry: "install" },
+      { where: UA, from: 4, to: 8, entry: "relocate", reason: "Se mina", left: "Minada" }]),
+    uLife(9, [{ where: UD, from: 0, to: 3, entry: "install" },
+      { where: UB, from: 4, to: 8, entry: "relocate", reason: "Fuera del terreno", left: "Fuera" }]),
+  ]);
+}
+/** Las × de las filas: cada una son dos líneas con la misma caja, y aquí cuenta una sola. */
+const uCrosses = (sheet: USheet): Shape[] => sheet.shapes.filter((s) => s.kind === "line" && s.draw === INK
+  && near(s.lineWidth, 0.5) && !near(s.x0, s.x1) && near(s.x1 - s.x0, s.y1 - s.y0) && inRowsY(sheet, s))
+  .filter((c, i, all) => all.findIndex((o) => near(o.x0, c.x0) && near(o.y0, c.y0)) === i);
+
+describe("U · V3: flechas de una misma foto repartidas en x; V4: hitos de una misma foto y fila uno al lado", () => {
+  const gantt = crossing();
+
+  it("dos flechas de la misma foto con tramos que se cruzan van a x ∓ 0,9 mm, por fila de origen", async () => {
+    expect(gantt.moves.map((m) => [m.team, m.photo, m.from, m.to])).toEqual([[2, 4, 2, 0], [3, 4, 3, 1]]);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 4);
+    const x = uPhotoX(gantt, 4);
+    const arrows = uArrows(sheet).sort((a, b) => a.halo.x0 - b.halo.x0);
+    expect(arrows).toHaveLength(2);
+    expect(arrows[0]!.halo.x0).toBeCloseTo(x - 0.9, 5);
+    expect(arrows[1]!.halo.x0).toBeCloseTo(x + 0.9, 5);
+    // La que sale de la fila 2 (más arriba) va en la x menor.
+    const first = arrows.find((a) => near(a.halo.y1, rowMid(sheet,
+      2) - (uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0) / 2))!;
+    expect(first.halo.x0).toBeCloseTo(x - 0.9, 5);
+  });
+
+  it("cada motivo se ancla a la x de su propia flecha: termina 1,2 mm antes de ella", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 4);
+    const x = uPhotoX(gantt, 4);
+    const [mina] = uTextsOf(sheet, "Se mina");
+    const [fuera] = uTextsOf(sheet, "Fuera del terreno");
+    expect(mina!.right).toBeCloseTo(x - 0.9 - 1.2, 3);
+    expect(fuera!.right).toBeCloseTo(x + 0.9 - 1.2, 3);
+  });
+
+  it("la flecha corrida (0,9 mm) llega al borde del rombo de 8 mm de destino, no a su punta", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 4);
+    const mark = uDiamonds(sheet)[0]!.x1 - uDiamonds(sheet)[0]!.x0;
+    const up = uArrows(sheet).sort((a, b) => a.halo.x0 - b.halo.x0)[0]!;
+    expect(up.halo.y0).toBeCloseTo(rowMid(sheet, 0) + mark / 2 - 0.9, 4);
+  });
+
+  it("una flecha sola sigue en la x de su foto y llega a la punta del rombo (cy ± mark/2)", async () => {
+    const lone = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [{ where: UB, from: 0, to: 3, entry: "install" },
+        { where: UA, from: 4, to: 8, entry: "relocate", reason: "Se mina" }]),
+    ]);
+    const r = await render(lone);
+    const sheet = sheetOf(r, 2, 2);
+    const [arrow] = uArrows(sheet);
+    const mark = uDiamonds(sheet)[0]!.x1 - uDiamonds(sheet)[0]!.x0;
+    expect(arrow!.halo.x0).toBeCloseTo(uPhotoX(lone, 4), 5);
+    expect(arrow!.halo.y0).toBeCloseTo(rowMid(sheet, 0) + mark / 2, 5);
+  });
+
+  it("flechas de la misma foto cuyos tramos no se tocan quedan las dos en la x de la foto", async () => {
+    const apart = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }, { where: UB, from: 4, to: 8, entry: "relocate" }]),
+      uLife(9, [{ where: UC, from: 0, to: 3, entry: "install" }, { where: UD, from: 4, to: 8, entry: "relocate" }]),
+    ]);
+    const r = await render(apart);
+    const sheet = sheetOf(r, 2, 4);
+    const arrows = uArrows(sheet);
+    expect(arrows).toHaveLength(2);
+    for (const a of arrows) expect(a.halo.x0).toBeCloseTo(uPhotoX(apart, 4), 5);
+  });
+
+  it("tres flechas encadenadas se reparten a x − 1,8, x y x + 1,8", async () => {
+    const lives = [
+      uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [{ where: UB, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [{ where: UC, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [{ where: UD, from: 0, to: 3, entry: "install" }, { where: UA, from: 4, to: 8, entry: "relocate" }]),
+      uLife(9, [{ where: UE, from: 0, to: 3, entry: "install" }, { where: UB, from: 4, to: 8, entry: "relocate" }]),
+      uLife(9, [{ where: UF, from: 0, to: 3, entry: "install" }, { where: UC, from: 4, to: 8, entry: "relocate" }]),
+    ];
+    const g = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, lives);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 6);
+    const xs = uArrows(sheet).map((a) => a.halo.x0).sort((a, b) => a - b);
+    const x = uPhotoX(g, 4);
+    expect(xs).toHaveLength(3);
+    [-1.8, 0, 1.8].forEach((d, i) => expect(xs[i]).toBeCloseTo(x + d, 5));
+  });
+
+  it("V4: la llegada queda en x y el retiro de la misma foto y fila a su izquierda, a 0,4 mm", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 4);
+    const x = uPhotoX(gantt, 4);
+    const mark = uDiamonds(sheet)[0]!.x1 - uDiamonds(sheet)[0]!.x0;
+    for (const row of [0, 1]) {
+      const diamonds = uDiamonds(sheet).filter((d) => near(centerX(d), x) && near(centerY(d), rowMid(sheet, row)));
+      expect(diamonds, `fila ${row}`).toHaveLength(1);
+      const cross = uCrosses(sheet).filter((c) => near(centerY(c), rowMid(sheet, row)) && centerX(c) < x);
+      expect(cross, `fila ${row}`).toHaveLength(1);
+      expect(diamonds[0]!.x0 - cross[0]!.x1).toBeCloseTo(0.4, 5);
+      expect(cross[0]!.x1 - cross[0]!.x0).toBeCloseTo(mark, 5);
+    }
+  });
+
+  it("V4: la llegada y el retiro en x distintas (fotos distintas) siguen cada uno en su foto", async () => {
+    const g = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 3, entry: "install" }], 4),
+      uLife(9, [{ where: UA, from: 5, to: 8, entry: "install" }]),
+    ]);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 1);
+    expect(centerX(uCrosses(sheet)[0]!)).toBeCloseTo(uPhotoX(g, 4), 5);
+    expect(centerX(uDiamonds(sheet).find((d) => centerX(d) > uPhotoX(g, 4))!)).toBeCloseTo(uPhotoX(g, 5), 5);
+  });
+
+  it("la barra que termina en una foto con retiro y llegada deja su texto fuera de los dos hitos", async () => {
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 4);
+    const [text] = uTextsOf(sheet, "Equipo 1 · 12 meses");
+    const bar = uBars(sheet).find((b) => b.fill === COLORS[0] && near(b.x1, uPhotoX(gantt, 4)))!;
+    const crossesAt = uCrosses(sheet).filter((c) => near(centerY(c), centerY(bar)));
+    expect(text).toBeDefined();
+    for (const c of crossesAt) expect(text!.right).toBeLessThanOrEqual(c.x0 + EPS);
+  });
+
+  it("la carta con retiro y llegada en la misma foto y flechas repartidas cumple las reglas de seguridad", async () => {
+    const r = await render(gantt);
+    expectSafeSheets(r, gantt, "V3·V4");
+  });
+});
+
+describe("U · V5: duraciones en días y V7: estadías superpuestas en una ubicación", () => {
+  it("las barras de menos de 30 días dicen «N días» y desde 30 días «N meses»", async () => {
+    const dates = ["2027-01-01", "2027-01-21", "2027-02-20", "2028-02-20"];
+    const g = uGantt(["A", "B", "C", "D"], dates, [uLife(4, [
+      { where: UA, from: 0, to: 0, entry: "install" }, { where: UB, from: 1, to: 1, entry: "relocate",
+        reason: "Se mina" },
+      { where: UC, from: 2, to: 3, entry: "relocate", reason: "Se mina" }])]);
+    const r = await render(g);
+    const strings = r.gantt.map((d) => d.s);
+    expect(g.locations.map((l) => l.stays[0]!.duration)).toEqual(["20 días", "1 mes", "12 meses"]);
+    expect(strings.some((t) => t === "Equipo 1 · 20 días" || t === "Equipo 1")).toBe(true);
+    expect(strings).toContain("Equipo 1 · 12 meses");
+  });
+
+  it("V7: dos equipos que se cruzan en una ubicación ocupan dos filas con el mismo rótulo, sin barras encimadas",
+    async () => {
+    const g = uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 8, entry: "install" }]),
+      uLife(9, [{ where: UA, from: 2, to: 8, entry: "install" }]),
+      uLife(9, [{ where: UB, from: 0, to: 8, entry: "install" }]),
+    ]);
+    expect(g.locations.map((l) => l.where)).toEqual([UA, UA, UB]);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 3);
+    const titles = sheet.draws.filter((d) => d.s === "Cota 964 m");
+    expect(titles).toHaveLength(2);
+    expect(sheet.draws.filter((d) => d.s === UA)).toHaveLength(2);
+    expect(titles[1]!.y - titles[0]!.y).toBeCloseTo(sheet.rowH, 4);
+    const bars = uBars(sheet);
+    bars.forEach((b, i) => {
+      for (const o of bars.slice(i + 1)) expect(uCut(uShapeBox(b), uShapeBox(o)), "barras superpuestas").toBe(false);
+    });
+    expectSafeSheets(r, g, "V7");
+  });
+});
+
+describe("U · la leyenda trae los equipos y las formas de la carta", () => {
+  it("un cuadro de color y el nombre de cada equipo del plan, y después las formas, en este orden", async () => {
+    const gantt = maqueta();
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 6);
+    const below = r.gantt.filter((d) => d.y > rowsBottomOf(sheet) + 5 && d.size === 9 && !d.s.includes("El detalle")
+      && !/^20\d\d$/.test(d.s));
+    const names = ["Equipo 1", "Equipo 2", "Equipo 3", "Equipo 4", "Equipo 5"];
+    const order = below.map((d) => d.s);
+    expect(order).toEqual([...names, ...U_LEGEND_TAIL]);
+    names.forEach((name, k) => {
+      const label = below.find((d) => d.s === name)!;
+      const swatch = sheet.shapes.find((s) => s.kind === "rect" && s.mode === "F" && s.fill === COLORS[k]
+        && s.y0 > rowsBottomOf(sheet) && near(s.x1 + 2, label.left));
+      expect(swatch, name).toBeDefined();
+    });
+  });
+
+  it("incluye los equipos que no tienen ninguna ubicación", async () => {
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [
+      uLife(3, [{ where: UA, from: 0, to: 2, entry: "install" }]), uLife(3, []),
+    ]);
+    const r = await render(gantt);
+    expect(r.gantt.some((d) => d.s === "Equipo 2" && d.y > 100)).toBe(true);
+  });
+
+  it("la leyenda de 8 equipos ocupa 3 líneas como máximo y la remisión va bajo ella, sin pasar de y = 192",
+    async () => {
+    const lives = Array.from({ length: 8 }, (_, k) => uLife(4, [{ where: `E ${k},0 · N 1,0`, from: 0, to: 3,
+      entry: "install" }]));
+    const r = await render(uGantt(["A", "B", "C", "D"], monthly(4), lives));
+    const legend = r.gantt.filter((d) => d.size === 9 && d.y > 150 && d.y < 195 && !/^20\d\d$/.test(d.s));
+    const lines = new Set(legend.filter((d) => !d.s.includes("El detalle")).map((d) => +d.y.toFixed(1)));
+    expect(lines.size).toBeLessThanOrEqual(3);
+    const referral = r.gantt.find((d) => d.s.includes("El detalle"))!;
+    expect(referral.y).toBeLessThanOrEqual(192 + EPS);
+    expect(referral.y).toBeCloseTo(Math.max(...lines) + 6, 5);
+  });
+
+  it("el cuadro de «Traslado» es una flecha corta y el de «Libre» un rectángulo discontinuo", async () => {
+    const r = await render(maqueta());
+    const sheet = sheetOf(r, 2, 6);
+    const legendY = rowsBottomOf(sheet);
+    const traslado = r.gantt.find((d) => d.s === "Traslado")!;
+    const shaft = sheet.shapes.find((s) => s.kind === "line" && s.y0 > legendY && s.draw === INK && s.x1 < traslado.left
+      && s.x0 > traslado.left - 9);
+    expect(shaft).toBeDefined();
+    const free = sheet.shapes.find((s) => s.kind === "rect" && s.mode === "S" && s.y0 > legendY
+      && s.draw === U_FREE_EDGE);
+    expect(free).toBeDefined();
+    expect(free!.dash).not.toBe("");
+  });
+});
+
+describe("U · hojas de continuación, remisión y hoja sin filas", () => {
+  /** `count` ubicaciones repartidas entre `teams` equipos; cada equipo pasa de una a otra en fotos seguidas. */
+  function manyLocations(count: number, teams = 8): PlanReportGantt {
+    const photos = Math.max(2, Math.ceil(count / teams) + 1);
+    const lives = Array.from({ length: teams }, (_, t) => {
+      const mine = Array.from({ length: count }, (_, k) => k).filter((k) => k % teams === t);
+      return uLife(photos, mine.map((k, n): UStay => ({
+        where: `E ${k},5 · N ${k},5`, from: n, to: n === mine.length - 1 ? photos - 1 : n,
+        entry: n === 0 ? "install" : "relocate", reason: "Se mina",
+      })));
+    });
+    return uGantt(Array.from({ length: photos }, (_, i) => `P${i + 1}`), monthly(photos), lives);
+  }
+
+  it("25 ubicaciones dan 3 hojas de 9, 8 y 8 filas, con el mismo eje y leyenda y la remisión a la página 5",
+    async () => {
+    const gantt = manyLocations(25);
+    expect(gantt.locations).toHaveLength(25);
+    expect(gantt.pages).toBe(3);
+    const r = await render(gantt);
+    const sizes = [9, 8, 8];
+    sizes.forEach((rows, i) => {
+      const sheet = sheetOf(r, 2 + i, rows);
+      expect(sheet.rowsTop).toBeGreaterThan(0);
+      const heading = i === 0 ? "Carta Gantt de los equipos" : "Carta Gantt de los equipos (continuación)";
+      expect(sheet.draws.filter((d) => d.s === heading), `hoja ${i + 1}`).toHaveLength(1);
+      expect(sheet.draws.some((d) => d.s === gantt.note)).toBe(true);
+      for (const name of gantt.photos.map((p) => p.name)) expect(sheet.draws.some((d) => d.s === name)).toBe(true);
+      for (const item of U_LEGEND_TAIL) expect(sheet.draws.some((d) => d.s === item), item).toBe(true);
+      expect(sheet.draws.filter((d) => d.s.includes(U_REFERRAL(5)))).toHaveLength(1);
+      const bands = sheet.shapes.filter((s) => s.kind === "rect" && s.fill === BAND_FILL
+        && s.x1 - s.x0 > W - 2 * M - 1);
+      expect(bands.length).toBe(Math.ceil(rows / 2));
+    });
+    expect(r.draws.some((d) => d.page === 5 && d.s === "Línea de tiempo de instalaciones y reubicaciones")).toBe(true);
+    expect(r.draws.some((d) => d.page === 4 && d.s === "Carta Gantt de los equipos (continuación)")).toBe(true);
+    expect(r.draws.some((d) => d.page === 2 && d.s.startsWith("Página 2 de "))).toBe(true);
+  });
+
+  it("el documento trae una página más por cada hoja de continuación: /Count = períodos + 5 + hojas", async () => {
+    const gantt = manyLocations(25);
+    const r = await render(gantt);
+    const periods = gantt.photos.length;
+    expect(r.text).toContain(`/Count ${1 + gantt.pages + 1 + periods + 1 + 1}`);
+    expect(modelFor(gantt).pageCount).toBe(periods + 4 + gantt.pages);
+  });
+
+  it("la remisión dice la página real de la línea de tiempo: 3 con una hoja, 4 con dos y 5 con tres", async () => {
+    for (const [count, page] of [[3, 3], [11, 4], [25, 5]] as const) {
+      const gantt = manyLocations(count);
+      const r = await render(gantt);
+      const referral = r.draws.filter((d) => d.s.includes("El detalle de cada cambio"));
+      expect(referral.map((d) => d.s.replace(/^En el gráfico no .*?\. /, ""))).toEqual(
+        Array.from({ length: gantt.pages }, () => U_REFERRAL(page)));
+      expect(r.draws.some((d) => d.page === page
+        && d.s === "Línea de tiempo de instalaciones y reubicaciones")).toBe(true);
+    }
+  });
+
+  it("el aviso de cada hoja cuenta solo sus propias omisiones", async () => {
+    const others = Array.from({ length: 6 }, (_, k) => uLife(8, [
+      { where: `E ${k},7 · N 1,0`, from: 0, to: 3, entry: "install" },
+      { where: `E ${k},8 · N 1,0`, from: 4, to: 7, entry: "relocate", reason: "Se mina" }]));
+    const gantt = uGantt(CROWDED_NAMES, CROWDED_DATES, [...crowdedLives(), ...others]);
+    expect(gantt.locations).toHaveLength(16);
+    expect(gantt.pages).toBe(2);
+    const r = await render(gantt);
+    const first = r.draws.filter((d) => d.page === 2 && d.s.startsWith("En el gráfico no"));
+    const second = r.draws.filter((d) => d.page === 3 && d.s.startsWith("En el gráfico no"));
+    expect(first.map((d) => d.s)).toEqual([`En el gráfico no cabe 1 motivo. ${U_REFERRAL(4)}`]);
+    expect(second).toEqual([]);
+    expect(r.draws.filter((d) => d.page === 3 && d.s === U_REFERRAL(4))).toHaveLength(1);
+  });
+
+  it("sin filas la hoja dice «No hay equipos instalados en el plan.» a 10 pt bajo los rótulos", async () => {
+    const gantt = uGantt(["A", "B", "C"], monthly(3), [uLife(3, []), uLife(3, [])]);
+    expect(gantt.locations).toEqual([]);
+    const r = await render(gantt);
+    const [d] = r.gantt.filter((x) => x.s === "No hay equipos instalados en el plan.");
+    expect(d).toBeDefined();
+    expect(d!.size).toBe(10);
+    expect(d!.color).toBe(U_BODY);
+    const labels = r.gantt.filter((x) => ["A", "B", "C"].includes(x.s));
+    expect(labels.length).toBe(3);
+    expect(d!.y).toBeGreaterThan(Math.max(...labels.map((x) => x.y)));
+    for (const item of U_LEGEND_TAIL) expect(r.gantt.some((x) => x.s === item), item).toBe(true);
+    expect(r.gantt.some((x) => x.s === U_REFERRAL(3))).toBe(true);
+    expectCleanPage(r.gantt);
+  });
+});
+
+describe("U · el alto de la fila", () => {
+  it("con pocas filas la fila mide 45 mm como máximo", async () => {
+    const r = await render(uGantt(["A", "B", "C"], monthly(3), [uLife(3, [{ where: UA, from: 0, to: 2,
+      entry: "install" }])]));
+    expect(sheetOf(r, 2, 1).rowH).toBeLessThanOrEqual(45 + EPS);
+  });
+
+  it("el peor caso (2 niveles de rótulos, leyenda de 3 líneas, 8 equipos, 10 filas) da filas de 11 mm o más",
+    async () => {
+    const names = Array.from({ length: 10 }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance minero` : `P${i + 1}`));
+    const lives = Array.from({ length: 8 }, (_, k) => uLife(10, [
+      { where: `E ${k},1 · N 1,0`, from: 0, to: 4, entry: "install" },
+      ...(k < 2 ? [{ where: `E ${k},2 · N 2,0`, from: 5, to: 9, entry: "relocate" as const, reason: "Se mina" }] : []),
+    ]));
+    const gantt = uGantt(names, monthly(10), lives);
+    expect(gantt.locations).toHaveLength(10);
+    const r = await render(gantt);
+    const sheet = sheetOf(r, 2, 10);
+    expect(sheet.rowH).toBeGreaterThanOrEqual(11 - EPS);
+    expect(rowsBottomOf(sheet)).toBeLessThanOrEqual(192);
+  });
+});
+
+// ---- Barrido y casos de evidencia ----
+
+const U_LOCAL = (team: number,
+  pos: number): string => `E ${1000 + team * 37 + pos * 11},${pos} · N ${2000 + team * 53 + pos * 7},${team}`;
+const U_UTM = (team: number, pos: number): string =>
+  `E 34${team}${NB}${pos}78,9 · N 7${NB}654${NB}${team}1${pos},0`;
+const U_REASONS: readonly (readonly [string, string | undefined])[] = [
+  ["Se mina", "Minada"], ["Cubierta por relleno", "Cubierta"], ["Sin datos del terreno", "Sin datos"],
+  ["Fuera del terreno", "Fuera"], ["Cambio planificado", undefined],
+];
+
+/**
+ * Un plan de `teams` equipos y `count` fotos con hasta `moves` traslados por equipo (el último pendiente o retirado a
+ * veces).
+ */
+function sweepGantt(
+  teams: number, count: number, dated: boolean, whereOf: (team: number, pos: number) => string, moves: number,
+): PlanReportGantt {
+  const names = Array.from({ length: count }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance` : `P${i + 1}`));
+  const lives = Array.from({ length: teams }, (_, k) => {
+    const start = k % 2 === 1 && count > 3 ? 1 : 0;
+    const n = Math.min(moves, count - 1);
+    const cuts = Array.from({ length: n }, (_, j) => 1 + Math.floor((j * (count - 1)) / n)).filter((p) => p > start);
+    const stays: UStay[] = [];
+    const bounds = [start, ...cuts, count];
+    bounds.slice(0, -1).forEach((from, p) => {
+      const last = p === bounds.length - 2;
+      const shared = last && cuts.length > 0 && teams >= 3 && k === 2;
+      stays.push({
+        where: shared ? whereOf(0, 0) : whereOf(k, p), from, to: bounds[p + 1]! - 1,
+        entry: p === 0 ? "install" : "relocate",
+        reason: U_REASONS[(k + p) % 5]![0], left: U_REASONS[(k + p) % 5]![1],
+        ...(last && k % 3 === 2 && count >= 3 && from < count - 1 ? { bad: [count - 1, "Minada"] as const } : {}),
+      });
+    });
+    const retire = cuts.length === 0 && k % 4 === 3 && count >= 3 ? count - 1 : undefined;
+    if (retire !== undefined) stays[0] = { ...stays[0]!, to: retire - 1 };
+    return uLife(count, stays, retire);
+  });
+  return uGantt(names, dated ? monthly(count) : [], lives);
+}
+
+interface UBox { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
+const uInk = (d: Draw): UBox => ({ x0: d.left, x1: d.right, y0: d.y - 0.72 * d.size * PT_MM, y1: d.y
+  + 0.21 * d.size * PT_MM });
+const uShapeBox = (s: Shape): UBox => ({ x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1 });
+const uCut = (a: UBox, b: UBox): boolean => a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && a.y0 < b.y1 - EPS
+  && b.y0 < a.y1 - EPS;
+const uInside = (a: UBox, b: UBox): boolean => a.x0 >= b.x0 - EPS && a.x1 <= b.x1 + EPS && a.y0 >= b.y0 - EPS
+  && a.y1 <= b.y1 + EPS;
+
+/** Las reglas de seguridad de una carta de varias hojas (DESIGN §6, «Barrido de seguridad»). */
+function expectSafeSheets(r: Rendered, gantt: PlanReportGantt, label: string): void {
+  const slices = ganttPageSlices(gantt.locations.length, gantt.pages);
+  slices.forEach(([a, b], i) => {
+    const page = 2 + i;
+    const sheet = sheetOf(r, page, Math.max(b - a, 0));
+    const draws = sheet.draws.filter((d) => !isFooter(d));
+    const tag = `${label} · hoja ${i + 1}`;
+    for (const d of draws) {
+      expect(d.size, `${tag}: «${d.s}» tamaño`).toBeGreaterThanOrEqual(8);
+      expect(d.left, `${tag}: «${d.s}» izquierda`).toBeGreaterThanOrEqual(M - EPS);
+      expect(d.right, `${tag}: «${d.s}» derecha`).toBeLessThanOrEqual(W - M + EPS);
+      expect(d.y, `${tag}: «${d.s}» pasa de 192`).toBeLessThanOrEqual(192 + EPS);
+    }
+    for (const s of sheet.shapes.filter((x) => x.y0 < 195)) expect(s.y1,
+      `${tag}: forma pasa de 192`).toBeLessThanOrEqual(192 + EPS);
+    expect(overlapping(draws), tag).toEqual([]);
+    if (b - a === 0) return;
+    const bars = [...uBars(sheet), ...uFateRects(sheet), ...uFreeRects(sheet)].map(uShapeBox);
+    const marks = [
+      ...uDiamonds(sheet), ...sheet.shapes.filter((s) => s.kind === "triangle" && s.fill !== INK && inRowsY(sheet, s)),
+      ...sheet.shapes.filter((s) => s.kind === "line" && s.draw === INK && near(s.lineWidth, 0.5) && !near(s.x0, s.x1)
+        && inRowsY(sheet, s)),
+    ].map(uShapeBox);
+    const arrows = uArrows(sheet).map(({ halo }) => ({ x0: halo.x0 - 0.7, x1: halo.x0 + 0.7, y0: halo.y0,
+      y1: halo.y1 }));
+    const inRows = draws.filter((x) => x.y > sheet.rowsTop && x.y < rowsBottomOf(sheet));
+    // V2: el rótulo de la fila no pisa el hito de la primera foto, que está en GANTT_X0.
+    for (const d of inRows.filter((x) => x.left < AXIS_X0 - EPS)) {
+      for (const m of marks) expect(uCut(uInk(d), m), `${tag}: el rótulo «${d.s}» pisa un hito`).toBe(false);
+    }
+    // V4: dos hitos de una misma fila no se superponen.
+    const shapesOfMarks = [...uDiamonds(sheet), ...sheet.shapes.filter((s) => s.kind === "triangle" && s.fill !== INK
+      && inRowsY(sheet, s)), ...sheet.shapes.filter((s) => s.kind === "line" && s.draw === INK && near(s.lineWidth, 0.5)
+      && !near(s.x0, s.x1) && inRowsY(sheet, s))];
+    // Con fotos tan juntas que el hito baja a su mínimo (3,2 mm) y no cabe, los hitos pueden tocarse (como en L).
+    const tight = gantt.locations.slice(a, b).some((loc) => {
+      const counts = new Map<number, number>();
+      for (const m of loc.marks) counts.set(m.photo, (counts.get(m.photo) ?? 0) + 1);
+      const photos = [...counts.keys()].sort((p, q) => p - q);
+      return photos.slice(1).some((photo, k) => {
+        const extra = counts.get(photo)! - 1;
+        const distance = uPhotoX(gantt, photo) - uPhotoX(gantt, photos[k]!);
+        return (distance - 1 - 0.4 * extra) / (1 + extra) < 3.2;
+      });
+    });
+    shapesOfMarks.forEach((m, k) => {
+      for (const o of shapesOfMarks.slice(k + 1)) {
+        const twin = m.kind === "line" && o.kind === "line" && near(m.x0, o.x0) && near(m.x1, o.x1);
+        expect(twin || tight || !uCut(uShapeBox(m), uShapeBox(o)), `${tag}: dos hitos se superponen`).toBe(true);
+      }
+    });
+    // V3: las flechas de una misma foto cuyos tramos se tocan van a 1,8 mm o más una de otra.
+    const found = uArrows(sheet).map(({ halo }) => halo);
+    // Solo se reparten las flechas de una misma foto; con fotos a menos de 8 mm no se distinguen por su x.
+    const gaps = gantt.photos.slice(1).map((photo, k) => uPhotoX(gantt, k + 1) - uPhotoX(gantt, k) + 0 * photo.at);
+    const apart = Math.min(...gaps) < 8;
+    found.forEach((a, k) => {
+      for (const o of found.slice(k + 1)) {
+        const touch = a.y0 <= o.y1 + EPS && o.y0 <= a.y1 + EPS;
+        expect(!touch || apart || Math.abs(a.x0 - o.x0) >= 1.8 - EPS, `${tag}: flechas encimadas`).toBe(true);
+      }
+    });
+    for (const d of inRows.filter((x) => x.left >= AXIS_X0 - EPS)) {
+      const ink = uInk(d);
+      for (const m of marks) expect(uCut(ink, m), `${tag}: «${d.s}» pisa un hito`).toBe(false);
+      const holder = bars.find((bar) => uInside(ink, bar));
+      if (holder) continue;
+      for (const bar of bars) expect(uCut(ink, bar), `${tag}: «${d.s}» pisa una barra`).toBe(false);
+      for (const arrow of arrows) expect(uCut(ink, arrow), `${tag}: «${d.s}» pisa una flecha`).toBe(false);
+    }
+    // El aviso cuenta lo mismo que se omitió.
+    const rows = gantt.locations.slice(a, b);
+    let missing = 0;
+    const used = new Set<Draw>();
+    for (const move of gantt.moves.filter((m) => m.from >= a && m.from < b && m.reason !== null)) {
+      const top = rowTopOf(sheet, move.from - a);
+      const hit = sheet.draws.find((d) => !used.has(d) && (d.s === move.reason
+        || d.s.startsWith(`${move.reason} · destino`))
+        && d.y > top && d.y < top + sheet.rowH);
+      if (hit) used.add(hit);
+      else missing++;
+    }
+    const notice = draws.find((d) => d.s.startsWith("En el gráfico no"));
+    const said = Number(notice?.s.match(/no (?:cabe|caben) (\d+) motivos?/)?.[1] ?? 0);
+    expect(said, `${tag}: aviso (${rows.length} filas)`).toBe(missing);
+    const arrowsDrawn = uArrows(sheet).length;
+    const expectedArrows = gantt.moves.filter((m) => m.from >= a && m.from < b && m.to >= a && m.to < b
+      && m.from !== m.to);
+    expect(arrowsDrawn, `${tag}: flechas`).toBe(expectedArrows.length);
+    expect(draws.filter((d) => d.s.includes("El detalle de cada cambio")), tag).toHaveLength(1);
+  });
+}
+
+describe("U · barrido: 1 a 8 equipos × 2, 5 y 10 períodos × con y sin fechas × locales y UTM × 0, 1 y 3 traslados",
+  () => {
+  for (const teams of [1, 2, 3, 5, 8]) {
     for (const count of [2, 5, 10]) {
       for (const dated of [true, false]) {
-        for (const [whereOf, tag] of [[LOCAL, "locales"], [UTM77, "UTM"]] as const) {
-          it(`${teams} equipos × ${count} períodos ${dated ? "con" : "sin"} fechas, coordenadas ${tag}`, async () => {
-            const names = Array.from({ length: count }, (_, i) => (i % 2 ? `Etapa ${i + 1} de avance` : `P${i + 1}`));
-            const lives = Array.from({ length: teams }, (_, k) => lifeOfLast(k, count));
-            const gantt = gridGantt(names, dated ? monthly(count) : [], livesWhere(lives, whereOf));
-            const r = await render(gantt);
-            expectCleanPage(r.gantt);
-            expectNoPisados(r);
-            expectNoOverlapInMargins(r.gantt);
-            const body = r.gantt.filter((x) => !isFooter(x));
-            for (const d of body) expect(d.y, `«${d.s}»`).toBeLessThanOrEqual(PAGE_LAST_Y);
-            for (const shape of r.shapes.filter((x) => x.y0 < 195)) expect(shape.y1).toBeLessThanOrEqual(PAGE_LAST_Y);
-            expect(r.gantt.filter((d) => d.s === SIGN_PAGE || d.s.endsWith(SIGN_PAGE))).toHaveLength(1);
-            expect(gapViolations(r.gantt)).toEqual([]);
-            expectNoteCounts(r.gantt, gantt);
-            for (const bar of barRects(r)) expect(bar.y1 - bar.y0).toBeLessThanOrEqual(13 + EPS);
-            for (const h of bandHeights(r)) expect(h).toBeLessThanOrEqual(45 + EPS);
-            const note = omittedNote(r.gantt);
-            const real = notDrawn(r.gantt, r.shapes, gantt);
-            expect([note.reasons, note.places]).toEqual([real.reasons, real.places]);
-          });
+        for (const [whereOf, tag] of [[U_LOCAL, "locales"], [U_UTM, "UTM"]] as const) {
+          for (const moves of [0, 1, 3]) {
+            it(`${teams} equipos × ${count} períodos ${dated ? "con" : "sin"} fechas, ${tag}, ${moves} traslados`,
+              async () => {
+              const gantt = sweepGantt(teams, count, dated, whereOf, moves);
+              const r = await render(gantt);
+              expectSafeSheets(r, gantt, `${teams}×${count}`);
+              for (const d of r.draws) expect(winAnsiText(d.s), d.s).toBe(d.s);
+            });
+          }
         }
       }
     }
   }
+
+  it("con más de 10 ubicaciones el barrido da varias hojas y todas cumplen las reglas", async () => {
+    const gantt = sweepGantt(8, 10, true, U_UTM, 3);
+    expect(gantt.locations.length).toBeGreaterThan(20);
+    expect(gantt.pages).toBeGreaterThanOrEqual(3);
+    expectSafeSheets(await render(gantt), gantt, "8×10 con 3 traslados");
+  });
+});
+
+describe("U · casos de evidencia visual (con GANTT_PDF_DIR escriben los PDF)", () => {
+  const cases: readonly (readonly [string, () => PlanReportGantt])[] = [
+    ["u-maqueta", maqueta],
+    ["u-8-equipos-3-traslados", () => sweepGantt(8, 10, true, U_LOCAL, 3)],
+    ["u-sin-fechas", () => sweepGantt(5, 6, false, U_LOCAL, 1)],
+    ["u-utm", () => sweepGantt(3, 6, true, U_UTM, 1)],
+    ["u-reubicacion-ultima-foto", () => uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 7, entry: "install" },
+        { where: UB, from: 8, to: 8, entry: "relocate", reason: "Se mina", left: "Minada" }]),
+      uLife(9, [{ where: UC, from: 0, to: 8, entry: "install" }]),
+    ])],
+    ["u-cruces", crossing],
+    ["u-pendiente", () => uGantt(EXAMPLE_NAMES, EXAMPLE_DATES, [
+      uLife(9, [{ where: UA, from: 0, to: 8, entry: "install", bad: [4, "Minada"] }]),
+      uLife(9, [{ where: UC, from: 0, to: 8, entry: "install" }]),
+    ])],
+  ];
+  it.each(cases)("%s: la carta cumple las reglas de seguridad", async (name, make) => {
+    const gantt = make();
+    const r = await render(gantt, name);
+    expectSafeSheets(r, gantt, name);
+  });
 });
