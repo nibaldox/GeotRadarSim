@@ -13,6 +13,12 @@ export interface PlanGanttStep {
   readonly installed: boolean;
   readonly operational: boolean;
   readonly milestone: PlanGanttMilestoneKind | null;
+  /** «E 1 591,3 · N 1 200,0» si el equipo está instalado en una posición finita; si no, `null` o ausente. */
+  readonly where?: string | null;
+  /** Estado de la posición («Minada») si el equipo está instalado y no operativo; si no, `null` o ausente. */
+  readonly statusText?: string | null;
+  /** Motivo corto de la reubicación, solo en el paso `relocate`; si no, `null` o ausente. */
+  readonly reason?: string | null;
 }
 export interface PlanGanttInput {
   readonly periods: readonly { readonly name: string; readonly date: string | null }[];
@@ -37,10 +43,16 @@ export interface PlanReportGanttBar {
   /** 1, 2, …: «Posición k» del equipo. */
   readonly position: number;
   readonly muted: boolean;
+  /** Las coordenadas del primer paso del tramo; `null` si no las hay. */
+  readonly where: string | null;
+  /** El estado de la posición del primer paso; solo lo tienen las barras tenues, en las demás es `null`. */
+  readonly statusText: string | null;
 }
 export interface PlanReportGanttMilestone {
   readonly photo: number;
   readonly kind: PlanGanttMilestoneKind;
+  /** El motivo corto del paso; solo es distinto de `null` en `relocate`. */
+  readonly reason: string | null;
 }
 export interface PlanReportGanttRow {
   readonly label: string;
@@ -112,17 +124,23 @@ function rawBars(steps: readonly PlanGanttStep[]): PlanReportGanttBar[] {
     if (isNewPosition(step)) position++;
     // Un paso instalado sin `install` ni `relocate` previos abre la «Posición 1».
     if (step.installed && position === 0) position = 1;
-    if (step.installed && i < steps.length - 1) bars.push({ from: i, to: i + 1, position, muted: !step.operational });
+    if (step.installed && i < steps.length - 1) {
+      const muted = !step.operational;
+      const statusText = muted ? step.statusText ?? null : null;
+      bars.push({ from: i, to: i + 1, position, muted, where: step.where ?? null, statusText });
+    }
   });
   return bars;
 }
 
-/** Funde los tramos contiguos con igual posición e igual estado tenue. */
+/** Funde los tramos contiguos con igual posición, estado tenue, texto de estado y coordenadas. */
 function mergeBars(bars: readonly PlanReportGanttBar[]): PlanReportGanttBar[] {
   const merged: PlanReportGanttBar[] = [];
   for (const bar of bars) {
     const last = merged[merged.length - 1];
-    if (last && last.to === bar.from && last.position === bar.position && last.muted === bar.muted) {
+    const same = last && last.to === bar.from && last.position === bar.position && last.muted === bar.muted
+      && last.statusText === bar.statusText && last.where === bar.where;
+    if (last && same) {
       merged[merged.length - 1] = { ...last, to: bar.to };
     } else {
       merged.push(bar);
@@ -134,7 +152,7 @@ function mergeBars(bars: readonly PlanReportGanttBar[]): PlanReportGanttBar[] {
 function milestonesOf(steps: readonly PlanGanttStep[]): PlanReportGanttMilestone[] {
   const milestones: PlanReportGanttMilestone[] = [];
   steps.forEach((step, photo) => {
-    if (step.milestone !== null) milestones.push({ photo, kind: step.milestone });
+    if (step.milestone !== null) milestones.push({ photo, kind: step.milestone, reason: step.reason ?? null });
   });
   return milestones;
 }

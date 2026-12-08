@@ -207,6 +207,11 @@ const REASON: Partial<Record<PlanRadarStatus, string>> = {
   NO_DATA: "la posición queda sin datos",
   OUTSIDE: "la posición queda fuera del terreno",
 };
+/** Motivo corto de una reubicación, bajo su rombo en la carta Gantt; dice lo mismo que `REASON`. */
+const GANTT_REASON: Partial<Record<PlanRadarStatus, string>> = {
+  MINED: "Se mina", FILLED: "Cubierta por relleno", NO_DATA: "Sin datos", OUTSIDE: "Fuera del terreno",
+};
+const GANTT_REASON_PLANNED = "Cambio planificado";
 const UNRESOLVED: Partial<Record<PlanRadarStatus, string>> = {
   MINED: "la posición queda minada",
   FILLED: "la posición queda cubierta por relleno",
@@ -232,6 +237,11 @@ type Point = { x: number; y: number };
 const position = (placement: PlanPlacement): Point | null => {
   if (placement.kind !== "installed") return null;
   return isFinite_(placement.x) && isFinite_(placement.y) ? { x: placement.x, y: placement.y } : null;
+};
+/** Las coordenadas de una barra de la carta Gantt («E 1 591,3 · N 1 200,0»); `null` sin posición finita. */
+const ganttWhere = (placement: PlanPlacement): string | null => {
+  const p = position(placement);
+  return p ? `E ${formatPlanCoord(p.x)} · N ${formatPlanCoord(p.y)}` : null;
 };
 const where = (p: Point | null): string =>
   p ? `Este ${formatPlanCoord(p.x)}, Norte ${formatPlanCoord(p.y)}` : `Este ${NO_DATA_TEXT}, Norte ${NO_DATA_TEXT}`;
@@ -337,6 +347,8 @@ interface TimelineStep {
   readonly relocation: boolean;
   /** Lo mismo que dice `event`, para la carta Gantt: una sola clasificación. */
   readonly milestone: PlanGanttMilestoneKind | null;
+  /** El motivo corto de la reubicación (misma clasificación que `event`); `null` en los demás pasos. */
+  readonly ganttReason: string | null;
 }
 
 /** Instalar, reubicar, retirar, o posición que deja de servir sin reubicación. */
@@ -350,23 +362,27 @@ function timelineStep(
   if (placement.kind === "not_installed") {
     const retired = before?.kind === "installed";
     const event = retired ? `${radarLabel}: retirar en «${period.name}»` : null;
-    return { cell: SHORT.NOT_INSTALLED, event, relocation: false, milestone: retired ? "retire" : null };
+    return {
+      cell: SHORT.NOT_INSTALLED, event, relocation: false, milestone: retired ? "retire" : null, ganttReason: null,
+    };
   }
   if (newLocation && before?.kind === "installed") {
-    const reason = REASON[planRadarStatus(before, terrain, threshold).status] ?? "cambio planificado";
+    const beforeStatus = planRadarStatus(before, terrain, threshold).status;
+    const reason = REASON[beforeStatus] ?? "cambio planificado";
     return {
       cell: "Reubicar", relocation: true, milestone: "relocate",
       event: `${radarLabel}: reubicar antes de «${period.name}» (${reason}) → ${where(here)}`,
+      ganttReason: GANTT_REASON[beforeStatus] ?? GANTT_REASON_PLANNED,
     };
   }
   if (newLocation) {
     const event = `${radarLabel}: instalar en «${period.name}» → ${where(here)}`;
-    return { cell: "Instalar", event, relocation: false, milestone: "install" };
+    return { cell: "Instalar", event, relocation: false, milestone: "install", ganttReason: null };
   }
   const unusable = UNRESOLVED[view.status];
   const pending = !!unusable && (!previousView || previousView.status === "OPERATIONAL");
   return {
-    cell: SHORT[view.status], relocation: false, milestone: pending ? "pending" : null,
+    cell: SHORT[view.status], relocation: false, milestone: pending ? "pending" : null, ganttReason: null,
     event: pending ? `${radarLabel}: ${unusable} en «${period.name}»; falta planificar su reubicación` : null,
   };
 }
@@ -422,6 +438,9 @@ function buildTimeline(input: PlanReportInput): BuiltTimeline {
         installed: placement.kind === "installed",
         operational: view.status === "OPERATIONAL",
         milestone: step.milestone,
+        where: ganttWhere(placement),
+        statusText: placement.kind === "installed" && view.status !== "OPERATIONAL" ? SHORT[view.status] : null,
+        reason: step.ganttReason,
       });
       if (step.event !== null) events.push(step.event);
       if (step.relocation) relocations++;
