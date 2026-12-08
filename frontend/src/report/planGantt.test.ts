@@ -1276,6 +1276,39 @@ describe("modelo por ubicación: el plan de la maqueta (5 equipos, 6 ubicaciones
     expect(g.moves).toEqual([{ team: 1, photo: 8, from: 2, to: 1, reason: "Cambio planificado" }]);
   });
 
+  it("N1: un paso operativo con `statusText` escrito corta la racha del rayado", () => {
+    // Fotos 1 y 2 operativas con «Minada» escrito (dato sobrante); deja de servir en la 3 y se deja en la 4.
+    const steps = blank();
+    stayIn(steps, U1, 0, 3, "install");
+    steps[1] = at(U1, null, { statusText: "Minada" });
+    steps[2] = at(U1, null, { statusText: "Minada" });
+    steps[3] = at(U1, "pending", { operational: false, statusText: "Minada" });
+    stayIn(steps, U2, 4, 8, "relocate", { reason: "Se mina", leftStatus: "Minada" });
+    expect(fatesOf(steps)).toEqual([{ from: 4, to: 8, since: 3, text: "Minada en T3", short: "Minada" }]);
+  });
+
+  it("N5: −964,5 y −965,2 en el mismo punto comparten la fila «Cota -965 m»", () => {
+    const mk = (cota: number, from: number, to: number): PlanGanttStep[] => {
+      const steps = blank();
+      for (let i = from; i <= to; i++) steps[i] = { ...at(U1, i === from ? "install" : null), cota };
+      return steps;
+    };
+    const g = build(mk(-964.5, 0, 3), mk(-965.2, 4, 8));
+    expect(g.locations.map((l) => l.name)).toEqual(["Cota -965 m"]);
+    expect(g.locations[0]!.stays.map((st) => st.team)).toEqual([0, 1]);
+  });
+
+  it("N6c: una cota nula y una cota 0 en el mismo punto van en dos filas", () => {
+    const mk = (cota: number | null, from: number, to: number): PlanGanttStep[] => {
+      const steps = blank();
+      for (let i = from; i <= to; i++) steps[i] = { ...at(U1, i === from ? "install" : null), cota };
+      return steps;
+    };
+    const g = build(mk(null, 0, 3), mk(0, 4, 8));
+    expect(g.locations.map((l) => l.name)).toEqual([null, "Cota 0 m"]);
+    expect(g.locations.map((l) => l.stays.map((st) => st.team))).toEqual([[0], [1]]);
+  });
+
   it("la escala «uniform» no trae duraciones", () => {
     const uniform = buildPlanGantt({
       periods: NAMES.map((name) => ({ name, date: null })),

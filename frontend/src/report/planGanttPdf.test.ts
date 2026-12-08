@@ -16,7 +16,7 @@ import {
   GANTT_HEAD_CLEAR, GANTT_HEAD_WIDTH, GANTT_MARK_CLEARANCE_SHRUNK, GANTT_MARK_GAP, GANTT_MARK_MIN_SHRUNK,
   buildPlanGantt, ganttMarkRoom, ganttPageSlices,
 } from "./planGantt";
-import type { PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt } from "./planGantt";
+import type { PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt, PlanReportGanttMove } from "./planGantt";
 import { generatePlanReportPdf, winAnsiText } from "./planPdf";
 import type { PlanReportModel, PlanReportPeriod } from "./planReport";
 import type { ReportModel, ReportRaster } from "./types";
@@ -2960,6 +2960,321 @@ describe("U · casos de evidencia visual (con GANTT_PDF_DIR escriben los PDF)", 
     const gantt = make();
     const r = await render(gantt, name);
     expectSafeSheets(r, gantt, name);
+  });
+});
+
+/** Un día en formato ISO, a partir del 1 de enero de 2027. */
+const dayStr = (n: number): string => new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10);
+/** Una ubicación escrita a mano: el equipo se instala en la foto `from` (0 si falta) y la cota es 900 + su número. */
+interface HandRow {
+  readonly from?: number;
+  readonly cota?: number | null;
+}
+/**
+ * Una carta armada a mano: una ubicación por fila, instalada desde su foto, y los traslados tal cual, sin que los pasos
+ * de los equipos los expliquen. Sirve para colocar flechas y hitos en la x que se quiera.
+ */
+function handGantt(
+  days: readonly number[], rows: readonly HandRow[], moves: readonly PlanReportGanttMove[],
+): PlanReportGantt {
+  const lives = rows.map((row, k) => uLife(days.length, [{
+    where: `E ${1000 + k * 100},0 · N 500,0`, from: row.from ?? 0, to: days.length - 1, entry: "install" as const,
+    cota: row.cota === undefined ? 900 + k : row.cota,
+  }]));
+  const built = uGantt(days.map((_, i) => `F${i + 1}`), days.map(dayStr), lives);
+  return { ...built, moves };
+}
+/** Con 2 350 días entre la primera foto y la última, cada día son 0,1 mm del eje. */
+const MM_DAY = 0.1;
+const DAYS = 2350;
+
+interface ChainOpts {
+  /** Una hoja de 3 filas (el destino se cruza con un hito) o dos hojas de 5 (el destino está en la segunda). */
+  readonly sheets: 1 | 2;
+  readonly reason: string | null;
+  /** El día de la foto del traslado con rótulo (de la x = 46 + 0,1 · día). */
+  readonly day?: number;
+  /** El aire que se deja a cada lado de la flecha, entre dos flechas ajenas sin texto que cierran el lugar. */
+  readonly room?: number;
+  /** El destino no tiene cota y la fila no tiene nombre. */
+  readonly nameless?: boolean;
+}
+/** Un traslado con rótulo (flecha corta) con `room` mm libres a cada lado, entre dos flechas ajenas sin motivo. */
+function chainGantt({ sheets, reason, day = 1100, room, nameless = false }: ChainOpts): PlanReportGantt {
+  const gap = room === undefined ? 30 : Math.round((room + 3) / MM_DAY);
+  const days = [0, day - gap, day, day + gap, DAYS];
+  if (sheets === 1) {
+    const moves: PlanReportGanttMove[] = [{ team: 2, photo: 2, from: 2, to: 0, reason }];
+    // Las flechas ajenas suben de la fila 2 a la 1 y cierran, a cada lado, el lugar sobre la barra de origen.
+    if (room !== undefined) {
+      moves.push({ team: 2, photo: 1, from: 2, to: 1, reason: null });
+      moves.push({ team: 2, photo: 3, from: 2, to: 1, reason: null });
+    }
+    // La foto del traslado lleva un hito en la fila 1: la flecha larga pasaría por él y por eso lleva rótulo.
+    return handGantt(days, [{ cota: nameless ? null : 900 }, { from: 2 }, {}], moves);
+  }
+  const moves: PlanReportGanttMove[] = [{ team: 2, photo: 2, from: 2, to: 7, reason }];
+  // Las flechas ajenas bajan de la fila 1 a la 3 y cruzan la fila 2, bajo su barra.
+  if (room !== undefined) {
+    moves.push({ team: 1, photo: 1, from: 1, to: 3, reason: null });
+    moves.push({ team: 1, photo: 3, from: 1, to: 3, reason: null });
+  }
+  const rows: HandRow[] = Array.from({ length: 10 }, (_, k) => (k === 7 && nameless ? { cota: null } : {}));
+  return handGantt(days, rows, moves);
+}
+/** Lo que dibuja la carta del caso: la hoja, sus textos de traslado, la x de la flecha del rótulo y el aviso. */
+async function chainTexts(opts: ChainOpts) {
+  const g = chainGantt(opts);
+  const r = await render(g);
+  const sheet = sheetOf(r, 2, opts.sheets === 1 ? 3 : 5);
+  const texts = moveTextsOf(sheet);
+  return { g, r, sheet, texts, names: texts.map((d) => d.s), x: uPhotoX(g, 2), notice: noticeCount(sheet) };
+}
+/** El aire para que el texto `k` de la cadena sea el primero que cabe: a medio camino entre su ancho y el anterior. */
+const roomFor = (widths: readonly number[], k: number): number => (widths[k]! + widths[k - 1]!) / 2;
+
+describe("Y3 · la cadena de textos de un traslado con rótulo, texto por texto", () => {
+  const SAME = (dest: string): string[] => ["Se mina · pasa a " + dest, "Pasa a " + dest, "Se mina"];
+  const OTHER = (dest: string): string[] => [
+    `Se mina · pasa a ${dest}, pág. 3`, `Pasa a ${dest}, pág. 3`, "Pasa a la pág. 3"];
+
+  it("N03: en la misma hoja prueba «motivo · pasa a destino», después «Pasa a destino» y al final el motivo solo",
+    async () => {
+    const control = await chainTexts({ sheets: 1, reason: "Se mina" });
+    expect(control.names).toEqual(["Se mina · pasa a Cota 900 m"]);
+    const size = ganttReasonSize(control.sheet.rowH);
+    const chain = SAME("Cota 900 m");
+    const widths = chain.map((text) => measure(text, size));
+    expect(widths[0]!).toBeGreaterThan(widths[1]!);
+    expect(widths[1]!).toBeGreaterThan(widths[2]!);
+    for (const k of [1, 2]) {
+      const t = await chainTexts({ sheets: 1, reason: "Se mina", room: roomFor(widths, k) });
+      expect(t.names, `texto ${k + 1} de la cadena`).toEqual([chain[k]]);
+      expect(t.notice).toBe(0);
+      // Va a la izquierda de su flecha corta, a 1,3 mm del eje más el relleno del parche.
+      expect(t.texts[0]!.right).toBeCloseTo(t.x - GANTT_HEAD_CLEAR - PATCH_PAD, 2);
+    }
+  });
+
+  it("N13: en otra hoja prueba «motivo · pasa a destino, pág. N», «Pasa a destino, pág. N» y «Pasa a la pág. N»",
+    async () => {
+    const control = await chainTexts({ sheets: 2, reason: "Se mina" });
+    expect(control.names).toEqual(["Se mina · pasa a Cota 907 m, pág. 3"]);
+    const size = ganttReasonSize(control.sheet.rowH);
+    const chain = OTHER("Cota 907 m");
+    const widths = chain.map((text) => measure(text, size));
+    expect(widths[0]!).toBeGreaterThan(widths[1]!);
+    expect(widths[1]!).toBeGreaterThan(widths[2]!);
+    for (const k of [1, 2]) {
+      const t = await chainTexts({ sheets: 2, reason: "Se mina", room: roomFor(widths, k) });
+      expect(t.names, `texto ${k + 1} de la cadena`).toEqual([chain[k]]);
+      expect(t.notice).toBe(0);
+      expect(t.texts[0]!.right).toBeCloseTo(t.x - GANTT_HEAD_CLEAR - PATCH_PAD, 2);
+    }
+    // Con menos aire que el último texto, el traslado queda con su flecha y el aviso lo cuenta.
+    const none = await chainTexts({ sheets: 2, reason: "Se mina", room: widths[2]! - 1 });
+    expect(none.names).toEqual([]);
+    expect(none.notice).toBe(1);
+  });
+
+  it("N14: sin lugar a la izquierda de su flecha corta, el traslado con rótulo prueba el lado derecho", async () => {
+    // La flecha queda a 10 mm del eje: a su izquierda ningún texto de la cadena cabe antes de GANTT_X0.
+    const t = await chainTexts({ sheets: 1, reason: "Se mina", day: 100 });
+    expect(t.names).toEqual(["Se mina · pasa a Cota 900 m"]);
+    expect(t.notice).toBe(0);
+    expect(t.texts[0]!.left).toBeCloseTo(t.x + GANTT_HEAD_CLEAR + PATCH_PAD, 2);
+    const other = await chainTexts({ sheets: 2, reason: "Se mina", day: 100 });
+    expect(other.names).toEqual(["Se mina · pasa a Cota 907 m, pág. 3"]);
+    expect(other.texts[0]!.left).toBeCloseTo(other.x + GANTT_HEAD_CLEAR + PATCH_PAD, 2);
+  });
+
+  it("N22 y N25: un traslado con rótulo sin motivo no escribe «null»: dice «Pasa a destino» (y la página)",
+    async () => {
+    const same = await chainTexts({ sheets: 1, reason: null });
+    expect(same.names).toEqual(["Pasa a Cota 900 m"]);
+    const other = await chainTexts({ sheets: 2, reason: null });
+    expect(other.names).toEqual(["Pasa a Cota 907 m, pág. 3"]);
+    for (const t of [same, other]) {
+      expect(t.r.draws.some((d) => /null/.test(d.s))).toBe(false);
+      expect(t.notice).toBe(0);
+    }
+  });
+
+  it("N12: el destino sin nombre (sin cota) es «otra ubicación», en la misma hoja y en otra", async () => {
+    const same = await chainTexts({ sheets: 1, reason: "Se mina", nameless: true });
+    expect(same.names).toEqual(["Se mina · pasa a otra ubicación"]);
+    const sameNull = await chainTexts({ sheets: 1, reason: null, nameless: true });
+    expect(sameNull.names).toEqual(["Pasa a otra ubicación"]);
+    const other = await chainTexts({ sheets: 2, reason: "Se mina", nameless: true });
+    expect(other.names).toEqual(["Se mina · pasa a otra ubicación, pág. 3"]);
+    const otherNull = await chainTexts({ sheets: 2, reason: null, nameless: true });
+    expect(otherNull.names).toEqual(["Pasa a otra ubicación, pág. 3"]);
+  });
+
+  it("N02: un traslado a una hoja anterior sale con su flecha corta hacia arriba y su texto sobre la barra",
+    async () => {
+    const g = twoSheets();
+    const sheet2 = sheetOf(await render(g), 3, 6);
+    const barH = uBars(sheet2)[0]!.y1 - uBars(sheet2)[0]!.y0;
+    // El Equipo 7 sale de la fila 7 (la segunda de la hoja 2) hacia la fila 5, que está en la hoja 1.
+    const [arrow] = uArrows(sheet2);
+    expect(uArrows(sheet2)).toHaveLength(1);
+    const originTop = rowMid(sheet2, 1) - barH / 2;
+    expect(arrow!.halo.y1).toBeCloseTo(originTop, 4);
+    expect(arrow!.halo.y0).toBeCloseTo(originTop - 3.5, 4);
+    expect(arrow!.head.y0).toBeCloseTo(arrow!.halo.y0, 4);
+    const [d] = uTextsOf(sheet2, "Cubierta por relleno · pasa a Cota 989 m, pág. 2");
+    expect(d).toBeDefined();
+    expect(d!.y).toBeLessThan(originTop);
+  });
+});
+
+describe("Y3 · textos de barra, de rayado y de «Libre» entre flechas", () => {
+  /** Lo que apartan los textos de una flecha: la mitad del halo y 0,3 mm. */
+  const TEXT_CLEAR = 0.7 + 0.3;
+
+  it("N10: el texto de la barra va centrado en el más ancho de sus tramos libres, a 1 mm de la flecha", async () => {
+    const g = b3Texto();
+    const sheet = sheetOf(await render(g), 2, 3);
+    const [arrow] = uArrows(sheet);
+    const [text] = sheet.draws.filter((d) => /^Equipo 2/.test(d.s) && d.y > rowTopOf(sheet, 1)
+      && d.y < rowTopOf(sheet, 2));
+    // A su izquierda queda el tramo de la instalación (más corto, por el hito); a su derecha, hasta el final.
+    const right = [arrow!.halo.x0 + TEXT_CLEAR, uPhotoX(g, 2)] as const;
+    expect((text!.left + text!.right) / 2).toBeCloseTo((right[0] + right[1]) / 2, 1);
+    expect(text!.left).toBeGreaterThanOrEqual(right[0] - EPS);
+  });
+
+  /** Una fila libre (U2: se retira en la foto 1 y otro equipo llega en la 4) con dos flechas ajenas que la cruzan. */
+  function freeGantt(width: number): PlanReportGantt {
+    const mm = (n: number): number => Math.round(n / MM_DAY);
+    const p1 = 300;
+    const pa = p1 + mm(width);
+    const pb = pa + mm(width);
+    const p4 = pb + mm(width + 2);
+    const loc = (k: number): string => `E ${1000 + k * 100},0 · N 500,0`;
+    const lives = [
+      uLife(6, [{ where: loc(0), from: 0, to: 5, entry: "install" }]),
+      uLife(6, [{ where: loc(1), from: 0, to: 0, entry: "install" }], 1),
+      uLife(6, [{ where: loc(1), from: 4, to: 5, entry: "install" }]),
+      uLife(6, [{ where: loc(2), from: 0, to: 5, entry: "install" }]),
+    ];
+    const built = uGantt(["A", "B", "C", "D", "E", "F"], [0, p1, pa, pb, p4, DAYS].map(dayStr), lives);
+    const moves: PlanReportGanttMove[] = [
+      { team: 0, photo: 2, from: 0, to: 2, reason: null }, { team: 0, photo: 3, from: 0, to: 2, reason: null },
+    ];
+    return { ...built, moves };
+  }
+  const libreOf = (sheet: USheet): Draw[] => uTextsOf(sheet, "Libre").filter((d) => d.y > sheet.rowsTop
+    && d.y < rowsBottomOf(sheet));
+
+  it("N21: «Libre» esquiva las flechas que cruzan su rectángulo y se centra en el tramo libre más ancho", async () => {
+    const wide = measure("Libre", 9) + 5;
+    const g = freeGantt(wide);
+    expect(g.locations.map((l) => l.free.length)).toEqual([0, 1, 0]);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 3);
+    const [a, b] = uArrows(sheet).map(({ halo }) => halo.x0).sort((p, q) => p - q);
+    expect(uArrows(sheet)).toHaveLength(2);
+    expect(libreOf(sheet)).toHaveLength(1);
+    const [libre] = libreOf(sheet);
+    // Entre las dos flechas: el tramo más ancho, no el centro del rectángulo (que está a 1 mm de él).
+    expect((libre!.left + libre!.right) / 2).toBeCloseTo((a! + b!) / 2, 1);
+    expect(libre!.left).toBeGreaterThanOrEqual(a! + TEXT_CLEAR - EPS);
+    expect(libre!.right).toBeLessThanOrEqual(b! - TEXT_CLEAR + EPS);
+  });
+
+  it("N09: el tramo libre deja 0,3 mm más que medio halo a cada lado: entre flechas muy juntas «Libre» no se escribe",
+    async () => {
+    // El tramo entre las flechas mide `width − 2` mm y «Libre» pide 2 mm más de aire: con `width = Libre + 3,7` no cabe
+    // (sin los 0,3 mm de cada lado, sí cabría).
+    const g = freeGantt(measure("Libre", 9) + 3.7);
+    const sheet = sheetOf(await render(g), 2, 3);
+    expect(uArrows(sheet)).toHaveLength(2);
+    expect(libreOf(sheet)).toHaveLength(0);
+  });
+});
+
+describe("Y3 · flechas: cruce de hitos, reparto en el margen izquierdo y holgura del motivo", () => {
+  it("N08: la flecha que pasa a menos de medio halo del borde de un hito ajeno va con rótulo", async () => {
+    // La fila 1 tiene un hito en la foto 1; la flecha de la foto 2 cae a 0,35 mm del borde de ese hito: su línea no lo
+    // toca, pero su halo (0,7 mm de cada lado) sí.
+    const build = (offset: number): PlanReportGantt => handGantt([0, 800, 800 + offset, DAYS], [{}, { from: 1 }, {}],
+      [{ team: 0, photo: 2, from: 0, to: 2, reason: "Se mina" }]);
+    const probe = sheetOf(await render(build(30)), 2, 3);
+    const mark = uDiamonds(probe)[0]!.x1 - uDiamonds(probe)[0]!.x0;
+    const offset = Math.round((mark / 2 + 0.35) / MM_DAY);
+    const g = build(offset);
+    const gap = uPhotoX(g, 2) - uPhotoX(g, 1) - mark / 2;
+    expect(gap).toBeGreaterThan(0.2);
+    expect(gap).toBeLessThan(0.5);
+    const sheet = sheetOf(await render(g), 2, 3);
+    const [arrow] = uArrows(sheet);
+    expect(uArrows(sheet)).toHaveLength(1);
+    expect(arrow!.halo.y1 - arrow!.halo.y0).toBeCloseTo(3.5, 4);
+    expect(uTextsOf(sheet, "Se mina · pasa a Cota 902 m")).toHaveLength(1);
+  });
+
+  it("N18: dos flechas de la primera foto se corren a la derecha para quedar a 0,5 mm del eje del lado izquierdo",
+    async () => {
+    const g = handGantt([0, 1000, DAYS], [{}, {}], [
+      { team: 0, photo: 0, from: 0, to: 1, reason: "Se mina" },
+      { team: 1, photo: 0, from: 1, to: 0, reason: "Cambio planificado" },
+    ]);
+    const sheet = sheetOf(await render(g), 2, 2);
+    const xs = uArrows(sheet).map(({ halo }) => halo.x0).sort((a, b) => a - b);
+    expect(xs).toHaveLength(2);
+    expect(xs[0]!).toBeCloseTo(AXIS_X0 + 0.5, 4);
+    expect(xs[1]! - xs[0]!).toBeCloseTo(1.8, 4);
+  });
+
+  it("N24: el motivo deja 0,5 mm de aire a la línea de una flecha ajena, y prueba el otro lado si no los tiene",
+    async () => {
+    // La flecha ajena, sin motivo, sale 0,35 mm antes que la propia: el parche del motivo a la izquierda de la propia
+    // quedaría a 0,25 mm de su línea.
+    const days = [0, 2000, 2007, 4700];
+    const g = handGantt(days, [{}, {}], [
+      { team: 1, photo: 1, from: 0, to: 1, reason: null }, { team: 0, photo: 2, from: 0, to: 1, reason: "Se mina" },
+    ]);
+    const x = uPhotoX(g, 2);
+    expect(x - uPhotoX(g, 1)).toBeCloseTo(0.35, 2);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 2);
+    const [d] = uTextsOf(sheet, "Se mina");
+    expect(d).toBeDefined();
+    expect(d!.left).toBeCloseTo(x + 1.2, 3);
+    for (const patch of uPatches(sheet)) {
+      for (const { shaft } of uArrowParts(sheet)) expect(uCut(uShapeBox(patch), shaft)).toBe(false);
+    }
+  });
+});
+
+describe("Y3 · la llegada desde otra hoja que choca no se dibuja", () => {
+  it("N26: «Viene de la pág. 2» que no cabe entre el margen y su rombo se omite, sin contarla", async () => {
+    const early = [0, 40, 60, 2350].map(dayStr);
+    const base = twoSheets();
+    const filler = (k: number) => uLife(4, [{ where: `E ${k},0 · N 1,0`, from: 0, to: 3, entry: "install" }]);
+    const g = uGantt(["A", "B", "C", "D"], early, [
+      ...[0, 1, 2, 3, 4].map(filler),
+      uLife(4, [{ where: UB, from: 0, to: 1, entry: "install" },
+        { where: UC, from: 2, to: 3, entry: "relocate", reason: "Se mina" }]),
+      uLife(4, [{ where: UD, from: 0, to: 1, entry: "install" },
+        { where: UB, from: 2, to: 2, entry: "relocate", reason: "Cubierta por relleno" },
+        { where: UE, from: 3, to: 3, entry: "relocate", reason: "Fuera del terreno" }]),
+      ...[7, 8, 9].map(filler),
+    ]);
+    expect(g.pages).toBe(base.pages);
+    const r = await render(g);
+    const sheet2 = sheetOf(r, 3, 6);
+    // La llegada existe (hay un rombo de llegada a la hoja 2 en la foto 2) pero a su izquierda no hay lugar.
+    expect(g.moves.some((m) => m.photo === 2 && m.from < 6 && m.to >= 6)).toBe(true);
+    expect(uPhotoX(g, 2) - AXIS_X0).toBeLessThan(10);
+    // Solo la llegada de la foto 3, junto al borde derecho, cabe a la izquierda de su rombo.
+    const arrivals = sheet2.draws.filter((d) => /^Viene de la pág/.test(d.s));
+    expect(arrivals).toHaveLength(1);
+    expect(arrivals[0]!.right).toBeGreaterThan(uPhotoX(g, 3) - 10);
+    for (const d of sheet2.draws) expect(d.left, `«${d.s}»`).toBeGreaterThanOrEqual(M - EPS);
+    expect(noticeCount(sheet2)).toBe(0);
   });
 });
 
