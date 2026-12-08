@@ -160,8 +160,8 @@ function fingerprint(text: string): string {
 }
 const rightEdge = (d: Draw): string => `${d.right.toFixed(1)} mm (p${d.page}, ${d.size} pt) «${d.s.slice(0, 40)}»`;
 const names = (n: string): string[] => [n, n, n];
-const BASELINE_COUNT = 282;
-const BASELINE_FINGERPRINT = "ddb6fea1507e2";
+const BASELINE_COUNT = 285;
+const BASELINE_FINGERPRINT = "196683818e7fec";
 const W60 = "W".repeat(60);
 
 describe("F5 · B-L2-05: el PDF recorta con «…» lo que no cabe", () => {

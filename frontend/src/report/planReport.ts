@@ -508,9 +508,10 @@ function buildAnnex(
       "Un pin de color marca un equipo; si su posición ya no sirve en ese período, se dibuja con trazo suave.",
       "Una × gris marca la posición que tenía un equipo en el período anterior y que dejó de servir.",
       "El contorno negro es el área a monitorear. Las coordenadas están en metros y el norte queda arriba.",
-      "En la carta Gantt, cada barra es el tiempo que un equipo pasa en una posición y el tramo claro indica que esa "
-        + "posición ya no sirve. Un rombo de color marca una instalación, un rombo oscuro una reubicación, la × un "
-        + "retiro y el triángulo una reubicación que falta planificar."] },
+      "En la carta Gantt, cada barra es el tiempo que un equipo pasa en una posición y lleva sus coordenadas. El "
+        + "tramo claro indica que esa posición ya no sirve y dice por qué. Un rombo de color marca una instalación, "
+        + "un rombo oscuro una reubicación, con su motivo debajo, la × un retiro y el triángulo una reubicación que "
+        + "falta planificar."] },
     { title: "Definiciones", paragraphs: [
       "Cota de instalación: altura del terreno en la posición del equipo cuando se instaló.",
       "Umbral de minado: cuánto puede cambiar la altura del terreno respecto de la cota de instalación antes de que "

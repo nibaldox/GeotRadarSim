@@ -373,6 +373,7 @@ bar of a radar MUST run from one snapshot to the next while the radar occupies t
 snapshot where the radar is not operational MUST be drawn faded. Installing, relocating, retiring and "falta planificar
 la reubicación" MUST be marked with the same classification as "Qué pasa y cuándo". The page MUST use only lines,
 rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let text overlap or leave the margins. The
+page MUST be legible when projected: it MUST say when, where and why each radar is installed, relocated or retired. The
 "Informe para reunión" MUST NOT change.
 
 #### Scenario: Complete dates in order
@@ -409,3 +410,53 @@ rectangles, polygons and text, MUST NOT use text under 8 pt and MUST NOT let tex
 - WHEN the PDF is exported
 - THEN the Gantt page MUST exist and show only the milestones
 - AND it MUST say "El plan tiene un solo período: la carta Gantt necesita al menos dos para dibujar tramos."
+
+#### Scenario: Coordinates on the bars
+
+- GIVEN a radar installed in a position
+- WHEN the PDF is exported
+- THEN each bar MUST carry the coordinates of its position as "E x · N y", with the same format as the period pages
+- AND when that text does not fit in the bar it MUST try the coordinates at 8 pt, then "Posición k", then nothing
+- AND the text MUST be white or dark, whichever has the higher contrast against the bar
+
+#### Scenario: State on the faded stretch
+
+- GIVEN a radar whose position no longer serves
+- WHEN the PDF is exported
+- THEN the faded bar MUST say the state of the position ("Minada", "Cubierta", "Sin datos" or "Fuera"), the same as the
+  cells of the timeline page, and nothing else when it does not fit
+- AND two consecutive faded stretches in the same position with a different state MUST be two bars
+
+#### Scenario: Reason below a relocation
+
+- GIVEN a relocation
+- WHEN the PDF is exported
+- THEN the page MUST write its reason below the diamond, centred on it and moved inside the axis when it would leave it:
+  "Se mina", "Cubierta por relleno", "Sin datos", "Fuera del terreno" or "Cambio planificado"
+- AND the reason MUST come from the same classification as the event in "Qué pasa y cuándo"
+- AND a reason that does not fit in its row MUST be left out, and so MUST one that comes within 1.5 mm of the previous
+  reason of the same row, the one on the left winning
+- AND a reason that is left out MUST NOT be cut or counted
+
+#### Scenario: Rows that adapt to the number of radars
+
+- GIVEN a plan with between 1 and 8 radars
+- WHEN the PDF is exported
+- THEN the rows MUST be up to 30 mm tall and share the space down to y = 170 mm
+- AND the bars MUST be between 5 and 9 mm tall and the milestones between 3.2 and 6 mm, in proportion to the row
+- AND the radar names MUST be 12 pt when the row is at least 18 mm tall and 10 pt otherwise
+
+#### Scenario: Type for projecting
+
+- GIVEN any plan
+- WHEN the PDF is exported
+- THEN the period names MUST be 10 pt bold and their dates 9 pt, unless that leaves a period without a label, in which
+  case the page MUST be laid out again at 9 pt and 8 pt and the note MUST count what that layout leaves out
+- AND the year labels and the legend MUST be 9 pt
+
+#### Scenario: Pointer to the timeline page
+
+- GIVEN any plan
+- WHEN the PDF is exported
+- THEN the page MUST end with "El detalle de cada cambio, con su motivo y sus coordenadas, está en la página 3."
+- AND no element of the page MUST go below y = 192 mm
