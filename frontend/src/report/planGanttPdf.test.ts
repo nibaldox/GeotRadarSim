@@ -13,7 +13,8 @@
 import { jsPDF } from "jspdf";
 import { describe, expect, it, vi } from "vitest";
 import {
-  GANTT_MARK_CLEARANCE_SHRUNK, GANTT_MARK_GAP, GANTT_MARK_MIN_SHRUNK, buildPlanGantt, ganttMarkRoom, ganttPageSlices,
+  GANTT_HEAD_CLEAR, GANTT_HEAD_WIDTH, GANTT_MARK_CLEARANCE_SHRUNK, GANTT_MARK_GAP, GANTT_MARK_MIN_SHRUNK,
+  buildPlanGantt, ganttMarkRoom, ganttPageSlices,
 } from "./planGantt";
 import type { PlanGanttMilestoneKind, PlanGanttStep, PlanReportGantt } from "./planGantt";
 import { generatePlanReportPdf, winAnsiText } from "./planPdf";
@@ -1821,7 +1822,8 @@ describe("U · traslados: la flecha con su halo y el motivo al lado", () => {
     // origen).
     const [far] = uTextsOf(sheet, "Fuera del terreno");
     const barH = uBars(sheet)[0]!.y1 - uBars(sheet)[0]!.y0;
-    expect(far!.right).toBeCloseTo(uPhotoX(g, 3) - 1.2, 3);
+    // A la altura de la punta de su flecha el texto se ancla a `GANTT_HEAD_CLEAR` del eje, más el relleno del parche.
+    expect(far!.right).toBeCloseTo(uPhotoX(g, 3) - GANTT_HEAD_CLEAR - 0.6, 3);
     expect(far!.y).toBeGreaterThan(rowTopOf(sheet, 3));
     expect(far!.y).toBeLessThan(rowMid(sheet, 3) - barH / 2);
   });
@@ -1868,7 +1870,7 @@ describe("U · traslados: la flecha con su halo y el motivo al lado", () => {
     }
     const [text] = uTextsOf(sheet1, "Se mina · pasa a Cota 955 m, pág. 3");
     expect(text).toBeDefined();
-    expect(text!.right).toBeCloseTo(uPhotoX(g, 2) - 1.2, 3);
+    expect(text!.right).toBeCloseTo(uPhotoX(g, 2) - GANTT_HEAD_CLEAR - 0.6, 3);
     expect(text!.color).toBe(U_BODY);
   });
 
@@ -2632,6 +2634,22 @@ const uCut = (a: UBox, b: UBox): boolean => a.x0 < b.x1 - EPS && b.x0 < a.x1 - E
 const uInside = (a: UBox, b: UBox): boolean => a.x0 >= b.x0 - EPS && a.x1 <= b.x1 + EPS && a.y0 >= b.y0 - EPS
   && a.y1 <= b.y1 + EPS;
 
+/** El relleno extra del parche de un texto de traslado, a cada lado de su tinta (`GANTT_BACK_MARGIN`). */
+const PATCH_PAD = 0.6;
+/** Las partes de cada flecha de una hoja: el tronco (la caja de V8, ±0,5 mm) y la punta (±`GANTT_HEAD_CLEAR`). */
+function uArrowParts(sheet: USheet): { x: number; shaft: UBox; head: UBox }[] {
+  return uArrows(sheet).map(({ halo, head }) => ({
+    x: halo.x0,
+    shaft: { x0: halo.x0 - 0.5, x1: halo.x0 + 0.5, y0: halo.y0, y1: halo.y1 },
+    head: { x0: halo.x0 - GANTT_HEAD_CLEAR, x1: halo.x0 + GANTT_HEAD_CLEAR, y0: head.y0, y1: head.y1 },
+  }));
+}
+/** Los parches de texto de las filas de una hoja: rectángulos blancos o de la banda, más angostos que ella. */
+const uPatches = (sheet: USheet): Shape[] => sheet.shapes.filter((s) => s.kind === "rect" && s.mode === "F"
+  && (s.fill === "255,255,255" || s.fill === BAND_FILL) && inRowsY(sheet, s) && s.x1 - s.x0 < W - 2 * M - 1);
+/** Un texto de traslado: el motivo, «… · pasa a …», «Pasa a …» o «Viene de la pág. N». */
+const isMoveText = (d: Draw): boolean => MOVE_TEXT.test(d.s) || /^Viene de la pág\. \d+$/.test(d.s);
+
 /** Las reglas de seguridad de una carta de varias hojas (DESIGN §6, «Barrido de seguridad»). */
 function expectSafeSheets(r: Rendered, gantt: PlanReportGantt, label: string): void {
   const slices = ganttPageSlices(gantt.locations.length, gantt.pages);
@@ -2659,6 +2677,17 @@ function expectSafeSheets(r: Rendered, gantt: PlanReportGantt, label: string): v
     const arrows = uArrows(sheet).map(({ halo }) => ({ x0: halo.x0 - 0.7, x1: halo.x0 + 0.7, y0: halo.y0,
       y1: halo.y1 }));
     const inRows = draws.filter((x) => x.y > sheet.rowsTop && x.y < rowsBottomOf(sheet));
+    // Y1 y Y2: ningún parche corta el tronco ni la punta de una flecha, y todos quedan dentro de [M, W − M].
+    const parts = uArrowParts(sheet);
+    for (const patch of uPatches(sheet)) {
+      const at = `parche x ${patch.x0.toFixed(2)}–${patch.x1.toFixed(2)} y ${patch.y0.toFixed(2)}`;
+      expect(patch.x0, `${tag}: ${at} pasa del margen izquierdo`).toBeGreaterThanOrEqual(M - EPS);
+      expect(patch.x1, `${tag}: ${at} pasa del margen derecho`).toBeLessThanOrEqual(W - M + EPS);
+      for (const part of parts) {
+        expect(uCut(uShapeBox(patch), part.shaft), `${tag}: ${at} corta el tronco de una flecha`).toBe(false);
+        expect(uCut(uShapeBox(patch), part.head), `${tag}: ${at} corta la punta de una flecha`).toBe(false);
+      }
+    }
     // V2: el rótulo de la fila no pisa el hito de la primera foto, que está en GANTT_X0.
     for (const d of inRows.filter((x) => x.left < AXIS_X0 - EPS)) {
       for (const m of marks) expect(uCut(uInk(d), m), `${tag}: el rótulo «${d.s}» pisa un hito`).toBe(false);
@@ -2701,7 +2730,9 @@ function expectSafeSheets(r: Rendered, gantt: PlanReportGantt, label: string): v
       for (const m of marks) expect(uCut(ink, m), `${tag}: «${d.s}» pisa un hito`).toBe(false);
       // X7: ningún texto, tampoco el de su propia barra, corta la caja de una flecha.
       for (const arrow of arrows) expect(uCut(ink, arrow), `${tag}: «${d.s}» pisa una flecha`).toBe(false);
-      const holder = bars.find((bar) => uInside(ink, bar));
+      for (const part of parts) expect(uCut(ink, part.head), `${tag}: «${d.s}» pisa una punta`).toBe(false);
+      // Solo el texto de una barra, del rayado o de «Libre» va dentro de ella; el de un traslado no.
+      const holder = isMoveText(d) ? undefined : bars.find((bar) => uInside(ink, bar));
       if (holder) continue;
       for (const bar of bars) expect(uCut(ink, bar), `${tag}: «${d.s}» pisa una barra`).toBe(false);
     }
@@ -2725,6 +2756,128 @@ function expectSafeSheets(r: Rendered, gantt: PlanReportGantt, label: string): v
     expect(draws.filter((d) => d.s.includes("El detalle de cada cambio")), tag).toHaveLength(1);
   });
 }
+
+describe("Y1 y Y2: la punta de las flechas queda libre de textos y el margen vale para el parche", () => {
+  /** El parche de un texto dibujado en una hoja: el último rectángulo de fondo que lo cubre. */
+  const patchFor = (sheet: USheet, d: Draw): Shape => uPatches(sheet).filter((s) => s.seq < d.seq && s.x0 <= d.left
+    && s.x1 >= d.right && s.y0 <= d.y && s.y1 >= d.y - 2).pop()!;
+  /** Una flecha corta (3,5 mm) que sale de la fila del texto y la mide: su x, su punta y el aire con el parche. */
+  function shortArrowAir(sheet: USheet, d: Draw): { x: number; air: number; side: "left" | "right" } {
+    const patch = patchFor(sheet, d);
+    expect(patch, `parche de «${d.s}»`).toBeDefined();
+    const shorts = uArrowParts(sheet).filter((part) => near(part.shaft.y1 - part.shaft.y0, 3.5)
+      && uCut({ x0: part.head.x0 - 6, x1: part.head.x1 + 6, y0: part.head.y0, y1: part.head.y1 }, uShapeBox(patch)));
+    expect(shorts.length, `flecha corta de «${d.s}»`).toBeGreaterThan(0);
+    const own = shorts.sort((a, b) => Math.abs(a.x - d.left) - Math.abs(b.x - d.left))[0]!;
+    const side = patch.x1 <= own.x ? "left" : "right";
+    // La punta dibujada mide `GANTT_HEAD_WIDTH` de ancho; `head` es su caja con la holgura.
+    const half = GANTT_HEAD_WIDTH / 2;
+    return { x: own.x, side, air: side === "left" ? own.x - half - patch.x1 : patch.x0 - (own.x + half) };
+  }
+
+  it("b4: el texto del traslado con rótulo se ancla a la mitad de la punta más 0,3 mm del eje, más el relleno",
+    async () => {
+    const r = await render(b4Gantt());
+    const sheet = sheetOf(r, 2, 4);
+    const [d] = uTextsOf(sheet, "Cubierta por relleno · pasa a Cota 964 m");
+    expect(d).toBeDefined();
+    const { x, side } = shortArrowAir(sheet, d!);
+    expect(GANTT_HEAD_CLEAR).toBeCloseTo(1.3, 9);
+    if (side === "left") expect(d!.right).toBeCloseTo(x - GANTT_HEAD_CLEAR - PATCH_PAD, 3);
+    else expect(d!.left).toBeCloseTo(x + GANTT_HEAD_CLEAR + PATCH_PAD, 3);
+  });
+
+  it("b4 y b6: entre el parche y la punta de su flecha corta queda 0,3 mm o más, hacia abajo y hacia arriba",
+    async () => {
+    const b4 = await render(b4Gantt());
+    const b6 = await render(twoSheets());
+    const cases: readonly (readonly [Rendered, number, number, string])[] = [
+      [b4, 2, 4, "Cubierta por relleno · pasa a Cota 964 m"],
+      [b6, 2, 6, "Se mina · pasa a Cota 955 m, pág. 3"],
+      [b6, 3, 6, "Cubierta por relleno · pasa a Cota 989 m, pág. 2"],
+    ];
+    for (const [r, page, rows, text] of cases) {
+      const sheet = sheetOf(r, page, rows);
+      const [d] = uTextsOf(sheet, text);
+      expect(d, text).toBeDefined();
+      const { air } = shortArrowAir(sheet, d!);
+      expect(air, `aire de «${text}»`).toBeGreaterThanOrEqual(0.3 - 1e-6);
+    }
+  });
+
+  it("Y1: el motivo no deja su parche sobre la punta de una flecha ajena, y cambia de lugar si hace falta",
+    async () => {
+    // Las fotos 1 y 2 están a un día (0,12 mm): la flecha del Equipo 2, que sube a la fila 0, queda a la derecha de la
+    // del Equipo 1 y su punta cae donde estaría el parche del motivo, a la izquierda de la flecha del Equipo 1. El
+    // tronco de la ajena queda a más de 0,5 mm del parche y solo la punta lo toca.
+    const days = [0, 1000, 1001, 2000].map((n) => new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10));
+    const built = uGantt(["A", "B", "C", "D"], days, [
+      uLife(4, [{ where: UA, from: 0, to: 0, entry: "install" },
+        { where: UC, from: 1, to: 3, entry: "relocate", reason: "Se mina" }]),
+      uLife(4, [{ where: UB, from: 0, to: 1, entry: "install" },
+        { where: UA, from: 2, to: 3, entry: "relocate", reason: "Cubierta por relleno" }]),
+    ]);
+    // El modelo arma las filas por equipo: U1, U3, U2. Se pasan a U1, U2, U3 para que la flecha del Equipo 2 suba de
+    // la fila 1 a la 0 sin cruzar el hito de llegada del Equipo 1.
+    const order = [0, 2, 1];
+    const g: PlanReportGantt = {
+      ...built, locations: order.map((k) => built.locations[k]!),
+      moves: built.moves.map((m) => ({ ...m, from: order.indexOf(m.from), to: order.indexOf(m.to) })),
+    };
+    expect(g.moves.map((m) => [m.team, m.photo, m.from, m.to])).toEqual([[0, 1, 0, 2], [1, 2, 1, 0]]);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, 3);
+    const parts = uArrowParts(sheet);
+    expect(parts).toHaveLength(2);
+    expect(parts[1]!.x - parts[0]!.x).toBeGreaterThan(0.05);
+    expect(parts[1]!.x - parts[0]!.x).toBeLessThan(0.2);
+    for (const d of moveTextsOf(sheet)) {
+      const patch = patchFor(sheet, d);
+      for (const part of parts) {
+        expect(uCut(uShapeBox(patch), part.head), `parche de «${d.s}» sobre una punta`).toBe(false);
+        expect(uCut(uShapeBox(patch), part.shaft), `parche de «${d.s}» sobre un tronco`).toBe(false);
+      }
+    }
+    expect(uTextsOf(sheet, "Se mina")).toHaveLength(1);
+    expect(uTextsOf(sheet, "Cubierta por relleno")).toHaveLength(1);
+    expect(noticeCount(sheet)).toBe(0);
+    expectSafeSheets(r, g, "Y1 ajena");
+  });
+
+  it("Y2: el parche del motivo no pasa de W − M, aunque su tinta sí quepa: el motivo se omite y se cuenta",
+    async () => {
+    // El Equipo 2 sale de U1 en la foto 1 y su flecha y su texto tapan el lado izquierdo del motivo del Equipo 1 (foto
+    // 2). A la derecha de su flecha la tinta cabría, con menos de 0,6 mm hasta el margen derecho, pero el parche
+    // pasaría.
+    const mk = (day: number): PlanReportGantt => {
+      const days = [0, 2800, day, 3000].map((n) => new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10));
+      return uGantt(["A", "B", "C", "D"], days, [
+        uLife(4, [{ where: UA, from: 1, to: 1, entry: "install" },
+          { where: UB, from: 2, to: 3, entry: "relocate", reason: "Se mina" }]),
+        uLife(4, [{ where: UA, from: 0, to: 0, entry: "install" },
+          { where: UC, from: 1, to: 3, entry: "relocate", reason: "Cubierta por relleno" }]),
+      ]);
+    };
+    const inkRight = (day: number): number => uPhotoX(mk(day), 2) + 1.2 + measure("Se mina", 10);
+    const day = Array.from({ length: 199 }, (_, k) => 2801 + k).find((n) => {
+      const right = inkRight(n);
+      return right > W - M - PATCH_PAD + 0.05 && right <= W - M - 0.05;
+    });
+    expect(day).toBeDefined();
+    const g = mk(day!);
+    expect(g.moves.map((m) => [m.team, m.photo, m.from])).toEqual([[1, 1, 0], [0, 2, 0]]);
+    const r = await render(g);
+    const sheet = sheetOf(r, 2, g.locations.length);
+    expect(sheet.rowH).toBeGreaterThanOrEqual(36);
+    for (const patch of uPatches(sheet)) expect(patch.x1).toBeLessThanOrEqual(W - M + EPS);
+    // A la izquierda de su flecha chocan la flecha y el texto del Equipo 2; a la derecha el parche pasaría de W − M; y
+    // junto a su destino la flecha del Equipo 2 también cruza el lugar. El motivo se omite y se cuenta.
+    expect(uTextsOf(sheet, "Se mina")).toHaveLength(0);
+    expect(uTextsOf(sheet, "Cubierta por relleno")).toHaveLength(1);
+    expect(noticeCount(sheet)).toBe(1);
+    expectSafeSheets(r, g, "Y2");
+  });
+});
 
 describe("U · barrido: 1 a 8 equipos × 2, 5 y 10 períodos × con y sin fechas × locales y UTM × 0, 1 y 3 traslados",
   () => {

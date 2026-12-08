@@ -4,7 +4,8 @@ import { zlibSync } from "fflate";
 import { renderReportRaster } from "./reportRaster";
 import type { PlanReportModel, PlanReportPeriod } from "./planReport";
 import {
-  GANTT_MARK_CLEARANCE_SHRUNK, GANTT_MARK_GAP, GANTT_MARK_MIN_SHRUNK, ganttPageSlices,
+  GANTT_HEAD_CLEAR, GANTT_HEAD_WIDTH, GANTT_MARK_CLEARANCE_SHRUNK, GANTT_MARK_GAP, GANTT_MARK_MIN_SHRUNK,
+  ganttPageSlices,
 } from "./planGantt";
 import type {
   PlanGanttMilestoneKind, PlanReportGantt, PlanReportGanttFate, PlanReportGanttFree, PlanReportGanttLocation,
@@ -590,7 +591,10 @@ const GANTT_TEXT_MIN = 8;
 const GANTT_YEAR_SIZE = 9;
 /** Hueco mínimo entre dos motivos de traslado de una misma fila. */
 const GANTT_REASON_GAP = 1.5;
-/** El motivo termina 1,2 mm antes de la flecha (o empieza 1,2 mm después de ella). */
+/**
+ * El motivo termina 1,2 mm antes de la flecha (o empieza 1,2 mm después de ella); a la altura de su punta, a
+ * `GANTT_HEAD_CLEAR` más el relleno del parche.
+ */
 const GANTT_REASON_SIDE = 1.2;
 /** Entre la barra de origen y la tinta del motivo hay 0,7 mm: su parche queda a 0,1 mm de la barra. */
 const GANTT_REASON_BAR_GAP = 0.7;
@@ -608,7 +612,6 @@ const GANTT_FREE_DASH = [1.2, 1];
 const GANTT_HALO_W = 1.4;
 const GANTT_ARROW_W = 0.5;
 const GANTT_HEAD_LEN = 2.6;
-const GANTT_HEAD_WIDTH = 2;
 /** Lo que se aparta de la línea de una flecha un motivo ajeno: medio ancho de la línea y 0,25 mm de aire. */
 const GANTT_ARROW_CLEAR = GANTT_ARROW_W / 2 + 0.25;
 /** Lo que se aparta de una flecha el texto de una barra, de un rayado o de «Libre»: medio halo y 0,3 mm. */
@@ -1093,6 +1096,21 @@ interface GanttArrow {
 const ganttArrowBox = (arrow: GanttArrow, clear: number): GanttBox => ({
   x0: arrow.x - clear, x1: arrow.x + clear, y0: Math.min(arrow.from, arrow.to), y1: Math.max(arrow.from, arrow.to),
 });
+/** La caja de la punta de una flecha: `GANTT_HEAD_CLEAR` mm a cada lado del eje y el alto de la punta (Y1). */
+function ganttHeadBox(arrow: GanttArrow): GanttBox {
+  const direction = arrow.to >= arrow.from ? 1 : -1;
+  const base = arrow.to - direction * GANTT_HEAD_LEN;
+  return {
+    x0: arrow.x - GANTT_HEAD_CLEAR, x1: arrow.x + GANTT_HEAD_CLEAR, y0: Math.min(base, arrow.to),
+    y1: Math.max(base, arrow.to),
+  };
+}
+/**
+ * Lo que un texto esquiva de una flecha: su tronco, con la caja de `clear` mm a cada lado de la línea, y su punta, que
+ * es más ancha (Y1).
+ */
+const ganttArrowCuts = (arrow: GanttArrow, clear: number): GanttBox[] => (
+  [ganttArrowBox(arrow, clear), ganttHeadBox(arrow)]);
 
 /**
  * Los tramos libres de `[a, b]` en la banda `[y0, y1]` de una fila: lo que queda tras restar la caja de cada flecha
@@ -1413,8 +1431,10 @@ interface GanttSpot {
  * mira al origen. Un traslado con rótulo prueba, texto por texto, los dos primeros lugares junto a su flecha corta («Se
  * mina · pasa a Cota 964 m»). El texto va bajo la barra si el traslado baja y sobre ella si sube. Se omite, y se
  * cuenta, el que no cabe en la fila o pisa una barra, un hito, una flecha o un texto ya dibujado (gana el que se dibujó
- * antes). Al final, una llegada desde otra hoja dice «Viene de la pág. N» a la izquierda de su rombo, si cabe y sin
- * contarla. Devuelve cuántos se omitieron.
+ * antes). Ningún parche corta el tronco ni la punta de una flecha (Y1): a la altura de la punta de su flecha el texto
+ * se ancla a `GANTT_HEAD_CLEAR` mm del eje, más el relleno del parche; y el parche, no solo la tinta, queda dentro de
+ * `[M, W − M]` (Y2). Al final, una llegada desde otra hoja dice «Viene de la pág. N» a la izquierda de su rombo, si
+ * cabe y sin contarla. Devuelve cuántos se omitieron.
  */
 function drawGanttReasons(doc: jsPDF, ctx: GanttSheetContext): number {
   const { gantt, first, rows, geo, centers, plans, slices } = ctx;
@@ -1424,7 +1444,7 @@ function drawGanttReasons(doc: jsPDF, ctx: GanttSheetContext): number {
   const rowTop = (k: number): number => geo.rowsTop + k * geo.rowH;
   const cyOf = (k: number): number => rowTop(k) + geo.rowH / 2;
   const pageOf = (row: number): number => 2 + slices.findIndex(([a, b]) => row >= a && row < b);
-  const arrowBoxes = plans.flatMap((plan) => (plan.arrow ? [ganttArrowBox(plan.arrow, GANTT_ARROW_CLEAR)] : []));
+  const arrowBoxes = plans.flatMap((plan) => (plan.arrow ? ganttArrowCuts(plan.arrow, GANTT_ARROW_CLEAR) : []));
   const drawn: GanttUnder[] = [];
   const attempt = (text: string, k: number, left: number, inkTop: number) => {
     const width = ganttTextWidth(doc, text, size);
@@ -1438,7 +1458,8 @@ function drawGanttReasons(doc: jsPDF, ctx: GanttSheetContext): number {
     const back: GanttBox = {
       x0: left - GANTT_BACK_MARGIN, x1: left + width + GANTT_BACK_MARGIN, y0: box.backTop, y1: box.backBottom,
     };
-    const inside = inkTop >= top + 0.1 && inkBottom <= bottom - 0.1 && left >= GANTT_X0 && left + width <= W - M;
+    const inside = inkTop >= top + 0.1 && inkBottom <= bottom - 0.1 && left >= GANTT_X0 && back.x0 >= M
+      && back.x1 <= W - M;
     const obstacles = [...ganttRowObstacles(rows[k]!, centers[k]!, geo, cyOf(k)), ...arrowBoxes];
     const blocked = !inside || obstacles.some((obstacle) => ganttCut(back, obstacle))
       || drawn.some((other) => ganttUnderClash(box, other));
@@ -1482,11 +1503,17 @@ function drawGanttReasons(doc: jsPDF, ctx: GanttSheetContext): number {
         : cyOf(kd) + geo.barH / 2 + GANTT_REASON_BAR_GAP;
       spots.push({ row: kd, side: "left", inkTop: facing }, { row: kd, side: "right", inkTop: facing });
     }
+    // A la altura de la punta de su flecha el texto queda a `GANTT_HEAD_CLEAR` mm de su eje, más el relleno del parche.
+    const head = arrow ? ganttHeadBox(arrow) : null;
+    const sideOf = (spot: GanttSpot): number => (head
+      && spot.inkTop - GANTT_BACK_MARGIN < head.y1 && head.y0 < spot.inkTop + inkH + GANTT_BACK_MARGIN
+      ? GANTT_HEAD_CLEAR + GANTT_BACK_MARGIN : GANTT_REASON_SIDE);
     let chosen: ReturnType<typeof attempt> = null;
     for (const text of texts) {
       const width = ganttTextWidth(doc, text, size);
       for (const spot of spots) {
-        const left = spot.side === "left" ? x - GANTT_REASON_SIDE - width : x + GANTT_REASON_SIDE;
+        const gap = sideOf(spot);
+        const left = spot.side === "left" ? x - gap - width : x + gap;
         chosen = attempt(text, spot.row, left, spot.inkTop);
         if (chosen) break;
       }
@@ -1683,7 +1710,7 @@ function drawGanttSheet(
     const centers = rows.map((row) => ganttMarkCenters(row, geo.xs, geo.mark));
     const plans = ganttMovePlans(gantt, from, rows.length, geo, centers);
     const arrows = plans.flatMap((plan) => (plan.arrow ? [plan.arrow] : []));
-    const cuts = arrows.map((arrow) => ganttArrowBox(arrow, GANTT_TEXT_CLEAR));
+    const cuts = arrows.flatMap((arrow) => ganttArrowCuts(arrow, GANTT_TEXT_CLEAR));
     drawGanttGrid(doc, rows.length, geo);
     drawGanttYears(doc, gantt, geo);
     // Orden de dibujo: barras, rayado y «Libre», flechas, hitos y, al final, los textos (con su parche).

@@ -462,11 +462,18 @@ margins. The "Informe para reunión" MUST NOT change.
   and keep the first that does not clash: to the left of its arrow next to the bar of the origin, ending 1.2 mm before
   it; to its right, from 1.2 mm; and the same two sides next to the bar of the destination, on the side that faces the
   origin; the text goes below the bar when the move goes down and above it when it goes up, with a background patch
+- AND for the texts the box of an arrow MUST have two parts: the shaft, its line plus a clearance, and the head, which
+  is half the width of the head plus 0.3 mm (1.3 mm) to each side of the axis and as tall as the head; this holds for
+  the own arrow and for the arrows of others, and no patch MUST cut the shaft or the head of any arrow
+- AND a text at the height of the head of its own arrow (always the text of a move with a label) MUST be placed
+  1.3 mm from the axis of the arrow plus the margin of its patch (so the patch leaves 0.3 mm to the head), and when it
+  no longer fits there the next text of the chain is tried and, if none is left, the move counts as left out
+- AND the patch of every text that has one MUST stay inside the margins of the page, not only its ink
 - AND a text that does not fit in its row or that touches a bar, a milestone, an arrow or a text already drawn MUST be
   left out and counted in the note under the legend
 - AND the text of a bar, of a hatching and of "Libre" MUST go in the widest stretch of its rectangle that no arrow or
-  milestone takes (the arrow box is its line plus half the halo and 0.3 mm), and the patch of a hatching MUST NOT cover
-  an arrow
+  milestone takes (the arrow box is its line plus half the halo and 0.3 mm, and its head 1.3 mm to each side of the
+  axis), and the patch of a hatching MUST NOT cover an arrow
 
 #### Scenario: Order of drawing and milestones
 

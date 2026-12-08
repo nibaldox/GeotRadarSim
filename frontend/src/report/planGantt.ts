@@ -61,6 +61,13 @@ export const GANTT_MARK_CLEARANCE_SHRUNK = 0.3;
  */
 export const ganttMarkRoom = (extra: number): number => (
   GANTT_MARK_MIN_SHRUNK * (1 + extra) + GANTT_MARK_GAP * extra + GANTT_MARK_CLEARANCE_SHRUNK);
+/** Ancho de la punta de una flecha de traslado, en mm (el de su base). */
+export const GANTT_HEAD_WIDTH = 2;
+/**
+ * Lo que ocupa la punta de una flecha para los textos, a cada lado de su eje: la mitad de su ancho y 0,3 mm de aire
+ * (Y1). El texto de un traslado con rótulo se ancla a esta distancia del eje de su flecha, más el relleno de su parche.
+ */
+export const GANTT_HEAD_CLEAR = GANTT_HEAD_WIDTH / 2 + 0.3;
 export interface PlanReportGanttTeam {
   readonly label: string;
   readonly color: string;
