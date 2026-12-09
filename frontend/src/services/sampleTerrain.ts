@@ -1,6 +1,8 @@
 /**
  * Bundled sample terrain: a synthetic open pit, precomputed by `scripts/build-sample-terrain.mjs`
- * from its source STL with the app's own importer (`generateDTM`) at 2 m.
+ * from its source STL at 2 m with the previous importer (IDW over the vertices of sampled facets, via
+ * `generateDTM`). The asset is kept as is on purpose: today's STL importer rasterizes the triangles and gives
+ * an equivalent grid (mean difference about 0.2 m) but not an identical one.
  *
  * Asset format (version 1):
  * - `<name>.bin`: `nx × ny` heights, row-major (row = Y index from `min_y`, column = X index from
@@ -276,11 +278,11 @@ export async function decodeSampleTerrain(manifest: SampleTerrainManifest, buffe
 }
 
 /**
- * Coarser sample grids are rebuilt from the 2 m base with the importer's own criterion: the valid
- * base nodes become the point cloud for `generateDTM` at the new resolution, inside the source
- * STL's envelope, so node counts, bounds and nodata follow an import of the STL at that resolution.
- * The heights are not identical to importing the STL (the IDW sees 2 m nodes, not STL vertices);
- * the difference at 4 m and 8 m is measured by the build script's comparison mode.
+ * Coarser sample grids are rebuilt from the 2 m base with the IDW gridder (`generateDTM`, still used for DXF):
+ * the valid base nodes become the point cloud at the new resolution, inside the source STL's envelope,
+ * so node counts and bounds follow an import of the STL at that resolution.
+ * The heights are not identical to importing the STL (the IDW sees 2 m nodes, not the triangles that the
+ * STL importer rasterizes); the difference at 4 m and 8 m is measured by the build script's comparison mode.
  */
 export function resampleSampleTerrain(base: SampleTerrain, extent: TerrainPointExtent, resolution: number): SampleTerrain {
   validateTerrainResolution(resolution, "Sample terrain");

@@ -16,15 +16,17 @@ Choose one of the following:
 
 ### Load the synthetic example
 
-Click **Terreno sintético**. The app loads a bundled synthetic open pit of about 1.4 × 1.1 km (benches, berms, ramp, phases and a waste dump; 301 m of relief). It was generated from scratch with fixed parameters and seed, contains no real survey data, and is meant for trying the app. The grid is exactly what importing its source STL at 2 m gives (680 × 536 nodes), stored in `frontend/public/samples/` with 1 cm height precision. It loads at the import resolution or 2 m, whichever is coarser; coarser grids are rebuilt from the 2 m base with the importer's own method.
+Click **Terreno sintético**. The app loads a bundled synthetic open pit of about 1.4 × 1.1 km (benches, berms, ramp, phases and a waste dump; 301 m of relief). It was generated from scratch with fixed parameters and seed, contains no real survey data, and is meant for trying the app. The 2 m grid (680 × 536 nodes) is stored in `frontend/public/samples/` with 1 cm height precision. It was generated with the previous importer (IDW, sampled facets); importing its source STL today gives an equivalent grid (mean difference 0.2 m) but not an identical one. It loads at the import resolution or 2 m, whichever is coarser; coarser grids are rebuilt from the 2 m base by inverse-distance weighting (IDW).
 
 ### Upload DXF or STL
 
 1. Click **Upload DXF / STL**.
 2. Select a `.dxf` or `.stl` file.
-3. The browser worker converts its coordinates to a regular elevation grid.
+3. The browser worker converts its coordinates to a regular elevation grid. The upload dialog previews the file before importing: for STL it shows **Triángulos** (the facet count); for DXF, **Puntos analizados** (the points read).
 
-DXF point, line, 3D-face, polyline, and lightweight-polyline coordinates are read as terrain samples. STL input may be ASCII or binary; STL facet vertices are used to generate the grid, not ray-traced as the original mesh. The gridding method is local inverse-distance weighting (IDW), not Delaunay triangulation. STL files over 500,000 facets are sampled before gridding.
+DXF point, line, 3D-face, polyline, and lightweight-polyline coordinates are read as terrain samples. STL input may be ASCII or binary. An STL is turned into the grid by rasterizing its triangles: each node takes the elevation of the triangle that contains it (linear interpolation); where triangles overlap, the highest one wins; nodes that no triangle covers stay without data. All facets are used, with no sampling. LOS is still computed on the resulting grid, not ray-traced against the original STL mesh. DXF points are gridded by local inverse-distance weighting (IDW), not Delaunay triangulation.
+
+If the grid has nodes without data **inside** the terrain contour, the **Terreno** section shows "Terreno con huecos: N nodos sin dato dentro del contorno". They appear dark in the viewer and are left out of the analysis; the usual cause is a missing triangle or a gap in the STL. Nodes without data **outside** the contour (the edge of an irregular pit outline) are normal and do not trigger the notice.
 
 ### Grid resolution
 

@@ -276,11 +276,19 @@ geométrico, no una afirmación de que un equipo detecte un objetivo a esa dista
 | DXF | `.dxf` | Lee vértices de puntos, líneas, caras 3D, polilíneas y polilíneas livianas |
 | STL | `.stl` | Lee facetas triangulares ASCII y binarias |
 
-- Los puntos de entrada se convierten en una grilla regular de elevación por ponderación inversa a la distancia local
-  (IDW dentro de 3 × la resolución, con el punto más cercano de las 3 × 3 celdas vecinas como respaldo, y sin dato si
-  no hay puntos cerca). Luego el LOS revisa los triángulos de esa grilla; no es una triangulación de Delaunay de los
-  puntos importados ni una prueba de rayos contra las facetas originales del STL.
-- Los STL con más de 500 000 facetas se muestrean antes del grillado.
+- El **STL** se convierte en grilla rasterizando sus triángulos. Cada nodo toma la cota z del triángulo que lo
+  contiene, por interpolación baricéntrica en planta. Donde se superponen varios triángulos, gana la z más alta. Un
+  nodo que ningún triángulo cubre queda sin dato (no se extrapola fuera de la huella), y los triángulos verticales o
+  degenerados en planta se omiten. Se usan todas las facetas, sin muestreo. Si ningún nodo queda cubierto, la
+  importación falla con un error.
+- Los puntos del **DXF** se convierten en grilla por ponderación inversa a la distancia local (IDW dentro de 3 × la
+  resolución, con el punto más cercano de las 3 × 3 celdas vecinas como respaldo, y sin dato si no hay puntos cerca).
+- Luego el LOS revisa los triángulos de la grilla resultante; no es una prueba de rayos contra las facetas originales
+  del STL.
+- **Aviso de huecos.** Los nodos sin dato dentro del contorno del terreno (los que no se alcanzan desde el borde de la
+  grilla pasando solo por nodos sin dato) se cuentan en la interfaz; si hay al menos uno, la sección **Terreno**
+  muestra «Terreno con huecos: N nodos sin dato dentro del contorno». Esos nodos se ven oscuros y quedan fuera del
+  análisis. Los nodos sin dato fuera del contorno (borde irregular) son normales y no avisan.
 - La resolución se elige con **Resolución de importación**, entre 0,5 y 5 m.
 - Los nodos se ubican desde el mínimo de X e Y, separados por la resolución. Si el largo dividido por la resolución es
   entero dentro de la tolerancia de punto flotante, se incluye el extremo; si no, la grilla termina en
@@ -298,8 +306,9 @@ geométrico, no una afirmación de que un equipo detecte un objetivo a esa dista
 
 **Terreno sintético** carga un rajo sintético de unos 1,4 × 1,1 km (680 × 536 nodos a 2 m) con bancos, bermas,
 rampa, fases, botadero y unos 301 m de relieve. Se generó desde cero con una semilla fija y no contiene datos de ningún
-levantamiento real. Se carga a 2 m o se reconstruye a la resolución de importación elegida, si es mayor. La
-procedencia y el comando para regenerarlo están en
+levantamiento real. Su grilla se hizo con el importador anterior (IDW, facetas muestreadas); importar hoy su STL da una
+grilla equivalente (diferencia media 0,2 m) pero no idéntica. Se carga a 2 m o se reconstruye a la resolución de
+importación elegida, si es mayor. La procedencia y el script de construcción (no se vuelve a correr para reemplazar el ejemplo) están en
 [`frontend/public/samples/README.md`](../frontend/public/samples/README.md).
 
 ## Arquitectura
@@ -307,7 +316,7 @@ procedencia y el comando para regenerarlo están en
 ```text
 Navegador (sitio estático, sin backend de análisis)
 ├── Visor React + Three.js y barra lateral compacta
-├── Worker de terreno       DXF/STL → grilla regular de elevación (IDW)
+├── Worker de terreno       DXF (IDW) / STL (rasterización de triángulos) → grilla regular de elevación
 ├── Worker de LOS           recorrido de rayos sobre triángulos de la grilla + índices de calidad
 ├── Worker de sensibilidad  proyección del movimiento desde los análisis visibles seleccionados
 ├── Worker del optimizador  «Sugerir ubicación»: candidatos, LOS grueso, selección voraz
@@ -326,8 +335,8 @@ Navegador (sitio estático, sin backend de análisis)
 - Tamaño de grilla: como máximo **16 384 nodos por eje** y **1 000 000 de celdas en total**; se aplican ambos.
 - Cada cálculo de LOS tiene un plazo de **120 segundos** (más un vigilante de 125 segundos en el Worker); un análisis
   puede rechazarse por tiempo aunque la grilla esté bajo el límite de tamaño.
-- Los STL con más de 500 000 facetas se muestrean. El remuestreo IDW y la resolución de la grilla afectan la superficie
-  y la clasificación LOS.
+- La resolución de la grilla, el grillado IDW del DXF y el remuestreo del ejemplo incluido afectan la superficie y la
+  clasificación LOS. Un STL de contorno irregular deja nodos sin dato fuera de su huella.
 - El LOS es un rayo geométrico recto sobre la grilla muestreada. No modela propagación RF, atenuación, SNR,
   probabilidad de detección, resolución del radar ni desempeño en terreno.
 - Las coordenadas usan el marco propio del terreno; la aplicación no guarda datum ni zona.

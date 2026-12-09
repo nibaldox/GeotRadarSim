@@ -276,11 +276,17 @@ cut-off, not a claim that an instrument can detect a target at that distance.
 | DXF | `.dxf` | Reads point, line, 3D face, polyline and lightweight-polyline vertices |
 | STL | `.stl` | Reads ASCII and binary triangular facets |
 
-- Input points become a regular elevation grid by local inverse-distance weighting (IDW within 3 × resolution, with
-  the nearest point in the 3 × 3 neighbouring bins as fallback, and no data when no point is near). LOS then checks
-  triangles of that grid; it is not a Delaunay triangulation of the imported points nor a ray test against the
-  original STL facets.
-- STL files with more than 500,000 facets are sampled before gridding.
+- **STL** is gridded by rasterizing its triangles. Every node takes the z of the triangle that contains it, by
+  barycentric interpolation in plan view. Where triangles overlap, the highest z wins. A node that no triangle covers
+  has no data (no extrapolation beyond the footprint), and vertical or degenerate triangles in plan view are skipped.
+  All facets are used, with no sampling. If no node ends up covered, the import fails with an error.
+- **DXF** points become the grid by local inverse-distance weighting (IDW within 3 × resolution, with the nearest
+  point in the 3 × 3 neighbouring bins as fallback, and no data when no point is near).
+- LOS then checks triangles of the resulting grid; it is not a ray test against the original STL facets.
+- **Holes notice.** Nodes without data inside the terrain contour (not reachable from the grid edge across no-data
+  nodes) are counted in the interface; if there is at least one, the **Terreno** section shows "Terreno con huecos:
+  N nodos sin dato dentro del contorno". Those nodes render dark and stay out of the analysis. No-data nodes outside
+  the contour (an irregular outline) are normal and do not trigger the notice.
 - The import resolution is set with **Resolución de importación** (import resolution), 0.5–5 m.
 - Grid nodes are spaced from each X/Y minimum by the resolution. If the span divided by the resolution is an integer
   within floating-point tolerance, the endpoint is included; otherwise the grid stops at
@@ -297,8 +303,9 @@ cut-off, not a claim that an instrument can detect a target at that distance.
 
 **Terreno sintético** loads a synthetic open pit of about 1.4 × 1.1 km (680 × 536 nodes at 2 m) with benches,
 berms, a ramp, phases, a waste dump and about 301 m of relief. It was generated from scratch with a fixed seed and
-contains no real survey data. It loads at 2 m, or is rebuilt at the chosen import resolution when that is coarser.
-Provenance and the regeneration command are in
+contains no real survey data. Its grid was built with the previous importer (IDW, sampled facets); importing its source
+STL today gives an equivalent grid (mean difference 0.2 m) but not an identical one. It loads at 2 m, or is rebuilt
+at the chosen import resolution when that is coarser. Provenance and the build script (not to be re-run to replace the asset) are in
 [`frontend/public/samples/README.md`](../frontend/public/samples/README.md).
 
 ## Architecture
@@ -306,7 +313,7 @@ Provenance and the regeneration command are in
 ```text
 Browser (static site, no analysis backend)
 ├── React + Three.js viewer and compact sidebar
-├── Terrain Worker      DXF/STL → regular IDW elevation grid
+├── Terrain Worker      DXF (IDW) / STL (triangle rasterization) → regular elevation grid
 ├── LOS Worker          ray traversal over grid triangles + quality indices
 ├── Sensitivity Worker  movement projection from selected visible analyses
 ├── Optimizer Worker    «Sugerir ubicación»: candidates, coarse LOS, greedy selection
@@ -325,8 +332,8 @@ Browser (static site, no analysis backend)
 - Grid size: at most **16,384 nodes per axis** and **1,000,000 cells in total**; both apply.
 - Each LOS calculation has a **120-second** deadline (plus a 125-second worker watchdog); an analysis can be rejected
   for time even when the grid is under the size cap.
-- STL input above 500,000 facets is sampled. IDW resampling and the grid resolution affect the surface and the LOS
-  classification.
+- The grid resolution, DXF IDW gridding and the resampling of the bundled example affect the surface and the LOS
+  classification. An STL imported with an irregular outline leaves no-data nodes outside its footprint.
 - LOS is a straight geometric ray over the sampled grid. It does not model RF propagation, attenuation, SNR,
   detection probability, radar resolution or field performance.
 - Coordinates use the terrain's own frame; the app does not store a datum or zone.

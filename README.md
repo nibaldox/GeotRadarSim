@@ -111,7 +111,7 @@ More detail in the [technical reference](docs/technical.md#radar-plan-by-pit-per
 
 ```text
 DXF / STL file, or the example pit
-  ↓  Terrain Worker: regular elevation grid (IDW)
+  ↓  Terrain Worker: regular elevation grid (STL: triangle rasterization; DXF: IDW)
   ↓  LOS Worker, Rust → WebAssembly: one straight ray per cell
   ↓  quality layers: surface incidence, movement projection
   ↓  figures, area coverage, placement suggestion

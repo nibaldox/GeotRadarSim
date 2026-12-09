@@ -46,6 +46,31 @@ The system SHALL generate a triangulated Digital Terrain Model from the extracte
 - WHEN DTM generation is triggered
 - THEN the system warns about insufficient density and produces an interpolated mesh
 
+### Requirement: STL Terrain Generation by Triangle Rasterization
+
+The system MUST convert an STL file (ASCII or binary) into the regular elevation grid by rasterizing its triangles, using every facet of the file with no decimation or sampling. Each grid node SHALL take the elevation of the triangle that contains it in plan view, by linear (barycentric) interpolation; where several triangles cover a node, the highest elevation MUST win. A node that no triangle covers MUST have no data (NaN): the system MUST NOT extrapolate elevations outside the footprint of the triangles. Triangles that are vertical or degenerate in plan view are skipped, and the import MUST fail with an error when no node of the grid is covered. DXF input is not affected by this requirement.
+
+#### Scenario: STL import covers the whole footprint
+
+- GIVEN an STL whose triangles tile a 100 m × 100 m square with only two large triangles
+- WHEN the user imports it at 1 m resolution
+- THEN every one of the 101 × 101 grid nodes has the elevation interpolated from its triangle
+- AND no node is left without data
+
+#### Scenario: STL with overlapping triangles
+
+- GIVEN an STL with two overlapping triangles at different elevations
+- WHEN the file is imported
+- THEN the nodes covered by both take the higher elevation, regardless of the order of the facets
+
+#### Scenario: Nodes outside the footprint and large files
+
+- GIVEN an STL with an irregular outline, or with more than 500,000 facets
+- WHEN the file is imported
+- THEN all facets are used, with no sampling
+- AND the nodes outside the footprint have no data, without extrapolation
+- AND the grid extent comes from the vertices of all the facets, the same extent the upload preview reports
+
 ### Requirement: Synthetic Terrain Generation
 
 The system SHOULD provide procedural terrain generation for testing without real DXF data.

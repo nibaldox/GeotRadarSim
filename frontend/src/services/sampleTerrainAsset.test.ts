@@ -1,7 +1,8 @@
 /**
  * The bundled sample asset in public/samples/ (Node only: reads the files from disk).
- * Expected figures come from the app's STL importer at 2 m on the synthetic pit
- * (topo-sintetica-rajo.stl, SHA-256 c335f690…), as written by scripts/build-sample-terrain.mjs.
+ * Expected figures are those of the PREVIOUS STL importer (IDW, sampled facets) at 2 m on the synthetic pit
+ * (topo-sintetica-rajo.stl, SHA-256 c335f690…), with which the asset was made by scripts/build-sample-terrain.mjs;
+ * they are not those of today's importer, which rasterizes the triangles (the asset is kept on purpose).
  */
 import { describe, it, expect } from "vitest";
 import {

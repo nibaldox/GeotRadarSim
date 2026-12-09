@@ -16,9 +16,13 @@ puntos, contornos ni DEM de ninguna topografía real. La fuente es `topo-sinteti
 cabecera `GeotRadarSim synthetic open pit v1`, SHA-256
 `c335f6902922fa515167f73803b9c3c913857c45ac6bd7ef35faf919938eb55b`), que no se incluye en el repositorio.
 
-La grilla es exactamente la que produce el importador STL de la app a 2 m (`generateDTM`, en
-`src/workers/terrainDtm.ts`), cuantizada a 1 cm. A una resolución mayor que 2 m, la app la reconstruye desde esta base
-con el mismo criterio del importador (IDW sobre los nodos de 2 m, dentro de la envolvente del STL).
+La grilla se generó con el importador anterior de la app (IDW sobre los vértices, con las facetas muestreadas; a 2 m,
+`generateDTM` en `src/workers/terrainDtm.ts`), cuantizada a 1 cm. El importador actual convierte un STL rasterizando
+sus triángulos (cada nodo toma la cota del triángulo que lo contiene; donde se superponen, la más alta; sin dato donde
+ninguno cubre el nodo; todas las facetas), de modo que importar hoy este STL da una grilla equivalente (diferencia
+media 0,2 m) pero no idéntica a la de este archivo. El archivo se mantiene tal cual a propósito: los tests y los planes
+guardados dependen de sus bytes. A una resolución mayor que 2 m, la app la reconstruye desde esta base con IDW sobre
+los nodos de 2 m, dentro de la envolvente del STL (el remuestreador sigue usando `generateDTM`).
 
 ## Cómo regenerarlo
 
@@ -28,9 +32,12 @@ Desde `frontend/`, con `npm ci` hecho:
 GEOT_SAMPLE_STL=/ruta/a/topo-sintetica-rajo.stl node scripts/build-sample-terrain.mjs
 ```
 
-El script verifica el SHA-256 del STL, ejecuta el Worker de importación real y escribe los dos archivos. La salida es
-determinista: regenerarlo da los mismos SHA-256. Con `GEOT_SAMPLE_COMPARE=4,8` no escribe nada y mide la diferencia
-entre el remuestreo de la app y una importación del STL a esas resoluciones.
+El script verifica el SHA-256 del STL, ejecuta el Worker de importación real y escribe los dos archivos. **No lo
+vuelvas a correr para sustituir estos archivos:** el Worker actual rasteriza los triángulos, así que produce otra
+grilla (equivalente, con otro SHA-256 y 308 060 celdas válidas en lugar de 320 705) que ningún test espera; los
+archivos incluidos se hicieron con el importador anterior. Regenerar el ejemplo exige re-derivar el quinquenio y el
+plan de ejemplo (cambio aparte). Con `GEOT_SAMPLE_COMPARE=4,8` no escribe nada y mide la diferencia entre el remuestreo
+de la app (IDW sobre la base de 2 m) y una importación del STL a esas resoluciones, ahora por triángulos.
 
 ## Períodos del plan de ejemplo (quinquenio)
 

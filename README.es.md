@@ -112,7 +112,7 @@ Más detalle en la [referencia técnica](docs/tecnico.md#plan-de-radares-por-per
 
 ```text
 Archivo DXF / STL, o el rajo de ejemplo
-  ↓  Worker de terreno: grilla regular de elevación (IDW)
+  ↓  Worker de terreno: grilla regular de elevación (STL: rasterización de triángulos; DXF: IDW)
   ↓  Worker de LOS, Rust → WebAssembly: un rayo recto por celda
   ↓  capas de calidad: incidencia superficial, proyección del movimiento
   ↓  cifras, cobertura del área, sugerencia de ubicación

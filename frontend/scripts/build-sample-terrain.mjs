@@ -1,5 +1,12 @@
 // Builds the bundled sample terrain (public/samples/rajo-sintetico-2m.{bin,json}) from the synthetic
-// open-pit STL, running the app's own STL importer (src/workers/terrainWorker.ts → generateDTM) at 2 m.
+// open-pit STL, running the app's STL importer (src/workers/terrainWorker.ts) at 2 m.
+//
+// NOTE: the bundled asset was generated with the PREVIOUS importer (IDW over the vertices of a sampled
+// subset of facets, step 2 above 500 000 triangles) and is kept as is on purpose (the planner's tests and
+// saved plans depend on its bytes). The importer now rasterizes every triangle, so running this script again
+// writes a different, equivalent grid (mean |dz| about 0.2 m, other SHA-256) that no test expects: do not
+// commit its output unless the quinquennium and the example plan are re-derived. The extent below is
+// computed from all the vertices, as the importer does.
 //
 //   GEOT_SAMPLE_STL=/ruta/topo-sintetica-rajo.stl node scripts/build-sample-terrain.mjs
 //
@@ -60,12 +67,11 @@ async function importStl(resolution) {
 }
 
 function pointExtent() {
-  // Same parse as the importer (binary STL, every `step`-th triangle above 500 000 triangles).
+  // Extent of every vertex of the binary STL, with no decimation (the importer reads all facets).
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
   const triangles = view.getUint32(80, true);
-  const step = triangles > 500_000 ? Math.ceil(triangles / 500_000) : 1;
   const e = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity };
-  for (let t = 0; t < triangles; t += step) {
+  for (let t = 0; t < triangles; t++) {
     for (let v = 0; v < 3; v++) {
       const o = 84 + t * 50 + 12 + v * 12;
       const x = view.getFloat32(o, true), y = view.getFloat32(o + 4, true), z = view.getFloat32(o + 8, true);
