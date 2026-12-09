@@ -1,5 +1,6 @@
 import type { DTMMetadata } from '../types/api';
 import {
+  ENDPOINT_RELATIVE_TOLERANCE,
   gridNodeCountForSpan,
   MAX_TERRAIN_GRID_CELLS,
   validateTerrainGridDimensions,
@@ -294,10 +295,20 @@ function loadLocalTriangle(
       y = mesh.coords[offset + 1]!;
       z = mesh.coords[offset + 2]!;
     }
-    out[vertex * 3] = (x - extent.minX) / resolution;
-    out[vertex * 3 + 1] = (y - extent.minY) / resolution;
+    out[vertex * 3] = snapToNode((x - extent.minX) / resolution);
+    out[vertex * 3 + 1] = snapToNode((y - extent.minY) / resolution);
     out[vertex * 3 + 2] = z;
   }
+}
+
+/**
+ * A coordinate within the node tolerance of `gridNodeCountForSpan` of a whole node count lands exactly on it, so the
+ * extreme vertex falls on the last row/column that function admits. It depends only on the vertex (same input, same
+ * operations), so every triangle sharing that vertex sees the same (u, v) and the edge function stays watertight.
+ */
+function snapToNode(coordinate: number): number {
+  const nearest = Math.round(coordinate);
+  return Math.abs(coordinate - nearest) <= ENDPOINT_RELATIVE_TOLERANCE ? nearest : coordinate;
 }
 
 function triangleArea(u0: number, v0: number, u1: number, v1: number, u2: number, v2: number): number {

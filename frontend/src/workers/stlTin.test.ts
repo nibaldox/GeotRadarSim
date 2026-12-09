@@ -48,16 +48,17 @@ function rectangle(x0: number, y0: number, x1: number, y1: number, z: number, fl
 }
 
 /**
- * n × n tiles of 10 m on a plane z = 100 + 0.25·x − 0.125·y (x, y relative to the origin). Interior vertices are
- * displaced by multiples of 0.5 m so that many grid nodes fall exactly on edges and vertices; diagonals alternate.
+ * n × n tiles of `tile` m (10 m by default) on a plane z = 100 + 0.25·x − 0.125·y (x, y relative to the origin).
+ * Interior vertices are displaced by multiples of `step` m so that many grid nodes fall exactly on edges and
+ * vertices; diagonals alternate.
  */
-function planeMesh(originX: number, originY: number, n = 20): Triangle[] {
+function planeMesh(originX: number, originY: number, n = 20, tile = 10, step = 0.5): Triangle[] {
   const vertex = (i: number, j: number): Point => {
     const interior = i > 0 && j > 0 && i < n && j < n;
-    const dx = interior ? (((i * 7 + j * 3) % 5) - 2) * 0.5 : 0;
-    const dy = interior ? (((i * 3 + j * 5) % 5) - 2) * 0.5 : 0;
-    const localX = i * 10 + dx;
-    const localY = j * 10 + dy;
+    const dx = interior ? (((i * 7 + j * 3) % 5) - 2) * step : 0;
+    const dy = interior ? (((i * 3 + j * 5) % 5) - 2) * step : 0;
+    const localX = i * tile + dx;
+    const localY = j * tile + dy;
     return [originX + localX, originY + localY, 100 + 0.25 * localX - 0.125 * localY];
   };
   const triangles: Triangle[] = [];
@@ -72,6 +73,21 @@ function planeMesh(originX: number, originY: number, n = 20): Triangle[] {
     }
   }
   return triangles;
+}
+
+/** Fan from a lattice node `(originX, originY)` over a square of `side` m whose rim points sit every `resolution`. */
+function latticeFan(originX: number, originY: number, side: number, resolution: number): Triangle[] {
+  const steps = Math.round(side / resolution);
+  const rim: Point[] = [];
+  for (let k = 0; k <= steps; k++) rim.push([originX + side, originY + k * resolution, 10]);
+  for (let k = 1; k <= steps; k++) rim.push([originX + side - k * resolution, originY + side, 10]);
+  const fan: Triangle[] = [];
+  for (let k = 0; k + 1 < rim.length; k++) fan.push([[originX, originY, 10], rim[k]!, rim[k + 1]!]);
+  return fan;
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
 }
 
 function reverseWinding(triangles: Triangle[]): Triangle[] {
@@ -183,25 +199,34 @@ describe("stlTin — rasterizeStlMesh", () => {
     for (const row of grid) for (const z of row) expect(z >= 10 - 1e-4 && z <= 20 + 1e-4).toBe(true);
   });
 
-  it("has no interior cracks when decimal coordinates make the edge arithmetic inexact", () => {
-    // Fan from a lattice node whose rays cross many other nodes; u = (X - minX) / 0.1 is not exact here, so only
-    // the canonical edge function keeps both triangles of a shared edge consistent (a plain one cracks ~120 nodes).
-    const resolution = 0.1;
-    const side = 30;
+  it("has no interior cracks along rays that cross nodes through inexact vertices", () => {
+    // Fan from a lattice node; each ray has a coprime direction (p, q), so it passes exactly through nodes
+    // (k·p, k·q), but its far vertex (origin + t·(p, q), t not an integer) is only a rounded double. Both triangles
+    // of a ray must agree on those nodes. (Since the node snap, vertices that are a rounding error from a node are
+    // exact, so no fixture found makes a non-canonical edge function crack; this is a regression guard only.)
     const [originX, originY] = [12.3, 5.651];
-    const rim: Point[] = [];
-    for (let k = 0; k <= 300; k++) rim.push([originX + side, originY + k * resolution, 10]);
-    for (let k = 1; k <= 300; k++) rim.push([originX + side - k * resolution, originY + side, 10]);
+    const directions: Array<[number, number]> = [];
+    for (let p = 0; p <= 12; p++) {
+      for (let q = 0; q <= 12; q++) {
+        if (gcd(p, q) === 1) directions.push([p, q]);
+      }
+    }
+    directions.sort(([p1, q1], [p2, q2]) => Math.atan2(q1, p1) - Math.atan2(q2, p2));
+    const rim: Point[] = directions.map(([p, q], k) => {
+      const t = (28.5 + 0.37 * (k % 7)) / Math.hypot(p, q);
+      return [originX + t * p, originY + t * q, 10];
+    });
     const fan: Triangle[] = [];
     for (let k = 0; k + 1 < rim.length; k++) fan.push([[originX, originY, 10], rim[k]!, rim[k + 1]!]);
-    const { grid } = rasterize(asciiStl(fan), resolution);
-    expect(grid).toHaveLength(301);
-    // The border row and column can be missing: their nodes lie a rounding error outside the vertices.
-    let interiorNaN = 0;
+    // A far-away facet moves the grid origin so that the apex sits on node (5, 3), not on (0, 0).
+    fan.push([[originX - 5, originY - 3, 10], [originX - 4, originY - 3, 10], [originX - 5, originY - 2, 10]]);
+    const { grid } = rasterize(asciiStl(fan), 1);
+    // Every node closer than 27 m to the apex is inside the star-shaped polygon (all rim points are > 28 m away).
+    let cracks = 0;
     grid.forEach((row, r) => row.forEach((z, c) => {
-      if (Number.isNaN(z) && r > 0 && r < 300 && c > 0 && c < 300) interiorNaN++;
+      if (Number.isNaN(z) && r >= 3 && c >= 5 && (c - 5) ** 2 + (r - 3) ** 2 <= 27 * 27) cracks++;
     }));
-    expect(interiorNaN).toBe(0);
+    expect(cracks).toBe(0);
   });
 
   it("leaves NaN exactly on the interior nodes of a missing tile", () => {
@@ -306,5 +331,41 @@ describe("stlTin — rasterizeStlMesh", () => {
     expect(() => rasterize(buffer, 1, { maxVisits: 1000 })).toThrow(RangeError);
     const { grid } = rasterize(buffer, 1);
     expect(grid.every((row) => row.every((z) => z === 49))).toBe(true);
+  });
+
+  it("leaves no missing border row or column when decimal coordinates make u, v inexact", () => {
+    const resolution = 0.1;
+    const { grid } = rasterize(asciiStl(latticeFan(0.3, 0.7, 30, resolution)), resolution);
+    expect(grid).toHaveLength(301);
+    expect(grid[0]).toHaveLength(301);
+    expect(countNaN(grid)).toBe(0);
+    expect(grid[300]!.every(Number.isFinite)).toBe(true);
+    expect(grid.every((row) => Number.isFinite(row[300]!))).toBe(true);
+  });
+
+  it("reproduces a plane with a non-dyadic decimal UTM origin (vertices every 1.5 m)", () => {
+    const { grid, metadata } = rasterize(asciiStl(planeMesh(350000.3, 6400000.7, 20, 1.5, 0.25)), 0.5);
+    expect(metadata.grid_rows).toBe(61);
+    expect(metadata.grid_cols).toBe(61);
+    expect(countNaN(grid)).toBe(0);
+    expect(maxPlaneError(grid, 0.5)).toBeLessThanOrEqual(1e-9);
+  });
+
+  it("reproduces a plane whose origin and resolution are not binary fractions (0.1 m nodes)", () => {
+    // Without the node snap, the last row of nodes (u, v off by ~1e-14) is left empty here.
+    const { grid, metadata } = rasterize(asciiStl(planeMesh(1000.1, 2000.2, 20, 1.5, 0.1)), 0.1);
+    expect(metadata.grid_rows).toBe(301);
+    expect(metadata.grid_cols).toBe(301);
+    expect(countNaN(grid)).toBe(0);
+    expect(maxPlaneError(grid, 0.1)).toBeLessThanOrEqual(1e-9);
+  });
+
+  it("snaps a vertex within 1e-9 nodes of a node, but not one that is 1e-6 nodes away", () => {
+    // The hypotenuse runs from (0, 0) to (10, y): it only passes through node (5, 5) when y is snapped to 10.
+    // ASCII keeps the double value (10 - 1e-10 is not representable in float32).
+    const gridWithApexY = (y: number) => rasterize(asciiStl([[[0, 0, 1], [10, 0, 1], [10, y, 1]]]), 1).grid;
+    expect(gridWithApexY(10 - 1e-10)[5]![5]).toBe(1);
+    expect(gridWithApexY(10 - 1e-6)[5]![5]).toBeNaN();
+    expect(gridWithApexY(10 - 1e-6)[4]![5]).toBe(1);
   });
 });

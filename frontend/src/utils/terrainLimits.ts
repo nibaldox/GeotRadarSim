@@ -44,7 +44,7 @@ export const NICE_RESOLUTION_STEPS = [
   0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000,
 ] as const;
 
-const ENDPOINT_RELATIVE_TOLERANCE = 1e-9;
+export const ENDPOINT_RELATIVE_TOLERANCE = 1e-9;
 
 // Etiquetas de los llamadores (api, workers, terrainEngine) en español para los mensajes que llegan a la UI.
 const ETIQUETAS_ES: Record<string, string> = {

@@ -166,6 +166,28 @@ describe("terrain file transfer", () => {
     }
     expect(previewPost!.message.fileData).not.toBe(importPost!.message.fileData);
   });
+
+  it("previewTerrainBounds copies triangleCount from the Worker's bounds reply", async () => {
+    TransferringWorker.nextResponse = { ...boundsResponse, triangleCount: 1234 };
+    const preview = await previewTerrainBounds(new File(["stl"], "a.stl"));
+
+    expect(preview.triangleCount).toBe(1234);
+    expect(preview).toEqual({
+      source: "STL",
+      pointCount: 3,
+      triangleCount: 1234,
+      bbox: boundsResponse.bbox,
+      span: boundsResponse.span,
+    });
+  });
+
+  it("previewTerrainBounds leaves triangleCount undefined when the Worker reply has none (DXF)", async () => {
+    TransferringWorker.nextResponse = { ...boundsResponse, source: "DXF" };
+    const preview = await previewTerrainBounds(new File(["dxf"], "a.dxf"));
+
+    expect(preview.source).toBe("DXF");
+    expect(preview.triangleCount).toBeUndefined();
+  });
 });
 
 describe("compute-engine selection is read once per message", () => {

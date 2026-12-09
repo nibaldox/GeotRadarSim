@@ -464,6 +464,24 @@ describe("useTerrainStore — upload preview flow", () => {
     expect(state.uploadPreview?.span).toEqual(sampleBoundsPreview.span);
   });
 
+  it("startUploadPreview copies triangleCount into uploadPreview when the preview has it", async () => {
+    vi.mocked(previewTerrainBounds).mockResolvedValueOnce({ ...sampleBoundsPreview, triangleCount: 1234 });
+
+    await useTerrainStore.getState().startUploadPreview(new File(["x"], "surface.stl"));
+
+    expect(useTerrainStore.getState().uploadPreview?.triangleCount).toBe(1234);
+  });
+
+  it("startUploadPreview leaves triangleCount undefined when the preview has none (DXF)", async () => {
+    vi.mocked(previewTerrainBounds).mockResolvedValueOnce({ ...sampleBoundsPreview, source: "DXF" });
+
+    await useTerrainStore.getState().startUploadPreview(new File(["x"], "points.dxf"));
+
+    const preview = useTerrainStore.getState().uploadPreview;
+    expect(preview?.source).toBe("DXF");
+    expect(preview?.triangleCount).toBeUndefined();
+  });
+
   it("startUploadPreview raises the loading flag while the worker is parsing", () => {
     vi.mocked(previewTerrainBounds).mockReturnValueOnce(new Promise(() => { /* never resolves */ }));
     void useTerrainStore.getState().startUploadPreview(new File(["x"], "slow.stl"));
