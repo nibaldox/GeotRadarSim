@@ -426,6 +426,7 @@
 .terrain-resolution { display: flex; align-items: center; gap: 6px; }
 .terrain-resolution .cs-label { flex: 0 1 auto; font-size: 10.5px; letter-spacing: 0.02em; line-height: 1.15; }
 .terrain-resolution .cs-range { flex: 1 1 65px; width: 65px; min-width: 45px; }
+.terrain-holes { color: var(--warning); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
 
 /* ── Responsividad de la barra lateral (Enmienda 3) ─────────────────────────
    La barra es un contenedor: las filas bajan de columnas con @container según su ancho

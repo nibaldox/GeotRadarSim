@@ -7,7 +7,7 @@
  * State managed via Zustand stores.
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { TerrainViewer } from "./components/TerrainViewer";
 import { RadarControls } from "./components/RadarControls";
 import { VectorSynthesisPanel } from "./components/VectorSynthesisPanel";
@@ -26,6 +26,7 @@ import { useTerrainStore } from "./store/terrainStore";
 import { useAnalysisStore } from "./store/analysisStore";
 import { useQualityPolicyStore } from "./store/qualityPolicyStore";
 import { formatQualityThreshold } from "./utils/qualityMetrics";
+import { countInteriorNodata, terrainHolesNotice } from "./utils/terrainHoles";
 
 /** Default sidebar width of the compact console (drag range stays 260–500 px). */
 const DEFAULT_SIDEBAR_WIDTH = 300;
@@ -100,6 +101,7 @@ function App() {
   const terrainLoading = useTerrainStore((s) => s.loading);
   const terrainMetadata = useTerrainStore((s) => s.metadata);
   const terrainError = useTerrainStore((s) => s.error);
+  const terrainGrid = useTerrainStore((s) => s.grid);
   const preferredResolution = useTerrainStore((s) => s.preferredResolution);
   const setPreferredResolution = useTerrainStore((s) => s.setPreferredResolution);
   const setRadarPosition = useAnalysisStore((s) => s.setRadarPosition);
@@ -112,6 +114,11 @@ function App() {
   const analysisError = useAnalysisStore((s) => s.error);
   const policy = useQualityPolicyStore((s) => s.policy);
   const { summary: globalSummary, guarded: globalGuarded } = useGlobalSummary();
+
+  const holesNotice = useMemo(
+    () => (terrainGrid ? terrainHolesNotice(countInteriorNodata(terrainGrid)) : null),
+    [terrainGrid],
+  );
 
   const terrainSummary = terrainMetadata
     ? `${terrainMetadata.grid_cols} × ${terrainMetadata.grid_rows} · ${terrainMetadata.resolution} m`
@@ -274,6 +281,12 @@ function App() {
               title="Más detalle (0,5 m) · Más rápido (5 m)"
             />
           </div>
+
+          {holesNotice && (
+            <div className="terrain-holes" role="status">
+              {holesNotice}
+            </div>
+          )}
 
           {terrainError && (
             <div className="error-text" role="alert">
