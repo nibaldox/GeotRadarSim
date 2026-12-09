@@ -83,12 +83,19 @@ async function withPublicError<T>(work: () => Promise<T>, publicMessage: string)
   }
 }
 
+export const UNSUPPORTED_FORMAT = "Elige un archivo STL o DXF.";
+
+/** Formato del archivo según su extensión, o `null` si no es STL ni DXF. */
+export function terrainFileFormat(file: Pick<File, "name">): "STL" | "DXF" | null {
+  return /\.stl$/i.test(file.name) ? "STL" : /\.dxf$/i.test(file.name) ? "DXF" : null;
+}
+
 /** `bytes` es el contenido ya leído del archivo: con él no se vuelve a leer. */
 export async function loadPlanFileTerrain(
   file: File, resolution: number, planInstance: number, periodId: PlanPeriodId, bytes?: ArrayBuffer,
 ): Promise<PlanPeriodTerrain> {
-  const format = /\.stl$/i.test(file.name) ? "STL" : /\.dxf$/i.test(file.name) ? "DXF" : null;
-  if (!format) throw new Error("Elige un archivo STL o DXF.");
+  const format = terrainFileFormat(file);
+  if (!format) throw new Error(UNSUPPORTED_FORMAT);
   const content = bytes ?? await file.arrayBuffer();
   const fileSha256 = await sha256Hex(content);
   const metadata = await withPublicError(

@@ -9,7 +9,9 @@ import {
 } from "../types/plan";
 import type { DTMMetadata } from "../types/api";
 import { PlanDocumentError, parsePlanDocument, serializePlanDocument } from "../services/planDocument";
-import { IMPORT_FAILED, loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "../services/planTerrains";
+import {
+  IMPORT_FAILED, UNSUPPORTED_FORMAT, loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance, terrainFileFormat,
+} from "../services/planTerrains";
 import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
 import { previewTerrainBounds, resolveRadar } from "../services/api";
 import {
@@ -25,8 +27,10 @@ import {
   planRadarViews,
 } from "../utils/planCalc";
 import {
-  MAX_TERRAIN_GRID_CELLS, fittingTerrainResolution, formatTerrainNumber, terrainGridShape, validateTerrainFileSize,
+  MAX_TERRAIN_GRID_CELLS, MAX_TERRAIN_GRID_DIMENSION, fittingTerrainResolution, formatTerrainNumber, terrainGridShape,
+  validateTerrainFileSize,
 } from "../utils/terrainLimits";
+import type { TerrainGridShape } from "../utils/terrainLimits";
 import { metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import { useAnalysisStore } from "./analysisStore";
@@ -71,6 +75,8 @@ export interface PlanState {
   error: string | null;
   /** Aviso no bloqueante (por ejemplo, un terreno reconstruido distinto al guardar). */
   notice: string | null;
+  /** Origen del aviso: `resolution` = el de la resolución elegida para el primer terreno; otro origen = `null`. */
+  noticeKind: "resolution" | null;
 
   newPlan: () => void;
   loadExamplePlan: () => Promise<void>;
@@ -114,6 +120,7 @@ const empty = () => ({
   plan: null, terrains: new Map<PlanPeriodId, PlanPeriodTerrain>(), results: new Map<PlanPeriodId, PlanPeriodResult>(),
   selectedPeriodId: null, viewed: null, evaluation: IDLE, terrainLoading: null,
   pendingTerrains: [] as readonly PlanPeriodId[], error: null, notice: null,
+  noticeKind: null as "resolution" | null,
 });
 
 // Contadores de módulo: invalidan en bloque las tareas asíncronas de un plan reemplazado o de una corrida vencida.
@@ -289,6 +296,26 @@ const sameBounds = (a: PlanTerrainRef["bounds"], b: PlanTerrainRef["bounds"]): b
 
 const quote = (name: string): string => `«${name}»`;
 const SAME_RESOLUTION = "Todos los períodos deben tener la misma resolución.";
+const MAX_CELLS_TEXT = `${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)} celdas`;
+const MAX_AXIS_TEXT = `${formatTerrainNumber(MAX_TERRAIN_GRID_DIMENSION)} nodos por lado`;
+
+/** Aviso del primer terreno: el paréntesis nombra el tope que impedía la preferida. */
+const resolutionNotice = (period: string, preferred: number, chosen: number, shape: TerrainGridShape): string =>
+  `El terreno de «${period}» no cabe a ${formatTerrainNumber(preferred)} m `
+  + `(máximo ${shape.limit === "axis" ? MAX_AXIS_TEXT : MAX_CELLS_TEXT}): `
+  + `se importó a ${formatTerrainNumber(chosen)} m. Todos los períodos del plan usan esa resolución.`;
+
+/** Error de un período que no cabe a la resolución ya fijada por el plan. */
+const fixedResolutionError = (period: string, resolution: number, shape: TerrainGridShape): string => {
+  const need = shape.limit === "axis"
+    ? `${formatTerrainNumber(shape.cols)} × ${formatTerrainNumber(shape.rows)} nodos `
+      + `y el máximo es ${formatTerrainNumber(MAX_TERRAIN_GRID_DIMENSION)} por lado`
+    : `${formatTerrainNumber(shape.cols)} × ${formatTerrainNumber(shape.rows)} = ${formatTerrainNumber(shape.cells)} `
+      + `celdas y el máximo es ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)}`;
+  return `«${period}»: a la resolución del plan (${formatTerrainNumber(resolution)} m) este terreno necesita ${need}. `
+    + "Todos los períodos usan la resolución del primer terreno cargado.";
+};
+
 const REBUILT = "El terreno se reconstruyó distinto que al guardar; las cifras se recalculan.";
 const notTheSaved = (name: string): string => `Este archivo no es el terreno guardado para ${quote(name)}.`;
 const sampleChanged = (name: string): string =>
@@ -434,6 +461,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
     const periods = plan.periods.map((p) => (p.id === periodId ? { ...p, terrainRef: terrain.ref } : p));
     // Un terreno nuevo del período visto vence la vista en el mismo set: el visor sigue mostrando la grilla anterior.
     commit({ ...plan, periods }, { terrains, notice, terrainLoading: null,
+      ...(notice !== state.notice ? { noticeKind: null } : {}),
       pendingTerrains: state.pendingTerrains.filter((id) => id !== periodId),
       ...(state.viewed?.periodId === periodId ? { viewed: null } : {}) });
     return null;
@@ -446,8 +474,10 @@ export const usePlanStore = create<PlanState>((set, get) => {
     archived: boolean;
     /** Resolución libre: aún ningún otro período del plan tiene terreno, así que este fija la resolución. */
     free: boolean;
-    /** Aviso para publicar solo si el terreno se acepta. */
+    /** Aviso de resolución para publicar solo si el terreno se acepta. */
     notice: string | null;
+    /** Terreno de archivo en modo libre: al aceptarse, reemplaza o cierra el aviso de resolución anterior. */
+    replacesResolutionNotice: boolean;
   }
 
   const loadTerrain = async (
@@ -465,15 +495,28 @@ export const usePlanStore = create<PlanState>((set, get) => {
     const archived = get().pendingTerrains.includes(periodId) ? period.terrainRef : null;
     const fixed = planResolution(plan, periodId);
     const resolution = archived?.resolution ?? fixed ?? firstResolution;
-    const context: TerrainLoadContext = { periodName: period.name, archived: archived !== null, free: archived === null && fixed === null, notice: null };
+    const context: TerrainLoadContext = {
+      periodName: period.name, archived: archived !== null, free: archived === null && fixed === null,
+      notice: null, replacesResolutionNotice: false,
+    };
     set({ terrainLoading: periodId, error: null });
     try {
       const terrain = await load(resolution, planInstance, context);
       if (gen !== generation || sequence !== loadSequence) return;
+      // Quitaron el período mientras cargaba: se descarta el resultado, sin error ni aviso.
+      if (!get().plan?.periods.some((p) => p.id === periodId)) {
+        set({ terrainLoading: null });
+        return;
+      }
       const problem = adopt(periodId, terrain);
       set({ terrainLoading: null });
-      if (problem) fail(problem);
-      else if (context.notice) set({ notice: context.notice });
+      if (problem) {
+        fail(problem);
+      } else if (context.notice) {
+        set({ notice: context.notice, noticeKind: "resolution" });
+      } else if (context.replacesResolutionNotice && get().noticeKind === "resolution") {
+        set({ notice: null, noticeKind: null });
+      }
     } catch (error) {
       if (gen !== generation || sequence !== loadSequence) return;
       set({ terrainLoading: null, error: error instanceof Error ? error.message : "No se pudo cargar el terreno." });
@@ -555,7 +598,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         { name: "Plan de ejemplo", minedThresholdM: DEFAULT_MINED_THRESHOLD_M, radars, periods,
           nextPeriodNumber: 10, nextRadarNumber: 3 },
         { terrains, results: new Map(), selectedPeriodId: "P1", viewed: null, evaluation: IDLE, pendingTerrains: [],
-          notice: null, terrainLoading: null },
+          notice: null, noticeKind: null, terrainLoading: null },
       );
       // D23: con el historial vacío en este momento (no al empezar la carga), el visor muestra «Actual». Un plan
       // reemplazado durante la carga o durante la vista no muestra, no evalúa ni recibe error de este flujo.
@@ -659,6 +702,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       // Con terreno guardado no se previsualiza (mismo SHA-256 ⇒ misma malla). Si no, la extensión decide la
       // resolución ANTES de leer `bytes`, para no sumar picos de memoria.
       if (!context.archived) {
+        if (!terrainFileFormat(file)) throw new Error(UNSUPPORTED_FORMAT);
         let span: { x: number; y: number };
         try {
           span = (await previewTerrainBounds(file)).span;
@@ -666,32 +710,27 @@ export const usePlanStore = create<PlanState>((set, get) => {
           console.warn(IMPORT_FAILED, error);
           throw new Error(IMPORT_FAILED);
         }
+        const shape = terrainGridShape(span.x, span.y, preferred);
         if (context.free) {
+          context.replacesResolutionNotice = true;
           let chosen: number;
           try {
             chosen = fittingTerrainResolution(span.x, span.y, preferred);
           } catch (error) {
             throw new Error(`«${context.periodName}»: ${error instanceof RangeError ? error.message : String(error)}`);
           }
-          if (chosen > preferred) {
-            context.notice = `El terreno de «${context.periodName}» no cabe a ${formatTerrainNumber(preferred)} m `
-              + `(máximo ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)} celdas): se importó a ${formatTerrainNumber(chosen)} m. `
-              + "Todos los períodos del plan usan esa resolución.";
+          // Sin malla a la preferida (`shape === null`) `chosen === preferred`: decide el importador.
+          if (shape && chosen > preferred) {
+            context.notice = resolutionNotice(context.periodName, preferred, chosen, shape);
           }
           resolution = chosen;
-        } else {
-          const shape = terrainGridShape(span.x, span.y, preferred);
-          if (shape && !shape.fits) {
-            throw new Error(
-              `«${context.periodName}»: a la resolución del plan (${formatTerrainNumber(preferred)} m) este terreno necesita `
-              + `${formatTerrainNumber(shape.cols)} × ${formatTerrainNumber(shape.rows)} = ${formatTerrainNumber(shape.cells)} celdas `
-              + `y el máximo es ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)}. `
-              + "Todos los períodos usan la resolución del primer terreno cargado.",
-            );
-          }
+        } else if (shape && !shape.fits) {
+          throw new Error(fixedResolutionError(context.periodName, preferred, shape));
         }
       }
-      // El archivo se lee una sola vez para el SHA y la importación.
+      // Pasos de lectura: la vista previa lee el archivo; aquí se leen `bytes` para el SHA y para pasárselos a
+      // `loadPlanFileTerrain`, pero la importación (`uploadSTL`/`uploadDXF`) vuelve a leer el archivo. La lectura
+      // única queda para un cambio posterior.
       const bytes = await file.arrayBuffer();
       const state = get();
       const archived = state.pendingTerrains.includes(id) ? state.plan?.periods.find((p) => p.id === id) : undefined;
@@ -724,7 +763,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
     },
 
     dismissNotice: () => {
-      set({ notice: null });
+      set({ notice: null, noticeKind: null });
     },
 
     addRadarFromCurrent: () => {

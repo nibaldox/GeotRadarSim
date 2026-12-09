@@ -1,24 +1,57 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_TERRAIN_GRID_CELLS, fittingTerrainResolution, formatTerrainNumber, gridNodeCountForSpan, terrainGridShape,
+  MAX_TERRAIN_GRID_CELLS, MAX_TERRAIN_GRID_DIMENSION, fittingTerrainResolution, formatTerrainNumber,
+  gridNodeCountForSpan, terrainGridShape,
 } from "./terrainLimits";
 
 describe("terrainGridShape", () => {
   it("devuelve nodos en X/Y y celdas con el mismo cálculo que terrainDtm", () => {
     const shape = terrainGridShape(1600, 1300, 2)!;
-    expect(shape).toEqual({ cols: 801, rows: 651, cells: 801 * 651, fits: true });
+    expect(shape).toEqual({ cols: 801, rows: 651, cells: 801 * 651, fits: true, limit: null });
     expect(shape.cols).toBe(gridNodeCountForSpan(1600, 2));
   });
   it("marca que no cabe sobre el tope", () => {
     const shape = terrainGridShape(1600, 1300, 1)!;
-    expect(shape).toEqual({ cols: 1601, rows: 1301, cells: 1601 * 1301, fits: false });
+    expect(shape).toEqual({ cols: 1601, rows: 1301, cells: 1601 * 1301, fits: false, limit: "cells" });
   });
   it("devuelve null cuando la malla es degenerada (tramo menor que la resolución)", () => {
     expect(terrainGridShape(0.4, 100, 1)).toBeNull();
   });
 });
 
+describe("terrainGridShape: motivo del tope", () => {
+  it("una franja de 16.385 nodos no cabe aunque sus celdas sean pocas: el motivo es el eje", () => {
+    const shape = terrainGridShape(16384, 1, 1)!;
+    expect(shape.cols).toBe(MAX_TERRAIN_GRID_DIMENSION + 1);
+    expect(shape.cells).toBeLessThanOrEqual(MAX_TERRAIN_GRID_CELLS);
+    expect(shape).toMatchObject({ fits: false, limit: "axis" });
+    expect(terrainGridShape(1, 16384, 1)).toMatchObject({ fits: false, limit: "axis", rows: 16385 });
+  });
+  it("16.383 m (la última admisible) cabe", () => {
+    expect(terrainGridShape(16383, 1, 1)).toMatchObject({ cols: 16384, fits: true, limit: null });
+  });
+  it("el eje tiene prioridad sobre las celdas cuando se pasan ambos", () => {
+    expect(terrainGridShape(20000, 20000, 1)!.limit).toBe("axis");
+    expect(terrainGridShape(16384, 10, 1)).toMatchObject({ fits: false, limit: "axis", cells: 16385 * 11 });
+  });
+  it("sin eje pasado, el motivo son las celdas", () => {
+    expect(terrainGridShape(1000, 1000, 1)).toMatchObject({ fits: false, limit: "cells" });
+  });
+});
+
 describe("fittingTerrainResolution", () => {
+  it("el paso de 5 m del control existe: 4999 × 4999 m con 1 m → 5 m", () => {
+    expect(fittingTerrainResolution(4999, 4999, 1)).toBe(5);
+  });
+  it("terreno degenerado a la preferida: devuelve la preferida y deja decidir al importador", () => {
+    expect(fittingTerrainResolution(0.4, 100, 1)).toBe(1);
+    expect(fittingTerrainResolution(100, 0, 1)).toBe(1);
+    expect(fittingTerrainResolution(Number.NaN, 100, 1)).toBe(1);
+    expect(fittingTerrainResolution(Number.POSITIVE_INFINITY, 100, 1)).toBe(1);
+  });
+  it("una franja que pasa el tope por eje busca una resolución mayor", () => {
+    expect(fittingTerrainResolution(16384, 10, 1)).toBe(1.5);
+  });
   it("si cabe a la preferida, devuelve la preferida", () => {
     expect(fittingTerrainResolution(900, 900, 1)).toBe(1);
   });
@@ -60,5 +93,9 @@ describe("formatTerrainNumber", () => {
     expect(formatTerrainNumber(1000000)).toBe("1.000.000");
     expect(formatTerrainNumber(1234)).toBe("1.234");
     expect(formatTerrainNumber(999)).toBe("999");
+  });
+  it("absorbe el error de coma flotante", () => {
+    expect(formatTerrainNumber(0.1 + 0.2)).toBe("0,3");
+    expect(formatTerrainNumber(0.1 + 0.2 + 0.3)).toBe("0,6");
   });
 });
