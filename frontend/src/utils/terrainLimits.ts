@@ -1,16 +1,19 @@
-// 256 MiB leaves ample room for the 33 MB reference STL while bounding reads.
-export const MAX_TERRAIN_FILE_BYTES = 256 * 1024 * 1024;
+// 400 MiB (419 430 400 bytes) admits a «400 MB» file under either convention while bounding reads. ASCII STL is
+// decoded whole into one JS string, so the cap must stay below V8's maximum string length (2^29 − 24 characters,
+// ~512 MiB); going past it would need a streaming ASCII parser (terrainSecurity.test.ts pins this).
+export const MAX_TERRAIN_FILE_BYTES = 400 * 1024 * 1024;
 // DXF parsing expands text into objects; cap it more tightly than binary STL.
 export const MAX_DXF_TEXT_BYTES = 64 * 1024 * 1024;
 export const MAX_DXF_ENTITIES = 250_000;
 export const MAX_DXF_VERTICES = 1_500_000; // matches the STL point budget
 
 // Watchdog for one terrain Worker job, from Worker start to its reply. Measured worst legitimate
-// jobs (synthetic, 2026-11-20, Node 22.23 and Chromium 156 Worker on a fast desktop CPU;
-// evidence/c2a/measure): a 256 MiB ASCII STL takes up to 6.9 s to preview and 8.2 s to import at
-// ~1 M cells; a 60 MB DXF with 1.5 M vertices 1.2 s / 2.2 s; 250 000 DXF points 0.4 s / 0.7 s; a
-// 256 MiB binary STL 0.2 s / 1.5 s. The deadlines leave 17.3× (preview) and 36.4× (import) over
-// those maxima, so slower user machines still finish legitimate files.
+// jobs (synthetic, fast desktop CPU): at the former 256 MiB cap (2026-11-20, Node 22.23 and Chromium 156
+// Worker; evidence/c2a/measure) an ASCII STL took up to 6.9 s to preview and 8.2 s to import at ~1 M cells;
+// a 60 MB DXF with 1.5 M vertices 1.2 s / 2.2 s; 250 000 DXF points 0.4 s / 0.7 s. At the 400 MiB cap
+// (2026-12-09, Node 22.23, 4 GB heap) an ASCII STL takes up to 11.4 s / 10.5 s and a binary STL 0.2 s / 1.3 s.
+// The deadlines leave 10.5× (preview) and 28.6× (import) over those maxima, so slower user machines still
+// finish legitimate files.
 export const TERRAIN_PREVIEW_DEADLINE_MS = 120_000;
 export const TERRAIN_IMPORT_DEADLINE_MS = 300_000;
 

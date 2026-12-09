@@ -8,6 +8,9 @@ describe('límites de importación', () => {
   it('rechaza un byte por encima del límite', () => {
     expect(() => validateTerrainFileSize(MAX_TERRAIN_FILE_BYTES + 1)).toThrow(/MB/);
   });
+  it('mantiene el límite bajo el largo máximo de string de V8 para que un STL ASCII del tamaño del tope se decodifique entero', () => {
+    expect(MAX_TERRAIN_FILE_BYTES).toBeLessThanOrEqual(2 ** 29 - 24);
+  });
   it('rechaza demasiadas entidades DXF', () => {
     expect(() => validateDxfComplexity(MAX_DXF_ENTITIES + 1, 0)).toThrow(/entidades/);
   });
