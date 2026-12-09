@@ -5,15 +5,17 @@ export const MAX_TERRAIN_FILE_BYTES = 400 * 1024 * 1024;
 // DXF parsing expands text into objects; cap it more tightly than binary STL.
 export const MAX_DXF_TEXT_BYTES = 64 * 1024 * 1024;
 export const MAX_DXF_ENTITIES = 250_000;
-export const MAX_DXF_VERTICES = 1_500_000; // matches the STL point budget
+// Vertices of a DXF are kept as JS arrays and fed to the IDW. An STL has no facet cap: the importer
+// rasterizes every triangle (workers/stlTin.ts), so only the file size and the grid size bound it.
+export const MAX_DXF_VERTICES = 1_500_000;
 
 // Watchdog for one terrain Worker job, from Worker start to its reply. Measured worst legitimate
-// jobs (synthetic, fast desktop CPU): at the former 256 MiB cap (2026-11-20, Node 22.23 and Chromium 156
-// Worker; evidence/c2a/measure) an ASCII STL took up to 6.9 s to preview and 8.2 s to import at ~1 M cells;
-// a 60 MB DXF with 1.5 M vertices 1.2 s / 2.2 s; 250 000 DXF points 0.4 s / 0.7 s. At the 400 MiB cap
-// (2026-12-09, Node 22.23, 4 GB heap) an ASCII STL takes up to 11.4 s / 10.5 s and a binary STL 0.2 s / 1.3 s.
-// The deadlines leave 10.5× (preview) and 28.6× (import) over those maxima, so slower user machines still
-// finish legitimate files.
+// jobs (synthetic, fast desktop CPU, Node 22.23, 4 GB heap): with the triangle rasterizer
+// (2026-12-09, evidence/writer-A/results.jsonl) a 400 MiB ASCII STL takes 3.0 s to preview and up to 3.05 s
+// to import at ~1 M cells; a 400 MiB binary STL 0.07 s / 0.27 s. The DXF path (IDW, unchanged; Node 22.23 and
+// Chromium 156 Worker, evidence/c2a/measure): a 60 MB DXF with 1.5 M vertices 1.2 s / 2.2 s; 250 000 DXF
+// points 0.4 s / 0.7 s. The deadlines leave 40× (preview, ASCII STL) and 98× (import, ASCII STL) over the
+// slowest of those, so slower user machines still finish legitimate files.
 export const TERRAIN_PREVIEW_DEADLINE_MS = 120_000;
 export const TERRAIN_IMPORT_DEADLINE_MS = 300_000;
 

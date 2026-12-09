@@ -71,7 +71,7 @@ self.onmessage = async (e: MessageEvent<TerrainWorkerInput>) => {
     }
 
     if (mode === 'bounds') {
-      const bounds = computeBounds('DXF', points);
+      const bounds = computeBounds(points);
       self.postMessage(bounds);
       return;
     }
@@ -89,7 +89,7 @@ self.onmessage = async (e: MessageEvent<TerrainWorkerInput>) => {
  * extent so the upload UI can suggest a resolution that fits the cell cap
  * without first paying the cost of building a full grid.
  */
-function computeBounds(source: 'STL' | 'DXF', points: TerrainPoint[]): TerrainBoundsWorkerOutput {
+function computeBounds(points: TerrainPoint[]): TerrainBoundsWorkerOutput {
   let minX = Infinity, maxX = -Infinity;
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
@@ -106,7 +106,7 @@ function computeBounds(source: 'STL' | 'DXF', points: TerrainPoint[]): TerrainBo
   }
   return {
     mode: 'bounds',
-    source,
+    source: 'DXF',
     pointCount: points.length,
     bbox: { minX, maxX, minY, maxY, minZ, maxZ },
     span: { x: maxX - minX, y: maxY - minY, z: maxZ - minZ },

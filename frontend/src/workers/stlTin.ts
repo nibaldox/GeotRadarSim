@@ -123,7 +123,6 @@ function readAsciiStl(buffer: ArrayBuffer): StlRead | null {
   } catch {
     throw new Error('Invalid ASCII STL: file is not valid UTF-8 text');
   }
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
 
   // A single pass; the coordinate array is returned as grown (not trimmed) to avoid one more full-size copy.
   const { coords, triangleCount } = scanAsciiStl(text);
@@ -370,6 +369,8 @@ function rasterizeTriangle(state: RasterState, tri: Float64Array): void {
   const lastRow = Math.min(state.rows - 1, Math.floor(Math.max(v0, v1, v2)));
   const minCol = Math.max(0, Math.ceil(Math.min(u0, u1, u2)));
   const maxCol = Math.min(state.cols - 1, Math.floor(Math.max(u0, u1, u2)));
+  // No node column inside the box: nothing to visit, and without this every row of a tall sliver would be walked.
+  if (maxCol < minCol) return;
   for (let r = firstRow; r <= lastRow; r++) {
     if (!candidateColumns(tri, r, state)) continue;
     const firstCol = Math.max(minCol, Math.ceil(state.rowSpan[0]!) - 1);

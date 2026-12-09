@@ -220,6 +220,8 @@ describe("terrainWorker — STL parsing", () => {
     const result = await runWorker(encodeAscii(truncated));
 
     expect(result.error).toMatch(/invalid ASCII STL/i);
+    // The cut falls before 'endfacet' and the 'endsolid' footer: the exact reason, not just the family.
+    expect(result.error).toBe("Invalid ASCII STL: expected 'endfacet'");
     expect(result.grid).toBeUndefined();
   });
 
@@ -238,6 +240,8 @@ describe("terrainWorker — STL parsing", () => {
     const result = await runWorker(encodeAscii(malformed));
 
     expect(result.error).toMatch(/invalid ASCII STL/i);
+    // 'NaN' fails the numeric pattern (it would otherwise parse as a number and be rejected later as non-finite).
+    expect(result.error).toBe("Invalid ASCII STL: invalid vertex value 'NaN'");
     expect(result.grid).toBeUndefined();
   });
 
