@@ -9,9 +9,9 @@ import {
 } from "../types/plan";
 import type { DTMMetadata } from "../types/api";
 import { PlanDocumentError, parsePlanDocument, serializePlanDocument } from "../services/planDocument";
-import { loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "../services/planTerrains";
+import { IMPORT_FAILED, loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance } from "../services/planTerrains";
 import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
-import { resolveRadar } from "../services/api";
+import { previewTerrainBounds, resolveRadar } from "../services/api";
 import {
   SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleQuinquenniumDates, sampleTerrainResolution,
   sha256Hex,
@@ -24,7 +24,9 @@ import {
   planAzimuthInputs, planEvaluationKey as pureEvaluationKey, planGroundZ, planPeriodResult, planRadarStatus,
   planRadarViews,
 } from "../utils/planCalc";
-import { validateTerrainFileSize } from "../utils/terrainLimits";
+import {
+  MAX_TERRAIN_GRID_CELLS, fittingTerrainResolution, formatTerrainNumber, terrainGridShape, validateTerrainFileSize,
+} from "../utils/terrainLimits";
 import { metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import { useAnalysisStore } from "./analysisStore";
@@ -437,8 +439,20 @@ export const usePlanStore = create<PlanState>((set, get) => {
     return null;
   };
 
+  /** Contexto de una carga: lo que la función `load` necesita saber y el aviso que deja si todo sale bien. */
+  interface TerrainLoadContext {
+    periodName: string;
+    /** El período espera su terreno guardado (plan reabierto): misma malla, no se previsualiza. */
+    archived: boolean;
+    /** Resolución libre: aún ningún otro período del plan tiene terreno, así que este fija la resolución. */
+    free: boolean;
+    /** Aviso para publicar solo si el terreno se acepta. */
+    notice: string | null;
+  }
+
   const loadTerrain = async (
-    periodId: PlanPeriodId, load: (resolution: number, instance: number) => Promise<PlanPeriodTerrain>,
+    periodId: PlanPeriodId,
+    load: (resolution: number, instance: number, context: TerrainLoadContext) => Promise<PlanPeriodTerrain>,
     firstResolution: number,
   ): Promise<void> => {
     const plan = get().plan;
@@ -449,14 +463,17 @@ export const usePlanStore = create<PlanState>((set, get) => {
     const gen = generation;
     const sequence = ++loadSequence;
     const archived = get().pendingTerrains.includes(periodId) ? period.terrainRef : null;
-    const resolution = archived?.resolution ?? planResolution(plan, periodId) ?? firstResolution;
+    const fixed = planResolution(plan, periodId);
+    const resolution = archived?.resolution ?? fixed ?? firstResolution;
+    const context: TerrainLoadContext = { periodName: period.name, archived: archived !== null, free: archived === null && fixed === null, notice: null };
     set({ terrainLoading: periodId, error: null });
     try {
-      const terrain = await load(resolution, planInstance);
+      const terrain = await load(resolution, planInstance, context);
       if (gen !== generation || sequence !== loadSequence) return;
       const problem = adopt(periodId, terrain);
       set({ terrainLoading: null });
       if (problem) fail(problem);
+      else if (context.notice) set({ notice: context.notice });
     } catch (error) {
       if (gen !== generation || sequence !== loadSequence) return;
       set({ terrainLoading: null, error: error instanceof Error ? error.message : "No se pudo cargar el terreno." });
@@ -635,9 +652,46 @@ export const usePlanStore = create<PlanState>((set, get) => {
       commit({ ...plan, periods: plan.periods.map((p) => (p.id === id ? { ...p, date } : p)) });
     },
 
-    loadPeriodTerrain: (id, file) => loadTerrain(id, async (resolution, instance) => {
-      // El tamaño se valida antes de la primera lectura; el archivo se lee una sola vez.
+    loadPeriodTerrain: (id, file) => loadTerrain(id, async (preferred, instance, context) => {
+      // El tamaño se valida antes de la primera lectura.
       validateTerrainFileSize(file.size);
+      let resolution = preferred;
+      // Con terreno guardado no se previsualiza (mismo SHA-256 ⇒ misma malla). Si no, la extensión decide la
+      // resolución ANTES de leer `bytes`, para no sumar picos de memoria.
+      if (!context.archived) {
+        let span: { x: number; y: number };
+        try {
+          span = (await previewTerrainBounds(file)).span;
+        } catch (error) {
+          console.warn(IMPORT_FAILED, error);
+          throw new Error(IMPORT_FAILED);
+        }
+        if (context.free) {
+          let chosen: number;
+          try {
+            chosen = fittingTerrainResolution(span.x, span.y, preferred);
+          } catch (error) {
+            throw new Error(`«${context.periodName}»: ${error instanceof RangeError ? error.message : String(error)}`);
+          }
+          if (chosen > preferred) {
+            context.notice = `El terreno de «${context.periodName}» no cabe a ${formatTerrainNumber(preferred)} m `
+              + `(máximo ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)} celdas): se importó a ${formatTerrainNumber(chosen)} m. `
+              + "Todos los períodos del plan usan esa resolución.";
+          }
+          resolution = chosen;
+        } else {
+          const shape = terrainGridShape(span.x, span.y, preferred);
+          if (shape && !shape.fits) {
+            throw new Error(
+              `«${context.periodName}»: a la resolución del plan (${formatTerrainNumber(preferred)} m) este terreno necesita `
+              + `${formatTerrainNumber(shape.cols)} × ${formatTerrainNumber(shape.rows)} = ${formatTerrainNumber(shape.cells)} celdas `
+              + `y el máximo es ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)}. `
+              + "Todos los períodos usan la resolución del primer terreno cargado.",
+            );
+          }
+        }
+      }
+      // El archivo se lee una sola vez para el SHA y la importación.
       const bytes = await file.arrayBuffer();
       const state = get();
       const archived = state.pendingTerrains.includes(id) ? state.plan?.periods.find((p) => p.id === id) : undefined;

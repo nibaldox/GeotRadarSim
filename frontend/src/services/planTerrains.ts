@@ -70,7 +70,7 @@ export async function loadPlanSampleTerrain(
   }, planInstance, periodId);
 }
 
-const IMPORT_FAILED = "No se pudo importar el terreno: el archivo no es un STL o DXF válido o está dañado.";
+export const IMPORT_FAILED = "No se pudo importar el terreno: el archivo no es un STL o DXF válido o está dañado.";
 const GRID_FAILED = "No se pudo recuperar la malla del terreno importado.";
 
 /** El detalle del importador va a la consola: puede venir en inglés o traer identificadores internos. */

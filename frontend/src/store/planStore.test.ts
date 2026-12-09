@@ -7,6 +7,7 @@ import {
 } from "./planStore";
 import { createPlanPeriodTerrain, planEvaluationKey as pureKey, planPeriodResult, planRadarStatus, unusableFromPeriodId }
   from "../utils/planCalc";
+import * as api from "../services/api";
 import { normalizeAzimuthRange, resolveRadar } from "../services/api";
 import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } from "../types/plan";
 import type { LOSResponse, RadarConfig } from "../types/api";
@@ -531,8 +532,13 @@ describe("A2-fix: vista vencida al recargar", () => {
     store().clearPlan();
     useAnalysisStore.setState({ history: [] });
     useTerrainStore.setState({ terrainKey: null });
+    // El plan previsualiza la extensión antes de importar; aquí es sintética y cabe a la resolución preferida.
+    vi.spyOn(api, "previewTerrainBounds").mockResolvedValue({
+      source: "STL", pointCount: 3, bbox: { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 1 }, span: { x: 10, y: 10, z: 1 },
+    });
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     fileLoader.impl = null;
     vi.unstubAllGlobals();
     useAoiStore.getState().clear();

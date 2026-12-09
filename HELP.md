@@ -135,7 +135,7 @@ If a saved plan refers to the previous example's `p1`–`p3` terrains, it is rej
 
 ### Load a terrain for each period
 
-Each period has a name (up to 60 characters), an optional date and a terrain. Open a period row and click **Cargar STL / DXF** to load its terrain; the file rules are the same as in Step 1. All periods of a plan must share one grid resolution: the first loaded terrain sets it, and a terrain with a different resolution is rejected ("Todos los períodos deben tener la misma resolución."). Periods share one local coordinate frame; the app does not reproject them.
+Each period has a name (up to 60 characters), an optional date and a terrain. Open a period row and click **Cargar STL / DXF** to load its terrain; the file rules are the same as in Step 1. All periods of a plan must share one grid resolution: the first loaded terrain sets it, and a terrain with a different resolution is rejected ("Todos los períodos deben tener la misma resolución."). The first terrain uses the **Resolución de importación**; if its grid would exceed 1,000,000 cells at that resolution, the app picks the finest coarser resolution that fits and shows a notice with the resolution used. The terrains of the other periods must fit at that resolution; otherwise the app says how many cells the terrain needs and the period does not change. Periods share one local coordinate frame; the app does not reproject them.
 
 Click **Agregar período** to add a period. It copies the radar placements and the area of the last period. Click **Agregar equipo** to add a radar: it copies the profile, overrides and scan time selected in the **Radar** section, and it stays **Sin instalar** in every period until you place it.
 

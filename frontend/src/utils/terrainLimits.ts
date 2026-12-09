@@ -191,3 +191,71 @@ export function suggestResolutionForSpan(
   }
   return NICE_RESOLUTION_STEPS[NICE_RESOLUTION_STEPS.length - 1]!;
 }
+
+export interface TerrainGridShape {
+  /** Nodos en X. */
+  cols: number;
+  /** Nodos en Y. */
+  rows: number;
+  cells: number;
+  /** `cells ≤ MAX_TERRAIN_GRID_CELLS` y ninguna dimensión pasa de `MAX_TERRAIN_GRID_DIMENSION`. */
+  fits: boolean;
+}
+
+/**
+ * Forma de la malla que producirá `generateDTM` para esta extensión: el mismo `gridNodeCountForSpan` por eje.
+ * Una dimensión que supera el máximo no cabe (se informa con el conteo aproximado); un tramo degenerado (menor que
+ * la resolución, no finito) devuelve `null` y lo informa el importador.
+ */
+export function terrainGridShape(spanX: number, spanY: number, resolution: number): TerrainGridShape | null {
+  const axis = (span: number): { nodes: number; oversized: boolean } | null => {
+    try {
+      return { nodes: gridNodeCountForSpan(span, resolution), oversized: false };
+    } catch (error) {
+      const intervals = span / resolution;
+      if (Number.isFinite(intervals) && intervals >= MAX_TERRAIN_GRID_DIMENSION && Number.isSafeInteger(Math.floor(intervals) + 1)) {
+        return { nodes: Math.floor(intervals) + 1, oversized: true };
+      }
+      if (error instanceof RangeError) return null;
+      throw error;
+    }
+  };
+  const x = axis(spanX);
+  const y = axis(spanY);
+  if (!x || !y) return null;
+  const cells = x.nodes * y.nodes;
+  return {
+    cols: x.nodes, rows: y.nodes, cells,
+    fits: !x.oversized && !y.oversized && cells <= MAX_TERRAIN_GRID_CELLS,
+  };
+}
+
+// Pasos del control «Resolución de importación» (0,5 a 5 m, de a 0,5 m).
+const IMPORT_RESOLUTION_STEPS: readonly number[] = Array.from({ length: 10 }, (_, i) => (i + 1) * 0.5);
+const FALLBACK_RESOLUTIONS: readonly number[] = [
+  ...IMPORT_RESOLUTION_STEPS, ...NICE_RESOLUTION_STEPS.filter((step) => step > 5),
+];
+
+/**
+ * Resolución con la que se importa un terreno cuando el plan aún no fija ninguna: la preferida si la malla cabe;
+ * si no, la más fina de los pasos del control de importación (0,5–5 m) y de `NICE_RESOLUTION_STEPS` (>5 m) que sea
+ * mayor que la preferida y quepa en `MAX_TERRAIN_GRID_CELLS`. Sin factor de seguridad: es el mismo límite que aplica
+ * `generateDTM`. Lanza `RangeError` en español si ninguna cabe.
+ */
+export function fittingTerrainResolution(spanX: number, spanY: number, preferred: number): number {
+  if (terrainGridShape(spanX, spanY, preferred)?.fits) return preferred;
+  for (const candidate of FALLBACK_RESOLUTIONS) {
+    if (candidate > preferred && terrainGridShape(spanX, spanY, candidate)?.fits) return candidate;
+  }
+  throw new RangeError(
+    `El terreno no cabe en ninguna resolución disponible (máximo ${formatTerrainNumber(MAX_TERRAIN_GRID_CELLS)} celdas): `
+    + "reduce su extensión o divídelo en partes.",
+  );
+}
+
+/** Número en formato es-CL independiente del ICU del navegador: coma decimal, punto de miles, sin ceros sobrantes. */
+export function formatTerrainNumber(value: number): string {
+  const [integer = "", fraction] = String(Math.round(value * 1e6) / 1e6).split(".");
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/gu, ".");
+  return fraction ? `${grouped},${fraction}` : grouped;
+}

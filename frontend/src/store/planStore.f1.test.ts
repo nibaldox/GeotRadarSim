@@ -227,6 +227,13 @@ describe("F1 L2-01: discardPendingTerrain", () => {
 describe("F1 L2-02 y L2-03: los errores del importador no llegan en inglés ni con identificadores", () => {
   const IMPORT_FAILED = "No se pudo importar el terreno: el archivo no es un STL o DXF válido o está dañado.";
   const GRID_FAILED = "No se pudo recuperar la malla del terreno importado.";
+  // El plan previsualiza la extensión antes de importar; aquí es sintética y cabe a la resolución preferida.
+  beforeEach(() => {
+    vi.spyOn(api, "previewTerrainBounds").mockResolvedValue({
+      source: "STL", pointCount: 3, bbox: { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 1 }, span: { x: 10, y: 10, z: 1 },
+    });
+  });
+
   const WORKER_MESSAGES = [
     "Invalid STL file size: binary header is truncated",
     "Truncated binary STL: expected 84 bytes, received 10",
@@ -290,6 +297,13 @@ describe("F1 L2-02 y L2-03: los errores del importador no llegan en inglés ni c
 
 describe("F1 L2-08: el archivo se lee una sola vez y el tamaño se valida antes de leer", () => {
   const BOUNDS = { min_x: 0, min_y: 0, max_x: 10, max_y: 10, min_z: 1, max_z: 2 };
+  // El plan previsualiza la extensión antes de importar; aquí es sintética y cabe a la resolución preferida.
+  beforeEach(() => {
+    vi.spyOn(api, "previewTerrainBounds").mockResolvedValue({
+      source: "STL", pointCount: 3, bbox: { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 1 }, span: { x: 10, y: 10, z: 1 },
+    });
+  });
+
   const reading = (name: string, size: number, bytes: Uint8Array) => {
     const reads: string[] = [];
     const file = {
