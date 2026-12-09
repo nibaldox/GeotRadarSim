@@ -41,6 +41,8 @@ export interface UploadPreview {
   filename: string;
   source: 'STL' | 'DXF';
   pointCount: number;
+  /** Facets of the STL; absent for DXF (the dialog then shows the analyzed points). */
+  triangleCount?: number;
   bbox: {
     minX: number; maxX: number;
     minY: number; maxY: number;
@@ -262,6 +264,7 @@ export const useTerrainStore = create<TerrainState>((set, get) => {
             filename: file.name,
             source: bounds.source,
             pointCount: bounds.pointCount,
+            triangleCount: bounds.triangleCount,
             bbox: bounds.bbox,
             span: bounds.span,
           },

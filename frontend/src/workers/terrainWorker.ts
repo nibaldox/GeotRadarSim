@@ -4,15 +4,16 @@ import type { DTMMetadata } from '../types/api';
 import { preflightDxf } from '../utils/dxfPreflight';
 import { MAX_DXF_TEXT_BYTES, validateDxfComplexity, validateTerrainFileSize } from '../utils/terrainLimits';
 import { generateDTM } from './terrainDtm';
+import { rasterizeStlMesh, readStlMesh } from './stlTin';
 
 export interface TerrainWorkerInput {
   fileData: ArrayBuffer;
   filename: string;
   resolution: number;
   /**
-   * `full` (default) parses the file and builds the DTM grid.
+   * `full` (default) parses the file and builds the DTM grid (STL: rasterizes its triangles; DXF: IDW).
    * `bounds` parses the file only far enough to compute the X/Y/Z min/max
-   * envelope, returning the result without allocating the grid or running IDW.
+   * envelope, returning the result without allocating the grid or rasterizing.
    * Used by the upload UI to suggest a resolution that fits under the cell cap.
    */
   mode?: 'full' | 'bounds';
@@ -32,6 +33,8 @@ export interface TerrainBoundsWorkerOutput {
   mode: 'bounds';
   source: 'STL' | 'DXF';
   pointCount: number;
+  /** Facets of the STL (all of them, no decimation); absent for DXF. */
+  triangleCount?: number;
   bbox: {
     minX: number; maxX: number;
     minY: number; maxY: number;
@@ -54,25 +57,21 @@ self.onmessage = async (e: MessageEvent<TerrainWorkerInput>) => {
     if (!isStl && fileData.byteLength > MAX_DXF_TEXT_BYTES) {
       throw new RangeError(`El DXF supera el límite de ${MAX_DXF_TEXT_BYTES / 1024 / 1024} MB de texto.`);
     }
-    const source: 'STL' | 'DXF' = isStl ? 'STL' : 'DXF';
-
-    let points: Array<[number, number, number]> = [];
-
     if (isStl) {
-      points = parseSTL(fileData);
-    } else {
-      // DXF requires a string
-      const decoder = new TextDecoder('utf-8');
-      const text = decoder.decode(fileData);
-      points = parseDXF(text);
+      handleStl(fileData, resolution, mode);
+      return;
     }
 
+    // DXF requires a string
+    const decoder = new TextDecoder('utf-8');
+    const text = decoder.decode(fileData);
+    const points = parseDXF(text);
     if (points.length === 0) {
       throw new Error("No usable points found in file");
     }
 
     if (mode === 'bounds') {
-      const bounds = computeBounds(source, points);
+      const bounds = computeBounds('DXF', points);
       self.postMessage(bounds);
       return;
     }
@@ -114,161 +113,27 @@ function computeBounds(source: 'STL' | 'DXF', points: TerrainPoint[]): TerrainBo
   };
 }
 
-const MAX_STL_TRIANGLES = 500_000;
-const STL_NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-
 type TerrainPoint = [number, number, number];
 
-function parseSTL(buffer: ArrayBuffer): TerrainPoint[] {
-  let asciiError: Error | undefined;
-
-  try {
-    const asciiPoints = parseAsciiSTL(buffer);
-    if (asciiPoints !== null) return asciiPoints;
-  } catch (err) {
-    asciiError = err instanceof Error ? err : new Error(String(err));
+/**
+ * STL path: both modes read the whole mesh with the same function (so the preview extent is the extent that gets
+ * rasterized); `full` rasterizes every triangle onto the grid, `bounds` only reports the envelope and the counts.
+ */
+function handleStl(fileData: ArrayBuffer, resolution: number, mode: 'full' | 'bounds'): void {
+  const { mesh, extent } = readStlMesh(fileData);
+  if (mode === 'bounds') {
+    const bounds: TerrainBoundsWorkerOutput = {
+      mode: 'bounds',
+      source: 'STL',
+      pointCount: 3 * mesh.triangleCount,
+      triangleCount: mesh.triangleCount,
+      bbox: extent,
+      span: { x: extent.maxX - extent.minX, y: extent.maxY - extent.minY, z: extent.maxZ - extent.minZ },
+    };
+    self.postMessage(bounds);
+    return;
   }
-
-  try {
-    return parseBinarySTL(buffer);
-  } catch (binaryError) {
-    if (asciiError) throw asciiError;
-    throw binaryError;
-  }
-}
-
-function parseAsciiSTL(buffer: ArrayBuffer): TerrainPoint[] | null {
-  const prefix = new TextDecoder().decode(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 256)));
-  const firstNonEmptyPrefixLine = prefix.split(/\r\n|\n|\r/).find((line) => line.trim().length > 0);
-  if (!firstNonEmptyPrefixLine || firstNonEmptyPrefixLine.trim().split(/\s+/, 1)[0]?.toLowerCase() !== 'solid') {
-    return null;
-  }
-
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-  } catch {
-    throw new Error('Invalid ASCII STL: file is not valid UTF-8 text');
-  }
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-
-  const { triangleCount } = scanAsciiSTL(text, MAX_STL_TRIANGLES + 1);
-  const step = triangleCount > MAX_STL_TRIANGLES
-    ? Math.ceil(triangleCount / MAX_STL_TRIANGLES)
-    : 1;
-  return scanAsciiSTL(text, step).points;
-}
-
-function scanAsciiSTL(text: string, step: number): { triangleCount: number; points: TerrainPoint[] } {
-  let cursor = 0;
-  const readLine = (): string | null => {
-    while (cursor < text.length) {
-      const start = cursor;
-      while (cursor < text.length && text[cursor] !== '\r' && text[cursor] !== '\n') cursor++;
-      const line = text.slice(start, cursor).trim();
-      if (text[cursor] === '\r' && text[cursor + 1] === '\n') cursor += 2;
-      else if (cursor < text.length) cursor++;
-      if (line) return line;
-    }
-    return null;
-  };
-
-  const invalid = (detail: string): Error => new Error(`Invalid ASCII STL: ${detail}`);
-  const tokensOf = (line: string): string[] => line.split(/\s+/);
-  const firstLine = readLine();
-  if (!firstLine || tokensOf(firstLine)[0]?.toLowerCase() !== 'solid') {
-    throw invalid("expected a 'solid' header");
-  }
-
-  const expectKeywordLine = (keyword: string, secondaryKeyword?: string): string[] => {
-    const line = readLine();
-    const tokens = line ? tokensOf(line) : [];
-    const matches = tokens[0]?.toLowerCase() === keyword
-      && (secondaryKeyword === undefined
-        ? tokens.length === 1
-        : tokens[1]?.toLowerCase() === secondaryKeyword && tokens.length === 2);
-    if (!matches) throw invalid(`expected '${[keyword, secondaryKeyword].filter(Boolean).join(' ')}'`);
-    return tokens;
-  };
-  const parseNumber = (token: string, context: string): number => {
-    if (!STL_NUMBER_PATTERN.test(token)) throw invalid(`invalid ${context} value '${token}'`);
-    const value = Number(token);
-    if (!Number.isFinite(value)) throw invalid(`non-finite ${context} value '${token}'`);
-    return value;
-  };
-
-  let triangleCount = 0;
-  const points: TerrainPoint[] = [];
-  let line = readLine();
-  while (line !== null && tokensOf(line)[0]?.toLowerCase() !== 'endsolid') {
-    const facetTokens = tokensOf(line);
-    if (facetTokens.length !== 5
-      || facetTokens[0]?.toLowerCase() !== 'facet'
-      || facetTokens[1]?.toLowerCase() !== 'normal') {
-      throw invalid("expected 'facet normal nx ny nz'");
-    }
-    parseNumber(facetTokens[2]!, 'normal');
-    parseNumber(facetTokens[3]!, 'normal');
-    parseNumber(facetTokens[4]!, 'normal');
-    expectKeywordLine('outer', 'loop');
-
-    const triangle: TerrainPoint[] = [];
-    for (let vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
-      const vertexLine = readLine();
-      const vertexTokens = vertexLine ? tokensOf(vertexLine) : [];
-      if (vertexTokens.length !== 4 || vertexTokens[0]?.toLowerCase() !== 'vertex') {
-        throw invalid('expected exactly three finite vertex coordinates');
-      }
-      triangle.push([
-        parseNumber(vertexTokens[1]!, 'vertex'),
-        parseNumber(vertexTokens[2]!, 'vertex'),
-        parseNumber(vertexTokens[3]!, 'vertex'),
-      ]);
-    }
-    expectKeywordLine('endloop');
-    expectKeywordLine('endfacet');
-
-    if (triangleCount % step === 0) points.push(...triangle);
-    triangleCount++;
-    line = readLine();
-  }
-
-  if (line === null) throw invalid("missing 'endsolid' footer");
-  if (readLine() !== null) throw invalid('unexpected content after the solid footer');
-  if (triangleCount === 0) throw invalid('no facets found');
-  return { triangleCount, points };
-}
-
-function parseBinarySTL(buffer: ArrayBuffer): TerrainPoint[] {
-  if (buffer.byteLength < 84) throw new Error('Invalid STL file size: binary header is truncated');
-
-  const view = new DataView(buffer);
-  const numTriangles = view.getUint32(80, true);
-  const expectedLength = 84 + numTriangles * 50;
-  if (expectedLength > buffer.byteLength) {
-    throw new Error(`Truncated binary STL: expected ${expectedLength} bytes, received ${buffer.byteLength}`);
-  }
-
-  const points: TerrainPoint[] = [];
-  const step = numTriangles > MAX_STL_TRIANGLES
-    ? Math.ceil(numTriangles / MAX_STL_TRIANGLES)
-    : 1;
-
-  for (let triangleIndex = 0; triangleIndex < numTriangles; triangleIndex += step) {
-    const offset = 84 + triangleIndex * 50;
-    for (let vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
-      const vertexOffset = offset + 12 + vertexIndex * 12;
-      const x = view.getFloat32(vertexOffset, true);
-      const y = view.getFloat32(vertexOffset + 4, true);
-      const z = view.getFloat32(vertexOffset + 8, true);
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
-        throw new Error('Invalid binary STL: vertex coordinates must be finite');
-      }
-      points.push([x, y, z]);
-    }
-  }
-
-  return points;
+  self.postMessage(rasterizeStlMesh(mesh, resolution, extent));
 }
 
 type DxfCoordinate = { x?: unknown; y?: unknown; z?: unknown };

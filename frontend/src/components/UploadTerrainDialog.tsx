@@ -146,8 +146,8 @@ export function UploadTerrainDialog() {
                 <dd>{preview.source}</dd>
               </div>
               <div className="upload-dialog-stat-row">
-                <dt>Puntos analizados</dt>
-                <dd>{preview.pointCount.toLocaleString('es-CL')}</dd>
+                <dt>{preview.triangleCount !== undefined ? 'Triángulos' : 'Puntos analizados'}</dt>
+                <dd>{(preview.triangleCount ?? preview.pointCount).toLocaleString('es-CL')}</dd>
               </div>
               <div className="upload-dialog-stat-row">
                 <dt>Dimensión X × Y</dt>

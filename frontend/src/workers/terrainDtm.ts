@@ -2,10 +2,10 @@ import type { DTMMetadata } from '../types/api';
 import { gridNodeCountForSpan, MAX_TERRAIN_GRID_CELLS, validateTerrainGridDimensions, validateTerrainResolution } from '../utils/terrainLimits';
 
 /**
- * Point-cloud rasterizer of the STL/DXF importer (IDW within 3 × resolution, nearest point in the
- * 3 × 3 neighbouring bins as fallback, NaN when no point is near). The terrain Worker calls it for
- * every import; the sample-terrain build script and the sample resampler call the same function,
- * so the bundled example is exactly what an import of its source STL produces.
+ * Point-cloud rasterizer of the DXF importer and of the sample-terrain resampler (IDW within 3 × resolution,
+ * nearest point in the 3 × 3 neighbouring bins as fallback, NaN when no point is near). The terrain Worker
+ * calls it for DXF imports only; STL files are rasterized by triangles in `stlTin.ts`. The sample-terrain
+ * build script and the resampler also call this function.
  */
 
 export interface DTMResult {

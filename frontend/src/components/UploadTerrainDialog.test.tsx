@@ -99,6 +99,39 @@ describe("UploadTerrainDialog", () => {
     expect(screen.getByRole("button", { name: /Cargar con/i })).toBeInTheDocument();
   });
 
+  it("labels the STL count as triangles and formats it with the es-CL separator", () => {
+    overrides.previewState = {
+      file: new File(["x"], "surface.stl"),
+      filename: "surface.stl",
+      source: "STL",
+      pointCount: 3702,
+      triangleCount: 1234,
+      bbox: { minX: 0, maxX: 100, minY: 0, maxY: 100, minZ: 0, maxZ: 5 },
+      span: { x: 100, y: 100, z: 5 },
+    };
+    render(<UploadTerrainDialog />);
+
+    expect(screen.getByText("Triángulos")).toBeInTheDocument();
+    expect(screen.getByText("1.234")).toBeInTheDocument();
+    expect(screen.queryByText(/Puntos analizados/i)).toBeNull();
+  });
+
+  it("keeps 'Puntos analizados' when the preview has no triangle count (DXF)", () => {
+    overrides.previewState = {
+      file: new File(["x"], "points.dxf"),
+      filename: "points.dxf",
+      source: "DXF",
+      pointCount: 4321,
+      bbox: { minX: 0, maxX: 100, minY: 0, maxY: 100, minZ: 0, maxZ: 5 },
+      span: { x: 100, y: 100, z: 5 },
+    };
+    render(<UploadTerrainDialog />);
+
+    expect(screen.getByText("Puntos analizados")).toBeInTheDocument();
+    expect(screen.getByText("4.321")).toBeInTheDocument();
+    expect(screen.queryByText("Triángulos")).toBeNull();
+  });
+
   it("shows an over-limit warning and disables confirm for an unfit resolution", async () => {
     overrides.previewState = {
       file: new File(["x"], "huge.stl"),

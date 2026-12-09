@@ -1,4 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { gridNodeCountForSpan } from "../utils/terrainLimits";
+import { generateDTM } from "./terrainDtm";
 import type {
   TerrainBoundsWorkerOutput,
   TerrainWorkerInput,
@@ -543,7 +545,7 @@ LWPOLYLINE
     expect(result.grid?.[2]?.[2]).toBeCloseTo(7.5, 1);
   });
 
-  it("rejects missing or non-finite Z instead of inventing zero and leaves later STL IDW intact", async () => {
+  it("rejects missing or non-finite Z instead of inventing zero and leaves later STL rasterization intact", async () => {
     const missingZ = dxfDocument(`
 0
 POINT
@@ -594,8 +596,9 @@ describe("terrainWorker — bounds preview mode", () => {
     if ('error' in result) throw new Error(`unexpected error: ${result.error}`);
 
     expect(result.source).toBe("STL");
-    // SURFACE has 2 triangles, 3 vertices each = 6 points (step=1 in scanAsciiSTL).
+    // SURFACE has 2 triangles, 3 vertices each = 6 points (3 vertices per facet, no decimation).
     expect(result.pointCount).toBe(6);
+    expect(result.triangleCount).toBe(2);
     expect(result.bbox).toEqual({ minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 3 });
     expect(result.span).toEqual({ x: 1, y: 1, z: 3 });
     expect(result.mode).toBe("bounds");
@@ -610,6 +613,7 @@ describe("terrainWorker — bounds preview mode", () => {
     expect(asciiResult.bbox).toEqual(binaryResult.bbox);
     expect(asciiResult.span).toEqual(binaryResult.span);
     expect(asciiResult.pointCount).toBe(binaryResult.pointCount);
+    expect(asciiResult.triangleCount).toBe(binaryResult.triangleCount);
   });
 
   it("reads bounds from a DXF POINT cloud and tags the source as DXF", async () => {
@@ -647,5 +651,92 @@ describe("terrainWorker — bounds preview mode", () => {
     const fullOnly = result as TerrainWorkerOutput;
     expect(fullOnly.grid).toBeUndefined();
     expect(fullOnly.metadata).toBeUndefined();
+  });
+});
+
+describe("terrainWorker — STL rasterization without decimation", () => {
+  const TILE: Triangle = [[0, 0, 0], [10, 0, 0], [0, 10, 0]];
+
+  /** 500 001 facets (over the old 500 000 decimation limit); facet 499 999 is skipped by a step-2 decimation. */
+  function overLimitStl(odd: Triangle): ArrayBuffer {
+    const triangles: Triangle[] = new Array(500_001).fill(TILE);
+    triangles[499_999] = odd;
+    // A header that does not start with 'solid', so a bad vertex reports the binary error, not the ASCII one.
+    return binaryStl(triangles, "binary terrain");
+  }
+
+  it("previews and imports the same extent from ASCII and binary (preview ≡ import)", async () => {
+    const stl: Triangle[] = [
+      [[2, 4, 10], [32, 4, 16], [32, 24, 12]],
+      [[2, 4, 10], [32, 24, 12], [2, 24, 8]],
+    ];
+    const resolution = 2;
+    for (const data of [encodeAscii(asciiStl(stl)), binaryStl(stl)]) {
+      const preview = await runBoundsWorker(data.slice(0), "extent.stl");
+      if ("error" in preview) throw new Error(preview.error);
+      const imported = await runWorker(data.slice(0), resolution, "extent.stl");
+      expect(imported.error).toBeUndefined();
+      const bounds = imported.metadata!.bounds;
+      expect([bounds.min_x, bounds.min_y, bounds.min_z, bounds.max_z])
+        .toEqual([preview.bbox.minX, preview.bbox.minY, preview.bbox.minZ, preview.bbox.maxZ]);
+      expect(imported.metadata!.grid_cols).toBe(gridNodeCountForSpan(preview.span.x, resolution));
+      expect(imported.metadata!.grid_rows).toBe(gridNodeCountForSpan(preview.span.y, resolution));
+    }
+  });
+
+  it("uses every facet of a binary STL over 500 000 triangles, in preview and in import", async () => {
+    // The only vertex with the extreme X (and the only one at z = 5) is in facet 499 999, which the old
+    // decimation (step 2) skipped.
+    const data = overLimitStl([[0, 0, 5], [10, 0, 5], [1000, 10, 5]]);
+    const preview = await runBoundsWorker(data.slice(0), "big.stl");
+    if ("error" in preview) throw new Error(preview.error);
+    expect(preview.pointCount).toBe(1_500_003);
+    expect(preview.triangleCount).toBe(500_001);
+    expect(preview.bbox.maxX).toBe(1000);
+    expect(preview.bbox.maxZ).toBe(5);
+
+    const imported = await runWorker(data.slice(0), 5, "big.stl");
+    expect(imported.error).toBeUndefined();
+    expect(imported.metadata!.bounds.max_x).toBe(1000);
+    expect(imported.metadata!.bounds.max_z).toBe(5);
+    expect(imported.metadata!.grid_cols).toBe(201);
+  });
+
+  it("rejects a non-finite vertex in a facet the old decimation skipped (preview and import)", async () => {
+    const data = overLimitStl([[0, 0, 5], [10, 0, 5], [20, 10, Number.NaN]]);
+    const preview = await runBoundsWorker(data.slice(0), "nan.stl");
+    expect(preview).toEqual({ error: "Invalid binary STL: vertex coordinates must be finite" });
+    const imported = await runWorker(data.slice(0), 5, "nan.stl");
+    expect(imported.error).toBe("Invalid binary STL: vertex coordinates must be finite");
+    expect(imported.grid).toBeUndefined();
+  });
+
+  it("fills a coarse STL by interpolating its triangles (no NaN inside the footprint)", async () => {
+    const square: Triangle[] = [
+      [[0, 0, 3], [100, 0, 3], [100, 100, 3]],
+      [[0, 0, 3], [100, 100, 3], [0, 100, 3]],
+    ];
+    const result = await runWorker(binaryStl(square), 5);
+    expect(result.error).toBeUndefined();
+    expect(result.warnings).toEqual([]);
+    expect(result.grid).toHaveLength(21);
+    expect(result.grid!.every((row) => row.length === 21 && row.every((z) => z === 3))).toBe(true);
+  });
+
+  it("reports an STL whose triangles cover no node as an error", async () => {
+    const wall: Triangle[] = [[[0, 0, 0], [10, 10, 0], [10, 10, 5]], [[0, 0, 0], [10, 10, 5], [0, 0, 5]]];
+    const result = await runWorker(binaryStl(wall), 1);
+    expect(result.error).toMatch(/El STL no cubre ningún nodo/);
+    expect(result.grid).toBeUndefined();
+  });
+
+  it("keeps the DXF grid identical to generateDTM and reports no triangleCount", async () => {
+    const points: Point[] = [[0, 0, 1], [4, 0, 2], [4, 4, 3], [0, 4, 4], [2, 2, 5], [1, 3, 6]];
+    const result = await runWorker(dxfDocument(dxfPointEntities(points)), 1, "points.dxf");
+    expect(result.error).toBeUndefined();
+    expect(result.grid).toEqual(generateDTM(points, 1).grid);
+    const preview = await runBoundsWorker(dxfDocument(dxfPointEntities(points)), "points.dxf");
+    if ("error" in preview) throw new Error(preview.error);
+    expect(preview.triangleCount).toBeUndefined();
   });
 });

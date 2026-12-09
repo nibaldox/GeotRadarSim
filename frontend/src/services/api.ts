@@ -311,6 +311,8 @@ async function readTerrainFile(file: File, signal: AbortSignal | undefined): Pro
 export interface TerrainBoundsPreview {
   source: 'STL' | 'DXF';
   pointCount: number;
+  /** Facets of the STL (all of them); absent for DXF. */
+  triangleCount?: number;
   bbox: {
     minX: number; maxX: number;
     minY: number; maxY: number;
@@ -367,6 +369,7 @@ export async function previewTerrainBounds(
   return {
     source: result.source,
     pointCount: result.pointCount,
+    triangleCount: result.triangleCount,
     bbox: result.bbox,
     span: result.span,
   };
