@@ -5,7 +5,8 @@
 <p align="center">
   <a href="https://nibaldox.github.io/GeotRadarSim/"><b>Abrir la aplicación</b></a> ·
   <a href="README.md">Read in English</a> ·
-  <a href="docs/tecnico.md">Referencia técnica</a>
+  <a href="docs/tecnico.md">Referencia técnica</a> ·
+  <a href="CHANGELOG.es.md">Registro de cambios</a>
 </p>
 
 GeotRadarSim ayuda a geotécnicos e ingenieros de monitoreo a decidir dónde ubicar un radar de monitoreo de taludes.
@@ -39,6 +40,11 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
   del campo de visión o sin datos, según la posición y los límites del radar que configures.
 - **Capas de calidad.** Las celdas visibles se pintan por incidencia superficial o por la proyección de un movimiento
   supuesto de máxima pendiente, con bandas de calidad ajustables.
+- **Tu propia topografía.** Cargas un archivo DXF o STL de hasta 400 MB, que se lee solo en tu navegador. Un STL se
+  convierte en grilla con todos sus triángulos, y la sección **Terreno** avisa «Terreno con huecos» si quedan nodos sin
+  dato dentro del contorno. El diálogo sugiere una resolución que cabe en el límite de 1 000 000 de celdas.
+- **Perfiles de radar personalizados.** «Radar personalizado» guarda en el navegador tu propio rango, tus límites de
+  elevación, tu cobertura y tu tiempo de escaneo como un perfil, junto a los incluidos.
 - **Tiempo de escaneo de la pared.** Se estima a partir del arco visible y del tiempo configurable; en una red en
   paralelo cuenta el radar más lento.
 - **Área a monitorear.** Dibujas un polígono sobre el terreno y ves qué parte es visible y qué parte tiene cobertura
@@ -66,7 +72,8 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 5. Abre **Sugerir ubicación** y presiona **Calcular sugerencia**.
 6. Presiona **Informe para reunión**, al pie de la barra lateral, para descargar el PDF.
 
-Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**.
+Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**. El tope es de 400 MB, el diálogo
+sugiere una resolución que cabe y un STL binario se lee más rápido que uno ASCII.
 
 ## Planifica los radares por períodos del rajo
 
@@ -105,6 +112,9 @@ Cómo leer la carta Gantt:
   («Minada en Año 1»). **«Libre»** indica que una ubicación queda vacía hasta que llegue otro radar.
 - Si la carta no cabe en una hoja, sigue en hojas de continuación con el mismo eje; un traslado a otra hoja dice
   «pasa a …, pág. N» y la llegada «Viene de la pág. N».
+
+El primer terreno fija la resolución del plan. Si no cabe a la **Resolución de importación**, el plan usa la más fina
+que cabe y lo avisa. Los demás períodos deben caber a esa resolución.
 
 Más detalle en la [referencia técnica](docs/tecnico.md#plan-de-radares-por-períodos-del-rajo).
 

@@ -1,0 +1,113 @@
+# Changelog
+
+[Leer en español](CHANGELOG.es.md) · [README](README.md)
+
+All notable changes to GeotRadarSim are recorded here. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+Already live in the web app ([nibaldox.github.io/GeotRadarSim](https://nibaldox.github.io/GeotRadarSim/)); it does not
+have a version tag yet.
+
+### Added
+
+- **Custom radar profiles.** The **Radar** section has a «Radar personalizado» (custom radar) button to create a profile
+  with its range, elevation limits, coverage (360° or sector with its aperture) and scan time. Profiles are saved in your
+  browser, up to 20, and appear under «Personalizados»; «Eliminar perfil» removes one.
+- **Wall scan time per profile.** Each profile carries a scan time that you can adjust for an analysis. The app estimates
+  the time to scan the wall from the visible azimuth arc; with several radars scanning at once, the slowest one sets the
+  network's time. It shows in the figures bar above the viewer, in the history, in **Resultados** (results), in the
+  meeting report and in the CSV.
+- **Stable identity for each analysis.** An analysis keeps its name and colour (**R 3**, for example) in the history, the
+  viewer, **Resultados**, the report and the CSV.
+- **Radar plan by pit periods.** In **Planificación** (planning), compare up to 10 topographies of the same pit:
+  - for each radar and period, the plan says whether the position is still usable and flags positions that get mined,
+    covered by fill or left without data;
+  - an example plan («Plan de ejemplo») with 9 periods, from «Actual» to «Año 5», on synthetic topographies with benches
+    and ramps;
+  - the network's useful coverage for each period, and the coverage of a period painted in the viewer when you view it;
+  - **Analizar en el visor** (analyse in the viewer) runs the normal analysis for the radars of the period you are viewing;
+  - the «Plan de monitoreo» (monitoring plan) PDF with a Gantt chart by location, a CSV of the plan and an editable JSON
+    plan you can save.
+- **A fourth bundled radar profile.** Like the others, its values are editable defaults, not validated specifications.
+- **«Terreno con huecos» notice.** If the terrain has nodes without data inside its contour, the **Terreno** section
+  says how many (and what percentage). They show dark in the viewer and stay out of the analysis. Nodes without data
+  outside the contour (the edge of an irregular outline) are normal and do not trigger it.
+- **Plan: the first terrain picks its resolution.** If the first terrain does not fit at the chosen «Resolución de
+  importación» (import resolution), the plan imports it at the finest resolution that fits and tells you. All periods
+  then use that resolution.
+
+### Changed
+
+- **Terrain files up to 400 MB** (before, 256 MB).
+- **New STL importer.** An STL is now turned into the grid by rasterizing its triangles: every facet is used (before, files
+  with more than 500,000 facets were sampled) and no elevations are extrapolated outside the file's footprint. The upload
+  dialog shows **Triángulos** (triangles) for an STL. The bundled example terrain does not change.
+- **Your figures may change** when you repeat an analysis with your own STL: coverage and useful area go up where the old
+  importer left holes, and the outer edge of the terrain is more irregular, because it now follows the footprint of the
+  triangles.
+
+### Fixed
+
+- Dark patches (nodes without elevation) in STL files from mine-planning software with large triangles. They also took
+  away coverage and useful area; they never produced a false «visible».
+- In a plan, a period could reject a valid STL with «el archivo no es un STL o DXF válido» when the terrain did not fit at
+  the import resolution. The message now says how many cells the terrain needs and what the maximum is.
+
+### Security
+
+- Updated an indirect dependency (`cross-spawn`, advisory GHSA-ghv9-86vm-4v8m). Only the dependency lock file changed; the
+  production build is byte-for-byte identical.
+
+## [0.2.1] - 2026-11-23
+
+### Added
+
+- **«Calidad consolidada» page in the meeting report.** With two or more radars selected, the «Informe para reunión» PDF
+  has a page right after «Cobertura consolidada» with the combined quality of the selected radars, in the same band
+  colours as the viewer. Each cell takes the best quality among the radars that see it (for the projection metric, the
+  app's own combination, RMS). Beside the map: useful coverage and useful area of the set, coverage of the area to monitor
+  if one is drawn, and how visible cells split into low, medium and high quality. The figures match «Cobertura
+  consolidada» and the app. With a single radar the report keeps its previous page count.
+- A one-minute video tour of the app, in the README and the release (80 s, captions in English or Spanish).
+
+## [0.2.0] - 2026-11-23
+
+First release. GeotRadarSim is a geometric line-of-sight aid for placing slope-monitoring radars; it does not calculate
+signal strength, SNR or probability of detection.
+
+### Added
+
+- **Area to monitor.** Draw and edit a polygon on the terrain; the results show how much of it is visible and usefully
+  covered.
+- **«Sugerir ubicación» (suggest location).** A deterministic calculation: candidates on berms, the crest and the
+  perimeter (and open ground within range when an area is defined), a coarse line-of-sight pass, a greedy selection and a
+  check of each proposal with the full calculation. For visibility and incidence the selection guarantees at least 63 % of
+  the optimum; for projection there is no such guarantee. The calculation has a 90-second budget and can be stopped.
+  Verified results stay in the history; a result is discarded if the terrain, policy or area changes.
+- **«Informe para reunión» (meeting report).** A PDF with a 3D cover, a radar table with coordinates, a map for each radar
+  and a consolidated map that separates areas visible by only one radar from those visible by two or more. Its figures
+  match the interface.
+- **Compact interface.** Collapsible sidebar sections with a summary in each header, a figures bar above the viewer, one
+  history line per radar, a compact legend with an information control, a resizable sidebar and a theme button with an
+  icon. The interface is in Spanish.
+- **«Terreno sintético» (synthetic terrain).** A synthetic open pit of about 1.4 × 1.1 km, with benches, berms, a ramp,
+  phases, a waste dump and 301 m of relief, to try the app without your own topography. It was generated from scratch with
+  a fixed seed and does not come from any real survey.
+
+### Fixed
+
+- The plan view now shows North up and East right; it used to be rotated 180°. Camera presets also cancel any leftover
+  orbit motion.
+- The radar panel shows the factory azimuth sector instead of a fixed 120°. Line of sight always used the factory sector.
+
+### Security
+
+- The content security policy permits no external connection origins (`connect-src 'self'`). Terrain and results stay on
+  your device.
+
+[Unreleased]: https://github.com/nibaldox/GeotRadarSim/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/nibaldox/GeotRadarSim/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/nibaldox/GeotRadarSim/releases/tag/v0.2.0

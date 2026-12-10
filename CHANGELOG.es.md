@@ -1,0 +1,114 @@
+# Registro de cambios
+
+[Read in English](CHANGELOG.md) · [README](README.es.md)
+
+Aquí se anotan los cambios relevantes de GeotRadarSim. El formato sigue
+[Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
+[Versionado Semántico](https://semver.org/lang/es/).
+
+## [Sin publicar]
+
+Ya está en la aplicación web ([nibaldox.github.io/GeotRadarSim](https://nibaldox.github.io/GeotRadarSim/)); aún no tiene
+etiqueta de versión.
+
+### Agregado
+
+- **Perfiles de radar personalizados.** La sección **Radar** tiene un botón «Radar personalizado» para crear un perfil con
+  su rango, sus límites de elevación, su cobertura (360° o sector con su apertura) y su tiempo de escaneo. Los perfiles se
+  guardan en tu navegador, hasta 20, y aparecen en «Personalizados»; «Eliminar perfil» quita uno.
+- **Tiempo de escaneo de la pared por perfil.** Cada perfil trae un tiempo de escaneo que puedes ajustar en un análisis. La
+  aplicación estima cuánto tarda en escanear la pared a partir del arco de azimut visible; con varios radares que escanean
+  a la vez, el más lento fija el tiempo de la red. Se ve en la barra de cifras sobre el visor, en el historial, en
+  **Resultados**, en el informe para reunión y en el CSV.
+- **Identidad estable de cada análisis.** Un análisis conserva su nombre y su color (por ejemplo **R 3**) en el historial,
+  el visor, **Resultados**, el informe y el CSV.
+- **Plan de radares por períodos del rajo.** En **Planificación** puedes comparar hasta 10 topografías del mismo rajo:
+  - para cada radar y período, el plan dice si la posición sigue siendo útil y marca las posiciones que se minan, quedan
+    cubiertas por relleno o sin datos;
+  - un plan de ejemplo («Plan de ejemplo») de 9 períodos, de «Actual» a «Año 5», sobre topografías sintéticas con bancos y
+    rampas;
+  - la cobertura útil de la red en cada período, y la cobertura del período pintada en el visor cuando lo miras;
+  - **Analizar en el visor** corre el análisis normal de los radares del período que estás viendo;
+  - el PDF «Plan de monitoreo» con una carta Gantt por ubicación, un CSV del plan y un plan JSON editable que puedes
+    guardar.
+- **Un cuarto perfil de radar incluido.** Como los demás, sus valores son editables y no son especificaciones validadas.
+- **Aviso «Terreno con huecos».** Si el terreno tiene nodos sin dato dentro de su contorno, la sección **Terreno** dice
+  cuántos son (y qué porcentaje). Se ven oscuros en el visor y quedan fuera del análisis. Los nodos sin dato fuera del
+  contorno (el borde de un contorno irregular) son normales y no activan el aviso.
+- **Plan: el primer terreno elige su resolución.** Si el primer terreno no cabe a la «Resolución de importación» elegida, el
+  plan lo importa a la resolución más fina que cabe y te avisa. Todos los períodos usan esa resolución.
+
+### Cambiado
+
+- **Archivos de terreno de hasta 400 MB** (antes, 256 MB).
+- **Nuevo importador de STL.** Un STL ahora se convierte en grilla rasterizando sus triángulos: se usan todas las facetas
+  (antes, los archivos con más de 500 000 facetas se muestreaban) y no se extrapola ninguna cota fuera de la huella del
+  archivo. El diálogo de carga muestra **Triángulos** para un STL. El terreno de ejemplo incluido no cambia.
+- **Tus cifras pueden cambiar** al repetir un análisis con un STL propio: la cobertura y el área útil suben donde el
+  importador anterior dejaba huecos, y el borde exterior del terreno queda más irregular, porque ahora sigue la huella de
+  los triángulos.
+
+### Corregido
+
+- Manchas oscuras (nodos sin cota) en STL de software minero con triángulos grandes. Además restaban cobertura y área útil;
+  nunca daban un «visible» falso.
+- En un plan, un período podía rechazar un STL válido con «el archivo no es un STL o DXF válido» cuando el terreno no cabía
+  a la resolución de importación. Ahora el mensaje dice cuántas celdas necesita el terreno y cuál es el máximo.
+
+### Seguridad
+
+- Se actualizó una dependencia indirecta (`cross-spawn`, aviso GHSA-ghv9-86vm-4v8m). Solo cambió el archivo de bloqueo de
+  dependencias; la compilación de producción queda idéntica byte a byte.
+
+## [0.2.1] - 2026-11-23
+
+### Agregado
+
+- **Página «Calidad consolidada» en el informe para reunión.** Con 2 o más radares seleccionados, el PDF «Informe para
+  reunión» suma una página justo después de «Cobertura consolidada», con la calidad combinada de los radares
+  seleccionados y los mismos colores de banda del visor. Cada zona toma la mejor calidad entre los radares que la ven (con
+  la métrica de proyección, la combinación propia de la aplicación, media cuadrática). Al lado del mapa: cobertura útil y
+  área útil del conjunto, cobertura del área a monitorear si hay una dibujada, y cómo se reparten las celdas visibles entre
+  calidad baja, media y alta. Las cifras coinciden con «Cobertura consolidada» y con la aplicación. Con un solo radar el
+  informe mantiene sus páginas de antes.
+- Un recorrido en video de un minuto por la aplicación, en el README y en la versión (80 s, rótulos en español o inglés).
+
+## [0.2.0] - 2026-11-23
+
+Primera versión. GeotRadarSim es una ayuda geométrica de línea de visión para ubicar radares de monitoreo de taludes; no
+calcula señal, SNR ni probabilidad de detección.
+
+### Agregado
+
+- **Área a monitorear.** Dibujas y editas un polígono sobre el terreno; los resultados muestran qué parte es visible y
+  qué parte tiene cobertura útil.
+- **«Sugerir ubicación».** Un cálculo determinista: candidatos en bermas, cresta y perímetro (y terreno abierto dentro del
+  alcance cuando hay un área definida), una pasada gruesa de línea de visión, una selección voraz y la comprobación de cada
+  propuesta con el cálculo completo. Para visibilidad e incidencia la selección garantiza al menos el 63 % del óptimo; para
+  proyección no hay esa garantía. El cálculo tiene un presupuesto de 90 segundos y se puede detener. Los resultados
+  verificados quedan en el historial; el resultado se descarta si cambia el terreno, la política o el área.
+- **«Informe para reunión».** Un PDF con portada 3D, tabla de radares con coordenadas, un mapa por radar y un mapa
+  consolidado que distingue las zonas visibles solo por un radar de las visibles por dos o más. Sus cifras coinciden con
+  las de la interfaz.
+- **Interfaz compacta.** Secciones plegables en la barra lateral con un resumen en cada cabecera, barra de cifras sobre el
+  visor, una línea de historial por radar, leyenda compacta con un control de información, barra lateral redimensionable y
+  botón de tema con un ícono. La interfaz está en español.
+- **«Terreno sintético».** Un rajo sintético de unos 1,4 × 1,1 km, con bancos, bermas, rampa, fases, botadero y 301 m de
+  relieve, para probar la aplicación sin una topografía propia. Se generó desde cero con una semilla fija y no proviene de
+  ningún levantamiento real.
+
+### Corregido
+
+- La vista en planta muestra el Norte arriba y el Este a la derecha; antes quedaba girada 180°. Además, las vistas
+  predefinidas cancelan el giro residual de la cámara.
+- El panel del radar muestra el sector de azimut de fábrica en lugar de 120° fijos. La línea de visión siempre usó el
+  sector de fábrica.
+
+### Seguridad
+
+- La política de seguridad de contenido no permite orígenes externos para las conexiones (`connect-src 'self'`). El
+  terreno y los resultados quedan en tu equipo.
+
+[Sin publicar]: https://github.com/nibaldox/GeotRadarSim/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/nibaldox/GeotRadarSim/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/nibaldox/GeotRadarSim/releases/tag/v0.2.0

@@ -5,7 +5,8 @@
 <p align="center">
   <a href="https://nibaldox.github.io/GeotRadarSim/"><b>Open the app</b></a> ·
   <a href="README.es.md">Leer en español</a> ·
-  <a href="docs/technical.md">Technical reference</a>
+  <a href="docs/technical.md">Technical reference</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 GeotRadarSim helps geotechnical and slope-monitoring engineers decide where to place a slope-monitoring radar. Load
@@ -39,6 +40,12 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
   of view or without data, for the radar position and limits you set.
 - **Quality layers.** Visible cells are painted by surface incidence or by the projection of an assumed
   maximum-slope movement, with quality bands you can adjust.
+- **Your own topography.** Load a DXF or STL file of up to 400 MB; it is read only in your browser. An STL becomes a grid
+  using all of its triangles, and the **Terreno** (terrain) section warns «Terreno con huecos» (terrain with holes) if nodes
+  inside the contour are left without data. The upload dialog suggests a resolution that fits the limit of 1,000,000
+  cells.
+- **Custom radar profiles.** «Radar personalizado» (custom radar) saves your own range, elevation limits, coverage and scan
+  time as a profile in the browser, next to the bundled ones.
 - **Wall scan time.** Estimated from the visible azimuth arc and a configurable scan time; a parallel network counts the
   slowest radar.
 - **Area to monitor.** Draw a polygon on the terrain and get how much of it is visible and usefully covered.
@@ -65,7 +72,8 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 5. Open **Sugerir ubicación** and press **Calcular sugerencia** (compute suggestion).
 6. Press **Informe para reunión** at the bottom of the sidebar to download the PDF.
 
-To use your own topography, load a DXF or STL file with **Cargar STL / DXF**.
+To use your own topography, load a DXF or STL file with **Cargar STL / DXF** (load STL / DXF). The limit is 400 MB, the
+dialog suggests a resolution that fits, and a binary STL is read faster than an ASCII one.
 
 ## Plan radars across pit periods
 
@@ -104,6 +112,9 @@ How to read the Gantt chart:
   («Minada en Año 1»). **«Libre»** (free) says that a location stays empty until another radar arrives.
 - If the chart does not fit on one sheet, it continues on further sheets with the same axis; a move across sheets reads
   «pasa a …, pág. N» and the arrival «Viene de la pág. N».
+
+The first terrain sets the resolution of the plan. If it does not fit at the **Resolución de importación** (import
+resolution), the plan uses the finest one that fits and says so. The other periods must fit at that resolution.
 
 More detail in the [technical reference](docs/technical.md#radar-plan-by-pit-periods).
 
