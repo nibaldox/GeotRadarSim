@@ -38,8 +38,9 @@ const panel = () => within(section());
 const forbidden = /terrain_id|\bR\d+\b|\bP\d+\b|sample-pit|plan-|\.(stl|dxf)\b|rajo-sintetico|\bdtm-|los-job|import-/iu;
 
 function openSection(): void {
-  const toggle = section().querySelector<HTMLButtonElement>(".cs-section-toggle")!;
-  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  section().querySelectorAll<HTMLButtonElement>(".cs-section-toggle").forEach((toggle) => {
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  });
 }
 function renderPanel() {
   const view = render(<PlanningPanel />);
@@ -130,12 +131,10 @@ afterEach(() => {
 });
 
 describe("PlanningPanel: sin plan", () => {
-  it("nace plegada, con resumen «Sin plan», la introducción, «Plan de ejemplo» y «Nuevo plan»", () => {
+  it("nace con resumen «Sin plan», la introducción, «Plan de ejemplo» y «Nuevo plan»", () => {
     render(<PlanningPanel />);
-    const toggle = section().querySelector<HTMLButtonElement>(".cs-section-toggle")!;
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveTextContent("Planificación");
-    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("Sin plan");
+    expect(section().querySelector(".cs-section-toggle")).toBeNull();
+    expect(section().querySelector(".plan-head-summary")).toHaveTextContent("Sin plan");
     openSection();
     expect(panel().getByText("Planifica dónde va cada radar a medida que avanza la excavación.")).toBeInTheDocument();
     expect(panel().getByRole("button", { name: "Plan de ejemplo" })).toBeEnabled();
@@ -162,7 +161,7 @@ describe("PlanningPanel: sin plan", () => {
     renderPanel();
     fireEvent.click(panel().getByRole("button", { name: "Nuevo plan" }));
     expect(store().plan?.periods.map((p) => p.name)).toEqual(["Actual"]);
-    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("1 período · 0 equipos · 0 por reubicar");
+    expect(section().querySelector(".plan-head-summary")).toHaveTextContent("1 período · 0 equipos · 0 por reubicar");
     expect(periodRow("Actual")).toHaveTextContent("Sin terreno");
     expect(panel().getByRole("button", { name: "Calcular todos" })).toBeDisabled();
   });
@@ -172,7 +171,7 @@ describe("PlanningPanel: períodos", () => {
   it("resume períodos, equipos y por reubicar, y cada fila dice cuántos operativos y por reubicar", () => {
     seed({ heights: [100, 94] });
     renderPanel();
-    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("2 períodos · 1 equipo · 1 por reubicar");
+    expect(section().querySelector(".plan-head-summary")).toHaveTextContent("2 períodos · 1 equipo · 1 por reubicar");
     expect(periodRow("Período 1")).toHaveTextContent("1 operativos · 0 por reubicar");
     expect(periodRow("Período 2")).toHaveTextContent("0 operativos · 1 por reubicar");
   });
@@ -924,6 +923,6 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     await act(async () => { fireEvent.click(panel().getByRole("button", { name: "Plan de ejemplo" })); });
     await waitFor(() => expect(store().plan?.name).toBe("Plan de ejemplo"), { timeout: 60_000 });
     await waitFor(() => expect(store().evaluation.status).toBe("idle"), { timeout: 60_000 });
-    expect(section().querySelector(".cs-section-summary")).toHaveTextContent("9 períodos · 2 equipos · 0 por reubicar");
+    expect(section().querySelector(".plan-head-summary")).toHaveTextContent("9 períodos · 2 equipos · 0 por reubicar");
   }, 120_000);
 });

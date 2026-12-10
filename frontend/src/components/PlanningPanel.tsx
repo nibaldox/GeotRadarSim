@@ -1,13 +1,16 @@
 /**
- * PlanningPanel — sección «Planificación» de la consola (DESIGN §8.2 y §8.3).
+ * PlanningPanel — panel del plan, dentro de la pestaña «Plan» de la consola (DESIGN §5; antes «Planificación»).
  *
- * Plan de monitoreo por períodos del rajo: una fila por período y, del período seleccionado, una fila por equipo;
- * el detalle de cada fila se abre con un clic. Todas las cifras salen de los selectores de `planStore`
+ * Plan de monitoreo por períodos del rajo: el gráfico de cobertura, una fila por período y, del período seleccionado,
+ * una fila por equipo; el detalle de cada fila se abre con un clic. El pie (alerta, progreso, «Calcular todos», PDF y
+ * CSV) va por portal a la ranura fija del pie de la barra lateral; sin ranura, en línea al final del panel.
+ * Todas las cifras salen de los selectores de `planStore`
  * (`planPeriodViews`, `planPeriodUnion`): si una cifra no está vigente se muestra «Sin calcular» o «—», nunca una
  * cifra vieja. El id interno del equipo (R#), el de los períodos y los nombres de archivo no aparecen en pantalla.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
 import { preparePlanCsv } from "../services/planCsvAction";
 import { parsePlanDocument, PlanDocumentError } from "../services/planDocument";
@@ -18,6 +21,7 @@ import {
 } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
+import { showSidebarTab } from "../store/sidebarTabStore";
 import { useVectorStore } from "../store/vectorStore";
 import { formatPlanHa, formatPlanPct, roundTenths } from "../report/planReport";
 import { PLAN_MAX_RADARS } from "../types/plan";
@@ -28,7 +32,9 @@ import type {
 import { planRadarStatus } from "../utils/planCalc";
 import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
 import { SECTION_HEADER, ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
+import { PlanCoverageChart, planCoverageSummary } from "./PlanCoverageChart";
 import { Section } from "./ui/Section";
+import { SidebarFooterSlotContext } from "./ui/sidebarFooterSlot";
 import "./PlanningPanel.css";
 
 const MAX_PLAN_FILE_BYTES = 1024 * 1024;
@@ -117,12 +123,36 @@ function readText(file: File): Promise<string> {
     reader.readAsText(file);
   });
 }
-/** Lleva al usuario a la sección «Sugerir ubicación» (la abre si está plegada), sin tocar su código. */
+/**
+ * Lleva al usuario a la sección «Sugerir ubicación»: muestra la pestaña «Análisis», abre la sección si está plegada (en
+ * el mismo clic: `click()` funciona aunque el panel siga oculto) y la deja a la vista. El desplazamiento espera un
+ * cuadro, hasta que la pestaña se muestre: App restaura el desplazamiento de cada pestaña al cambiar y lo pisaría.
+ */
 function openSuggestSection(): void {
-  const host = document.querySelector('[data-section="suggest"]');
+  showSidebarTab("analisis");
+  const host = document.querySelector<HTMLElement>('[data-section="suggest"]');
   const toggle = host?.querySelector<HTMLButtonElement>(".cs-section-toggle");
   if (toggle && toggle.getAttribute("aria-expanded") === "false") toggle.click();
-  (host as HTMLElement | null)?.scrollIntoView?.({ block: "nearest" });
+  requestAnimationFrame(() => {
+    host?.scrollIntoView?.({ block: "nearest" });
+    if (toggle) revealBelowStickyBars(toggle);
+  });
+}
+
+/**
+ * `scrollIntoView` cuenta toda la barra como área visible, pero la fila de pestañas (arriba) y el pie (abajo) son fijos y
+ * tapan parte: si el encabezado quedó bajo alguno, se corrige el desplazamiento de la barra para dejarlo a la vista.
+ */
+function revealBelowStickyBars(header: HTMLElement): void {
+  const aside = header.closest<HTMLElement>("aside");
+  const tabs = aside?.querySelector(".sidebar-tabs");
+  const footer = aside?.querySelector(".sidebar-footer");
+  if (!aside || !tabs || !footer) return;
+  const box = header.getBoundingClientRect();
+  const top = tabs.getBoundingClientRect().bottom;
+  const bottom = footer.getBoundingClientRect().top;
+  if (box.top < top) aside.scrollTop -= top - box.top;
+  else if (box.bottom > bottom) aside.scrollTop += box.bottom - bottom;
 }
 
 // ---- Piezas pequeñas ----
@@ -630,11 +660,23 @@ function RadarList({ plan, openRadar, setOpenRadar, setMessage }: RadarListProps
 }
 
 // ---- Contenido del panel ----
-function PlanAddRow({ plan, setMessage }: { plan: Plan; setMessage: (message: string | null) => void }) {
+type SetMessage = (message: string | null) => void;
+
+/** «Agregar período»: al final de la sección «Períodos». */
+function AddPeriodRow({ setMessage }: { setMessage: SetMessage }) {
   const addPeriod = (): void => {
     setMessage(null);
     usePlanStore.getState().addPeriod();
   };
+  return (
+    <div className="plan-add field-row">
+      <button type="button" className="btn-compact" onClick={addPeriod}>Agregar período</button>
+    </div>
+  );
+}
+
+/** «Agregar equipo»: al final de la sección «Equipos». */
+function AddRadarRow({ plan, setMessage }: { plan: Plan; setMessage: SetMessage }) {
   const addRadar = (): void => {
     setMessage(null);
     if (plan.radars.length >= PLAN_MAX_RADARS) setMessage(TEXT.maxRadars);
@@ -643,7 +685,6 @@ function PlanAddRow({ plan, setMessage }: { plan: Plan; setMessage: (message: st
   };
   return (
     <div className="plan-add field-row">
-      <button type="button" className="btn-compact" onClick={addPeriod}>Agregar período</button>
       <button type="button" className="btn-compact" onClick={addRadar}>Agregar equipo</button>
     </div>
   );
@@ -658,7 +699,7 @@ function PlanNotice() {
       <button type="button" className="plan-icon-btn" aria-label="Cerrar aviso" title="Cerrar aviso"
         onClick={() => {
           usePlanStore.getState().dismissNotice();
-          // El botón se desmonta con el aviso: el foco va al encabezado de la sección (mismo patrón que `useReturnFocus`).
+          // El botón se desmonta con el aviso: el foco va al encabezado del plan (mismo patrón que `useReturnFocus`).
           document.querySelector<HTMLElement>(SECTION_HEADER)?.focus();
         }}>
         <Icon><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Icon>
@@ -673,11 +714,25 @@ interface PlanContentProps {
   openRadar: PlanRadarId | null;
   setOpenPeriod: (updater: (open: PlanPeriodId | null) => PlanPeriodId | null) => void;
   setOpenRadar: (id: PlanRadarId | null) => void;
-  setMessage: (message: string | null) => void;
+  setMessage: SetMessage;
 }
 
-/** Lo que muestra el panel con un plan abierto: períodos, equipos del período seleccionado, umbral y aviso. */
+/** Resumen de «Equipos»: «{m} equipos · en {período seleccionado}» o «Sin equipos». */
+function radarsSummary(plan: Plan, selectedId: PlanPeriodId | null): string {
+  const m = plan.radars.length;
+  if (m === 0) return "Sin equipos";
+  const count = `${m} ${m === 1 ? "equipo" : "equipos"}`;
+  const name = plan.periods.find((p) => p.id === selectedId)?.name;
+  return name ? `${count} · en ${name}` : count;
+}
+
+/** Lo que muestra el panel con un plan abierto: gráfico, períodos, equipos del período seleccionado y ajustes. */
 function PlanContent({ plan, openPeriod, openRadar, setOpenPeriod, setOpenRadar, setMessage }: PlanContentProps) {
+  const terrains = usePlanStore((s) => s.terrains);
+  const results = usePlanStore((s) => s.results);
+  const selectedPeriodId = usePlanStore((s) => s.selectedPeriodId);
+  const viewedId = usePlanStore((s) => planViewedPeriod(s)?.periodId ?? null);
+  const viewedName = plan.periods.find((p) => p.id === viewedId)?.name;
   const selectPeriod = (period: PlanPeriod): void => {
     setMessage(null);
     setOpenRadar(null);
@@ -690,25 +745,42 @@ function PlanContent({ plan, openPeriod, openRadar, setOpenPeriod, setOpenRadar,
   };
   return (
     <>
-      <PeriodList plan={plan} openPeriod={openPeriod} onSelect={selectPeriod} onMessage={setMessage}
-        onClose={() => setOpenPeriod(() => null)} />
-      <RadarList plan={plan} openRadar={openRadar} setOpenRadar={setOpenRadar} setMessage={setMessage} />
-      <PlanAddRow plan={plan} setMessage={setMessage} />
-      <div className="plan-threshold field-row">
-        <DraftField
-          label="Umbral de minado (m)"
-          value={fmtPlain(plan.minedThresholdM)}
-          title="Una posición queda minada si el terreno baja más que este valor respecto de la cota de instalación."
-          inputMode="decimal"
-          onCommit={setThreshold}
-        />
-      </div>
-      <PlanNotice />
+      <Section id="plan-chart" title="Cobertura por período" summary={planCoverageSummary(plan, terrains, results)}
+        defaultOpen storageKey="geotradar-collapse-plan-chart">
+        <PlanCoverageChart plan={plan} />
+      </Section>
+      <Section id="plan-periods" title="Períodos" summary={viewedName ? `visor: ${viewedName}` : undefined}
+        defaultOpen storageKey="geotradar-collapse-plan-periods">
+        <div className="plan-panel">
+          <PeriodList plan={plan} openPeriod={openPeriod} onSelect={selectPeriod} onMessage={setMessage}
+            onClose={() => setOpenPeriod(() => null)} />
+          <AddPeriodRow setMessage={setMessage} />
+        </div>
+      </Section>
+      <Section id="plan-radars" title="Equipos" summary={radarsSummary(plan, selectedPeriodId)}
+        defaultOpen storageKey="geotradar-collapse-plan-radars">
+        <div className="plan-panel">
+          <RadarList plan={plan} openRadar={openRadar} setOpenRadar={setOpenRadar} setMessage={setMessage} />
+          <AddRadarRow plan={plan} setMessage={setMessage} />
+        </div>
+      </Section>
+      <Section id="plan-settings" title="Ajustes del plan" summary={`umbral ${fmtPlain(plan.minedThresholdM)} m`}
+        defaultOpen={false} storageKey="geotradar-collapse-plan-settings">
+        <div className="plan-threshold field-row">
+          <DraftField
+            label="Umbral de minado (m)"
+            value={fmtPlain(plan.minedThresholdM)}
+            title="Una posición queda minada si el terreno baja más que este valor respecto de la cota de instalación."
+            inputMode="decimal"
+            onCommit={setThreshold}
+          />
+        </div>
+      </Section>
     </>
   );
 }
 
-function PlanStart({ secure, setMessage }: { secure: boolean; setMessage: (message: string | null) => void }) {
+function PlanStart({ secure, setMessage }: { secure: boolean; setMessage: SetMessage }) {
   const terrainLoading = usePlanStore((s) => s.terrainLoading);
   const store = usePlanStore.getState;
   const loadExample = (): void => {
@@ -879,7 +951,7 @@ function ReplaceConfirm({ onAdopt, onCancel }: { onAdopt: () => void; onCancel: 
   );
 }
 
-/** Acciones del encabezado de la sección: la nota de honestidad, «Abrir plan» y «Guardar plan». */
+/** Acciones del encabezado del plan: la nota de honestidad, «Abrir plan» y «Guardar plan». */
 interface PlanActionsProps {
   plan: Plan | null;
   secure: boolean;
@@ -931,10 +1003,27 @@ function PlanActions({ plan, secure, openPlanRef, onFile, setMessage }: PlanActi
 }
 
 // ---- Panel ----
+/** Pie del plan: la alerta (`message ?? storeError`) sobre «PlanFooter»; sin plan solo puede haber alerta. */
+interface PlanFootBlockProps {
+  plan: Plan | null;
+  shown: string | null;
+  setMessage: SetMessage;
+}
+function PlanFootBlock({ plan, shown, setMessage }: PlanFootBlockProps) {
+  if (!plan && !shown) return null;
+  return (
+    <>
+      {shown && <div className="plan-error" role="alert">{shown}</div>}
+      {plan && <PlanFooter plan={plan} setMessage={setMessage} />}
+    </>
+  );
+}
+
 export function PlanningPanel() {
   const plan = usePlanStore((s) => s.plan);
   const terrains = usePlanStore((s) => s.terrains);
   const storeError = usePlanStore((s) => s.error);
+  const footerSlot = useContext(SidebarFooterSlotContext);
   // La vigencia de las cifras depende de la política y de la métrica; se vuelve a leer cuando cambian.
   useQualityPolicyStore((s) => s.policy);
   useVectorStore((s) => s.visualizationMode);
@@ -955,24 +1044,25 @@ export function PlanningPanel() {
 
   const secure = hasSecureContext();
   const shown = message ?? storeError;
-  const actions = (
-    <PlanActions plan={plan} secure={secure} openPlanRef={openPlanRef} onFile={onFile} setMessage={setMessage} />
-  );
+  const summary = summaryText(plan, terrains);
+  const footer = <PlanFootBlock plan={plan} shown={shown} setMessage={setMessage} />;
   return (
-    <Section id="planning" title="Planificación" summary={summaryText(plan, terrains)} defaultOpen={false}
-      storageKey="geotradar-collapse-planning" actions={actions}>
-      <div className="plan-panel">
+    <section className="plan-root" data-section="planning" aria-label="Plan de monitoreo">
+      <div className="plan-head" tabIndex={-1}>
+        <span className="plan-head-summary" title={summary}>{summary}</span>
+        <PlanActions plan={plan} secure={secure} openPlanRef={openPlanRef} onFile={onFile} setMessage={setMessage} />
+      </div>
+      <div className="plan-panel plan-top">
         {!secure && <div className="plan-warning plan-secure-note">{TEXT.needsSecureContext}</div>}
         {replaceText !== null && <ReplaceConfirm onAdopt={() => adopt(replaceText)} onCancel={cancelReplace} />}
-        {plan ? (
-          <PlanContent plan={plan} openPeriod={openPeriod} openRadar={openRadar} setOpenPeriod={setOpenPeriod}
-            setOpenRadar={setOpenRadar} setMessage={setMessage} />
-        ) : (
-          <PlanStart secure={secure} setMessage={setMessage} />
-        )}
-        {shown && <div className="plan-error" role="alert">{shown}</div>}
-        {plan && <PlanFooter plan={plan} setMessage={setMessage} />}
+        <PlanNotice />
+        {!plan && <PlanStart secure={secure} setMessage={setMessage} />}
       </div>
-    </Section>
+      {plan && (
+        <PlanContent plan={plan} openPeriod={openPeriod} openRadar={openRadar} setOpenPeriod={setOpenPeriod}
+          setOpenRadar={setOpenRadar} setMessage={setMessage} />
+      )}
+      {footerSlot ? createPortal(footer, footerSlot) : <div className="plan-panel plan-inline-foot">{footer}</div>}
+    </section>
   );
 }

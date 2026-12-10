@@ -427,8 +427,6 @@ describe("§14.6 · relación «Equipo n» ↔ «R n» y pines", () => {
     const originalSelect = usePlanStore.getState().selectPeriod;
     usePlanStore.setState({ selectPeriod: async () => undefined }); // sin lanzar el Worker del canal del plan
     render(<PlanningPanel />);
-    const toggle = document.querySelector<HTMLButtonElement>('[data-section="planning"] .cs-section-toggle')!;
-    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
     const panel = within(document.querySelector('[data-section="planning"]') as HTMLElement);
     fireEvent.click(panel.getByRole("button", { name: /^Actual/u })); // abre el detalle del período
     expect(panel.getByRole("button", { name: "Analizar en el visor" })).toBeEnabled();

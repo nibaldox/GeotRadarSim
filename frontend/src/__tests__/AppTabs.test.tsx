@@ -129,12 +129,12 @@ describe("App: paneles", () => {
     expect(panel(container, "analisis")).toHaveAttribute("aria-labelledby", "sidebar-tab-analisis");
   });
 
-  it("el panel oculto no es accesible: su sección «Planificación» no aparece hasta elegir «Plan»", () => {
+  it("el panel oculto no es accesible: el panel del plan no aparece hasta elegir «Plan»", () => {
     const { container } = render(<App />);
-    expect(screen.queryByRole("button", { name: /Planificación/u })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Plan de monitoreo" })).toBeNull();
     expect(screen.getByRole("button", { name: "Terreno sintético" })).toBeInTheDocument();
     fireEvent.click(tabPlan());
-    expect(screen.getByRole("button", { name: /Planificación/u })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Plan de monitoreo" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Terreno sintético" })).toBeNull();
     expect(panel(container, "analisis")).toHaveAttribute("hidden");
   });

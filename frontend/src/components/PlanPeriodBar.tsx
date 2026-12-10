@@ -17,8 +17,8 @@ import { usePlanViewerRun } from "../services/planViewerAnalysis";
 import { showSidebarTab } from "../store/sidebarTabStore";
 import "./PlanningPanel.css";
 
-/** Encabezado de la sección «Planificación»: adonde vuelve el foco si el botón que abrió la confirmación ya no existe. */
-export const SECTION_HEADER = '[data-section="planning"] .cs-section-toggle';
+/** Encabezado del panel del plan (`.plan-head`): adonde vuelve el foco si el botón de la confirmación ya no existe. */
+export const SECTION_HEADER = '[data-section="planning"] .plan-head';
 
 /**
  * Teclado de una confirmación en línea: al abrirse, el foco va al botón de confirmar; Escape cancela. Mismo patrón que

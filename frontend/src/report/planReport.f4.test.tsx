@@ -190,8 +190,6 @@ describe("F4 B-L1-01: una sola función de redondeo a décimas", () => {
     expect(views.get("P2")![1]!.usefulLossPts).toBe(loss);
     render(<PlanningPanel />);
     const section = document.querySelector('[data-section="planning"]')!;
-    const toggle = section.querySelector(".cs-section-toggle")!;
-    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
     fireEvent.click(section.querySelectorAll(".plan-radar-row")[1]!);
     const figure = Array.from(section.querySelectorAll(".plan-fig")).find((e) => e.textContent?.includes("Cambio desde la instalación"))!;
     expect(figure.textContent).toContain(panelText);

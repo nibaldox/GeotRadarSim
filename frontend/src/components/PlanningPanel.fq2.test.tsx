@@ -52,8 +52,9 @@ function seedPlan(): void {
 
 function renderPanel(): void {
   render(<PlanningPanel />);
-  const toggle = section().querySelector<HTMLButtonElement>(".cs-section-toggle")!;
-  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  section().querySelectorAll<HTMLButtonElement>(".cs-section-toggle").forEach((toggle) => {
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  });
 }
 
 const realOpen = usePlanStore.getState().openPlanDocument;

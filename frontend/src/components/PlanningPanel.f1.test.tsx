@@ -31,8 +31,9 @@ const section = (): HTMLElement => document.querySelector('[data-section="planni
 const panel = () => within(section());
 function renderPanel() {
   const view = render(<PlanningPanel />);
-  const toggle = section().querySelector<HTMLButtonElement>(".cs-section-toggle")!;
-  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  section().querySelectorAll<HTMLButtonElement>(".cs-section-toggle").forEach((toggle) => {
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  });
   return view;
 }
 function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {

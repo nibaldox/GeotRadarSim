@@ -64,7 +64,6 @@ describe("cobertura automática al ver un período", () => {
       return new Promise((resolve) => { finish = () => resolve({ status: "published", message: null, run: null, leftInHistory: [] }); });
     });
     render(<><PlanPeriodBar /><PlanningPanel /></>);
-    fireEvent.click(screen.getByRole("button", { name: /Planificación/u }));
     fireEvent.click(screen.getByRole("button", { name: "Actual" }));
     await waitFor(() => expect(signal).toBeDefined());
     const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="json"]')!;
@@ -204,7 +203,6 @@ describe("cobertura automática al ver un período", () => {
       await usePlanStore.getState().viewPeriod("P1");
     } });
     render(<PlanningPanel />);
-    fireEvent.click(screen.getByRole("button", { name: /Planificación/u }));
     fireEvent.click(screen.getByRole("button", { name: "Plan de ejemplo" }));
     await waitFor(() => expect(viewer.analyzeViewedPeriod).toHaveBeenCalledTimes(1));
     usePlanStore.setState({ loadExamplePlan: original });
@@ -217,7 +215,6 @@ describe("cobertura automática al ver un período", () => {
     const original = usePlanStore.getState().loadExamplePlan;
     usePlanStore.setState({ loadExamplePlan: async () => { seed(); } });
     render(<PlanningPanel />);
-    fireEvent.click(screen.getByRole("button", { name: /Planificación/u }));
     fireEvent.click(screen.getByRole("button", { name: "Plan de ejemplo" }));
     await waitFor(() => expect(usePlanStore.getState().plan).not.toBeNull());
     await act(async () => { await Promise.resolve(); });

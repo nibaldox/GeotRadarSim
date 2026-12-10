@@ -1,5 +1,5 @@
 /**
- * F7 (ARBITRAJE-CIERRE-L2): CL-02, al cerrar el aviso con «×» el foco va al encabezado de «Planificación»; CL-03 (UI),
+ * F7 (ARBITRAJE-CIERRE-L2): CL-02, al cerrar el aviso con «×» el foco va al encabezado del plan; CL-03 (UI),
  * «Usar otro terreno» queda deshabilitado, con su `title`, sin contexto seguro. Archivo nuevo: ningún test anterior
  * cambia. Solo datos sintéticos.
  */
@@ -13,7 +13,7 @@ import type { Plan, PlanPeriodId, PlanRadar } from "../types/plan";
 const NEEDS_SECURE = "El plan necesita un contexto seguro (https o localhost) para verificar los terrenos.";
 const section = (): HTMLElement => document.querySelector('[data-section="planning"]') as HTMLElement;
 const panel = () => within(section());
-const header = (): HTMLElement => section().querySelector<HTMLElement>(".cs-section-toggle")!;
+const header = (): HTMLElement => section().querySelector<HTMLElement>(".plan-head")!;
 const RADAR: PlanRadar = {
   id: "R1", number: 1, color: "#ff4444",
   params: {
@@ -46,7 +46,6 @@ function seedPending(notice: string | null = null): void {
 }
 function renderPanel() {
   const view = render(<PlanningPanel />);
-  if (header().getAttribute("aria-expanded") === "false") fireEvent.click(header());
   return view;
 }
 
@@ -62,7 +61,7 @@ afterEach(() => {
 });
 
 describe("F7 CL-02 · foco al cerrar el aviso", () => {
-  it("con el foco en «×», un clic cierra el aviso y deja el foco en el encabezado de «Planificación»", async () => {
+  it("con el foco en «×», un clic cierra el aviso y deja el foco en el encabezado del plan", async () => {
     const user = userEvent.setup();
     seedPending("Aviso de prueba sintético.");
     renderPanel();

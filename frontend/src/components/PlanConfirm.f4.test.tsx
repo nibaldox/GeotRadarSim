@@ -78,8 +78,9 @@ function seedTwo(): void {
 }
 function renderPanel() {
   const view = render(<PlanningPanel />);
-  const toggle = section().querySelector<HTMLButtonElement>(".cs-section-toggle")!;
-  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  section().querySelectorAll<HTMLButtonElement>(".cs-section-toggle").forEach((toggle) => {
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  });
   return view;
 }
 
@@ -212,7 +213,7 @@ describe("F4 B-L2-03 · «Ver período»", () => {
     act(() => { usePlanStore.setState({ terrains: new Map([["P2", usePlanStore.getState().terrains.get("P2")!]]) }); });
     expect(panel().getByRole("button", { name: "Ver en el visor" })).toBeDisabled();
     await user.keyboard("{Escape}");
-    expect(active()).toBe(section().querySelector(".cs-section-toggle"));
+    expect(active()).toBe(section().querySelector(".plan-head"));
   });
 
   it("control: Enter sobre «Cancelar» cancela", async () => {
