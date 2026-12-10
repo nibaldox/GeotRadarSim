@@ -184,6 +184,9 @@
 @container (min-width: 18px) {
   .plan-cov[data-count="1"][data-fig="18"] .plan-cov-fig { display: block; }
 }
+@container (min-width: 19px) {
+  .plan-cov[data-count="1"][data-fig="19"] .plan-cov-fig { display: block; }
+}
 @container (min-width: 26px) {
   .plan-cov[data-count="1"][data-fig="26"] .plan-cov-fig { display: block; }
 }
@@ -192,6 +195,9 @@
 }
 @container (min-width: 39px) {
   .plan-cov[data-count="2"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 41px) {
+  .plan-cov[data-count="2"][data-fig="19"] .plan-cov-fig { display: block; }
 }
 @container (min-width: 55px) {
   .plan-cov[data-count="2"][data-fig="26"] .plan-cov-fig { display: block; }
@@ -202,6 +208,9 @@
 @container (min-width: 60px) {
   .plan-cov[data-count="3"][data-fig="18"] .plan-cov-fig { display: block; }
 }
+@container (min-width: 63px) {
+  .plan-cov[data-count="3"][data-fig="19"] .plan-cov-fig { display: block; }
+}
 @container (min-width: 84px) {
   .plan-cov[data-count="3"][data-fig="26"] .plan-cov-fig { display: block; }
 }
@@ -210,6 +219,9 @@
 }
 @container (min-width: 81px) {
   .plan-cov[data-count="4"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 85px) {
+  .plan-cov[data-count="4"][data-fig="19"] .plan-cov-fig { display: block; }
 }
 @container (min-width: 113px) {
   .plan-cov[data-count="4"][data-fig="26"] .plan-cov-fig { display: block; }
@@ -220,6 +232,9 @@
 @container (min-width: 102px) {
   .plan-cov[data-count="5"][data-fig="18"] .plan-cov-fig { display: block; }
 }
+@container (min-width: 107px) {
+  .plan-cov[data-count="5"][data-fig="19"] .plan-cov-fig { display: block; }
+}
 @container (min-width: 142px) {
   .plan-cov[data-count="5"][data-fig="26"] .plan-cov-fig { display: block; }
 }
@@ -228,6 +243,9 @@
 }
 @container (min-width: 123px) {
   .plan-cov[data-count="6"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 129px) {
+  .plan-cov[data-count="6"][data-fig="19"] .plan-cov-fig { display: block; }
 }
 @container (min-width: 171px) {
   .plan-cov[data-count="6"][data-fig="26"] .plan-cov-fig { display: block; }
@@ -238,6 +256,9 @@
 @container (min-width: 144px) {
   .plan-cov[data-count="7"][data-fig="18"] .plan-cov-fig { display: block; }
 }
+@container (min-width: 151px) {
+  .plan-cov[data-count="7"][data-fig="19"] .plan-cov-fig { display: block; }
+}
 @container (min-width: 200px) {
   .plan-cov[data-count="7"][data-fig="26"] .plan-cov-fig { display: block; }
 }
@@ -246,6 +267,9 @@
 }
 @container (min-width: 165px) {
   .plan-cov[data-count="8"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 173px) {
+  .plan-cov[data-count="8"][data-fig="19"] .plan-cov-fig { display: block; }
 }
 @container (min-width: 229px) {
   .plan-cov[data-count="8"][data-fig="26"] .plan-cov-fig { display: block; }
@@ -256,6 +280,9 @@
 @container (min-width: 186px) {
   .plan-cov[data-count="9"][data-fig="18"] .plan-cov-fig { display: block; }
 }
+@container (min-width: 195px) {
+  .plan-cov[data-count="9"][data-fig="19"] .plan-cov-fig { display: block; }
+}
 @container (min-width: 258px) {
   .plan-cov[data-count="9"][data-fig="26"] .plan-cov-fig { display: block; }
 }
@@ -264,6 +291,9 @@
 }
 @container (min-width: 207px) {
   .plan-cov[data-count="10"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 217px) {
+  .plan-cov[data-count="10"][data-fig="19"] .plan-cov-fig { display: block; }
 }
 @container (min-width: 287px) {
   .plan-cov[data-count="10"][data-fig="26"] .plan-cov-fig { display: block; }
@@ -296,6 +326,13 @@
 }
 @container (min-width: 76px) {
   .plan-cov[data-count="1"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 84px) {
+  .plan-cov[data-count="1"][data-name="80"] .plan-cov-name {
     display: block;
     padding: 0;
     text-align: center;
@@ -350,6 +387,13 @@
     text-align: center;
   }
 }
+@container (min-width: 171px) {
+  .plan-cov[data-count="2"][data-name="80"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
 @container (min-width: 203px) {
   .plan-cov[data-count="2"][data-name="96"] .plan-cov-name {
     display: block;
@@ -399,6 +443,13 @@
     text-align: center;
   }
 }
+@container (min-width: 258px) {
+  .plan-cov[data-count="3"][data-name="80"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
 @container (min-width: 306px) {
   .plan-cov[data-count="3"][data-name="96"] .plan-cov-name {
     display: block;
@@ -441,6 +492,13 @@
     text-align: center;
   }
 }
+@container (min-width: 345px) {
+  .plan-cov[data-count="4"][data-name="80"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
 @container (min-width: 409px) {
   .plan-cov[data-count="4"][data-name="96"] .plan-cov-name {
     display: block;
@@ -471,6 +529,13 @@
 }
 @container (min-width: 392px) {
   .plan-cov[data-count="5"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 432px) {
+  .plan-cov[data-count="5"][data-name="80"] .plan-cov-name {
     display: block;
     padding: 0;
     text-align: center;

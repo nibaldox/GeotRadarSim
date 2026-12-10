@@ -23,8 +23,8 @@ export const COLUMN_GAP_PX = 3;
 /** Holgura que se reserva a cada nombre dentro de su columna (px). */
 export const NAME_PAD_PX = 4;
 /** Cubos de ancho (px) de la cifra más ancha y del nombre más ancho; el CSS tiene una regla por cubo. */
-export const FIG_BUCKETS: readonly number[] = [18, 26, 34];
-export const NAME_BUCKETS: readonly number[] = [32, 44, 56, 72, 96, 128, 176];
+export const FIG_BUCKETS: readonly number[] = [18, 19, 26, 34];
+export const NAME_BUCKETS: readonly number[] = [32, 44, 56, 72, 80, 96, 128, 176];
 const LABEL_FONT_PX = 10.5;
 const NO_FIGURE = "—";
 

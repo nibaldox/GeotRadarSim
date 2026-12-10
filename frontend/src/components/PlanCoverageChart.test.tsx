@@ -603,3 +603,100 @@ describe("PlanCoverageChart.css: las 57 reglas de alto de barra (C9)", () => {
     }
   });
 });
+
+/**
+ * D3 · cubos intermedios (cifra 19 y nombre 80). Las decisiones se leen de las reglas reales del CSS (`@container`)
+ * con el cuerpo del gráfico = ancho de la consola − 28 px (medido en el navegador).
+ */
+describe("PlanCoverageChart: decisiones de etiquetas por ancho de consola (D3)", () => {
+  const CONSOLES = [260, 300, 320, 400, 500] as const;
+  const CHROME_PX = 28;
+  const ruleMin = (kind: "fig" | "name", count: number, bucket: number): number | undefined => {
+    const pattern = new RegExp(
+      `@container \\(min-width: (\\d+)px\\) \\{\\s*\\.plan-cov\\[data-count="${count}"\\]` +
+      `\\[data-${kind}="${bucket}"\\]`, "u");
+    const match = chartCss.match(pattern);
+    return match ? Number(match[1]) : undefined;
+  };
+  const bucketFor = (width: number, buckets: readonly number[]): number | undefined =>
+    buckets.find((size) => width <= size);
+  /** ¿Se ven todas las cifras / todos los nombres con esta consola? */
+  function showsAll(kind: "fig" | "name", texts: readonly string[], console: number, estimate = estimateLabelWidth) {
+    const bucket = bucketFor(Math.max(0, ...texts.map(estimate)), kind === "fig" ? FIG_BUCKETS : NAME_BUCKETS);
+    if (bucket === undefined) return false;
+    const min = ruleMin(kind, texts.length, bucket);
+    return min !== undefined && console - CHROME_PX >= min;
+  }
+
+  // Estimador de `695cf9c` (tabla vieja), solo para comparar: ninguna decisión puede quedar peor que entonces.
+  const oldEm = (char: string): number => {
+    if (/[0-9]/u.test(char)) return 0.62;
+    if (/[ .,:;'!|il]/u.test(char)) return 0.34;
+    if (/[fjrt1]/u.test(char)) return 0.42;
+    if (/[mw]/u.test(char)) return 0.92;
+    if (/[MW]/u.test(char)) return 0.98;
+    if (/[A-ZÁÉÍÓÚÑ]/u.test(char)) return 0.74;
+    if (char === "—") return 1;
+    return /[\u0020-\u007e]/u.test(char) ? 0.62 : 0.8;
+  };
+  const estimateOld = (text: string): number => {
+    let em = 0;
+    for (const char of text) em += oldEm(char);
+    return em === 0 ? 0 : Math.ceil(em * 10.5) + 1;
+  };
+
+  it("hay un cubo de cifra 19 y uno de nombre 80, entre los vecinos", () => {
+    expect(FIG_BUCKETS).toEqual([18, 19, 26, 34]);
+    expect(NAME_BUCKETS).toEqual([32, 44, 56, 72, 80, 96, 128, 176]);
+  });
+
+  it("nueve períodos con cifras de un dígito («0,0») muestran las 9 cifras a 260 px", () => {
+    const figures = Array.from({ length: 9 }, () => "0,0");
+    expect(estimateLabelWidth("0,0")).toBeLessThanOrEqual(19);
+    expect(showsAll("fig", figures, 260)).toBe(true);
+    // Con diez períodos también (como en 695cf9c): 10 × 19 + 27 = 217 ≤ 232.
+    expect(showsAll("fig", Array.from({ length: 10 }, () => "0,0"), 260)).toBe(true);
+  });
+
+  it("cuatro períodos con «Cierre @2031» muestran los 4 nombres a 400 px", () => {
+    const names = ["Actual", "T1", "Cierre @2031", "Año 2"];
+    expect(estimateLabelWidth("Cierre @2031")).toBeLessThanOrEqual(80);
+    expect(showsAll("name", names, 400)).toBe(true);
+  });
+
+  it("la garantía de C8 sigue en pie: el cubo nunca queda por debajo del ancho medido", () => {
+    for (const [name, real] of Object.entries(REAL_NAME_PX)) {
+      const bucket = bucketFor(estimateLabelWidth(name), NAME_BUCKETS);
+      if (bucket !== undefined) expect(bucket, name).toBeGreaterThanOrEqual(real);
+    }
+  });
+
+  const NAMES = [
+    "Actual", "Año 10", "T1", "+6 meses", "Fase 2B", "Q4-2027", "Etapa 12", "2027-Q4", "PUSHBACK 7", "Cierre @2031",
+    "Expansión N", "Rajo & Botadero", "MINA", "ÑUÑOA", "Año 2027", "FASE 10", "Banco 2450", "2026/2027", "KM 14+500",
+    "Zona #3", "Fase_3", "Fase (3)", "W-E", "MMXXVII",
+  ];
+  const FIGURES = ["0,0", "0,1", "1,5", "5,0", "9,9", "10,0", "12,3", "33,3", "99,9", "100,0"];
+
+  it("ninguna decisión queda peor que en 695cf9c: mismas o más cifras y nombres a la vista, 5 anchos", () => {
+    let compared = 0;
+    const check = (kind: "fig" | "name", texts: readonly string[], width: number): void => {
+      const before = showsAll(kind, texts, width, estimateOld);
+      const now = showsAll(kind, texts, width);
+      compared += 1;
+      expect(now || !before, `${kind} n=${texts.length} @${width}: ${texts.join(" | ")}`).toBe(true);
+    };
+    for (let count = 1; count <= 10; count += 1) {
+      for (let start = 0; start + count <= NAMES.length; start += 1) {
+        for (const width of CONSOLES) check("name", NAMES.slice(start, start + count), width);
+      }
+      for (const figure of FIGURES) {
+        for (const width of CONSOLES) check("fig", Array.from({ length: count }, () => figure), width);
+      }
+      for (let start = 0; start + count <= FIGURES.length; start += 1) {
+        for (const width of CONSOLES) check("fig", FIGURES.slice(start, start + count), width);
+      }
+    }
+    expect(compared).toBeGreaterThan(600);
+  });
+});
