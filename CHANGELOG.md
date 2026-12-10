@@ -45,6 +45,8 @@ have a version tag yet.
 - **New STL importer.** An STL is now turned into the grid by rasterizing its triangles: every facet is used (before, files
   with more than 500,000 facets were sampled) and no elevations are extrapolated outside the file's footprint. The upload
   dialog shows **Triángulos** (triangles) for an STL. The bundled example terrain does not change.
+- **Faster STL import.** In the project's measurements with synthetic 400 MB files on a desktop computer, a text (ASCII)
+  STL imports in about 3 s instead of about 10 s, and a binary one in about 0.3 s instead of 1.3 s.
 - **Your figures may change** when you repeat an analysis with your own STL: coverage and useful area go up where the old
   importer left holes, and the outer edge of the terrain is more irregular, because it now follows the footprint of the
   triangles.
@@ -75,7 +77,7 @@ have a version tag yet.
 
 ## [0.2.0] - 2026-11-23
 
-First release. GeotRadarSim is a geometric line-of-sight aid for placing slope-monitoring radars; it does not calculate
+First tagged release; earlier development was not versioned. GeotRadarSim is a geometric line-of-sight aid for placing slope-monitoring radars; it does not calculate
 signal strength, SNR or probability of detection.
 
 ### Added

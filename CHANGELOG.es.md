@@ -44,6 +44,9 @@ etiqueta de versión.
 - **Nuevo importador de STL.** Un STL ahora se convierte en grilla rasterizando sus triángulos: se usan todas las facetas
   (antes, los archivos con más de 500 000 facetas se muestreaban) y no se extrapola ninguna cota fuera de la huella del
   archivo. El diálogo de carga muestra **Triángulos** para un STL. El terreno de ejemplo incluido no cambia.
+- **Importación de STL más rápida.** En mediciones del proyecto con archivos sintéticos de 400 MB en un computador de
+  escritorio, un STL de texto (ASCII) se importa en unos 3 s en vez de unos 10 s, y uno binario en unos 0,3 s en vez de
+  1,3 s.
 - **Tus cifras pueden cambiar** al repetir un análisis con un STL propio: la cobertura y el área útil suben donde el
   importador anterior dejaba huecos, y el borde exterior del terreno queda más irregular, porque ahora sigue la huella de
   los triángulos.
@@ -75,7 +78,7 @@ etiqueta de versión.
 
 ## [0.2.0] - 2026-11-23
 
-Primera versión. GeotRadarSim es una ayuda geométrica de línea de visión para ubicar radares de monitoreo de taludes; no
+Primera versión con etiqueta; el desarrollo anterior no tenía versiones. GeotRadarSim es una ayuda geométrica de línea de visión para ubicar radares de monitoreo de taludes; no
 calcula señal, SNR ni probabilidad de detección.
 
 ### Agregado
