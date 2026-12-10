@@ -21,8 +21,19 @@ import "./PlanningPanel.css";
 export const SECTION_HEADER = '[data-section="planning"] .plan-head';
 
 /**
+ * ¿Se ve el botón? Conectado, fuera de todo `[hidden]` (los paneles de la consola quedan montados y ocultos) y, donde
+ * hay diseño (navegador), con cajas de pantalla. jsdom no calcula cajas: ahí `getClientRects` siempre viene vacío.
+ */
+function isShown(element: HTMLElement | null): boolean {
+  if (!element || !element.isConnected || element.closest("[hidden]")) return false;
+  const hasLayout = element.ownerDocument.documentElement.getClientRects().length > 0;
+  return !hasLayout || element.getClientRects().length > 0;
+}
+
+/**
  * Teclado de una confirmación en línea: al abrirse, el foco va al botón de confirmar; Escape cancela. Mismo patrón que
- * `TerrainViewer.tsx` (`keydown` con limpieza; `stopPropagation` solo con Escape).
+ * `TerrainViewer.tsx` (`keydown` con limpieza; `stopPropagation` solo con Escape). Si la confirmación no se ve (otra
+ * pestaña de la consola a la vista), Escape no se intercepta: sigue su camino, por ejemplo a cancelar un dibujo.
  */
 export function useConfirmKeys(open: boolean, confirmRef: RefObject<HTMLElement | null>, onCancel: () => void): void {
   useEffect(() => {
@@ -31,33 +42,38 @@ export function useConfirmKeys(open: boolean, confirmRef: RefObject<HTMLElement 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || !isShown(confirmRef.current)) return;
       event.stopPropagation();
       onCancel();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
+  }, [open, onCancel, confirmRef]);
 }
 
 /**
- * Devuelve el foco al botón que abrió la confirmación cuando esta se cancela (la función devuelta marca la cancelación).
- * Si ese botón ya no existe o está deshabilitado, el foco va al encabezado de la sección.
+ * Devuelve el foco al botón que abrió la confirmación cuando esta se cierra (la función devuelta marca el cierre, ya
+ * sea por cancelar o por confirmar). Si ese botón está deshabilitado porque `busy` (una carga en curso), el foco espera
+ * a que `busy` termine; si entonces ya no existe o sigue deshabilitado, va al encabezado del panel del plan.
  */
-export function useReturnFocus(open: boolean, openerRef: RefObject<HTMLElement | null>): () => void {
+export function useReturnFocus(open: boolean, openerRef: RefObject<HTMLElement | null>, busy = false): () => void {
   const returning = useRef(false);
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open) {
       returning.current = false;
-    } else if (wasOpen.current && returning.current) {
-      returning.current = false;
-      const opener = openerRef.current;
-      const usable = opener !== null && opener.isConnected && !(opener as HTMLButtonElement).disabled;
-      (usable ? opener : document.querySelector<HTMLElement>(SECTION_HEADER))?.focus();
+      wasOpen.current = true;
+      return;
     }
-    wasOpen.current = open;
-  }, [open, openerRef]);
+    if (!wasOpen.current) return;
+    if (returning.current && busy) return;
+    wasOpen.current = false;
+    if (!returning.current) return;
+    returning.current = false;
+    const opener = openerRef.current;
+    const usable = opener !== null && opener.isConnected && !(opener as HTMLButtonElement).disabled;
+    (usable ? opener : document.querySelector<HTMLElement>(SECTION_HEADER))?.focus();
+  }, [open, busy, openerRef]);
   return useCallback(() => { returning.current = true; }, []);
 }
 
@@ -66,7 +82,13 @@ export function useViewPeriodRequest() {
   const [pending, setPending] = useState<PlanPeriodId | null>(null);
   const [busy, setBusy] = useState(false);
   const openerRef = useRef<HTMLElement | null>(null);
-  const markReturn = useReturnFocus(pending !== null, openerRef);
+  const markReturn = useReturnFocus(pending !== null, openerRef, busy);
+  const pendingExists = usePlanStore((s) => pending === null || s.plan?.periods.some((p) => p.id === pending) === true);
+
+  // Si el período pendiente se borra del plan, la confirmación se cierra (sin confirmación ni oyente de Escape).
+  useEffect(() => {
+    if (!pendingExists) setPending(null);
+  }, [pendingExists]);
 
   const run = useCallback(async (id: PlanPeriodId) => {
     const token = cancelPlanAutoCoverage();
@@ -96,9 +118,10 @@ export function useViewPeriodRequest() {
   const confirm = useCallback(() => {
     if (pending === null) return;
     const id = pending;
+    markReturn();
     setPending(null);
     void run(id);
-  }, [pending, run]);
+  }, [pending, run, markReturn]);
 
   const cancel = useCallback(() => {
     markReturn();
