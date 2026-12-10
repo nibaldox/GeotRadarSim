@@ -61,8 +61,23 @@ function formatRadarOverrides(overrides: AnalysisSnapshot["radars"][number]["ove
     .join("; ");
 }
 
-function analysisIdsLabel(snapshot: AnalysisSnapshot): string {
-  return snapshot.sourceAnalysisIds.length > 0 ? snapshot.sourceAnalysisIds.join(", ") : "Sin datos";
+/** Nombres visibles de los perfiles de radar, capturados al hacer clic y atados al análisis exportado. */
+const radarModelNames = new WeakMap<AnalysisSnapshot, readonly (string | null)[]>();
+
+export function attachRadarModelNames(snapshot: AnalysisSnapshot, names: readonly (string | null)[]): void {
+  radarModelNames.set(snapshot, names);
+}
+
+/** Nombre del perfil como lo muestra la interfaz; nunca el id interno del modelo. */
+function radarModelLabel(snapshot: AnalysisSnapshot, index: number): string {
+  const name = radarModelNames.get(snapshot)?.[index];
+  return name ? pdfText(name) : "Sin datos";
+}
+
+/** Mismo texto que la procedencia del informe para reunión: «malla N × M celdas de X m». */
+function terrainMeshLabel(losResult: LOSResponse): string {
+  const resolution = formatFinite(losResult.resolution, 1).replace(".", ",");
+  return `Terreno: malla ${losResult.grid_cols} × ${losResult.grid_rows} celdas de ${resolution} m`;
 }
 
 function cellStateName(state: number): string {
@@ -140,42 +155,35 @@ export function generatePDFBlob(
 
   doc.setFontSize(18);
   doc.setTextColor(30, 40, 80);
-  doc.text("GeotRadarSim — Coverage Analysis Report", 14, 20);
+  doc.text("GeotRadarSim — Informe técnico de cobertura", 14, 20);
 
   doc.setFontSize(10);
   doc.setTextColor(100, 100, 100);
   let metadataY = 28;
-  doc.text(`Generated: ${new Date().toLocaleString()}`, 14, metadataY);
+  doc.text(`Generado: ${new Date().toLocaleString()}`, 14, metadataY);
   metadataY += 6;
-  doc.text(`Terrain ID: ${pdfText(snapshot.terrainKey.terrain_id)}`, 14, metadataY);
-  metadataY += 6;
-  doc.text(`Terrain Epoch: ${snapshot.terrainKey.epoch}`, 14, metadataY);
-  metadataY += 6;
-  doc.text(`Analysis ID${snapshot.sourceAnalysisIds.length === 1 ? "" : "s"}: ${pdfText(analysisIdsLabel(snapshot))}`, 14, metadataY);
-  metadataY += 6;
-  doc.text(`Analysis Generation: ${snapshot.generation}`, 14, metadataY);
+  doc.text(terrainMeshLabel(losResult), 14, metadataY);
   metadataY += 6;
   if (losResult.quality_model) {
-    doc.text(`Quality Model: ${pdfText(losResult.quality_model)}`, 14, metadataY);
+    doc.text(`Modelo de calidad: ${pdfText(losResult.quality_model)}`, 14, metadataY);
     metadataY += 6;
   }
 
   const ids = snapshotIdentities(snapshot);
   for (const [index, radar] of snapshot.radars.entries()) {
     const prefix = ids ? `Radar ${ids[index]!.number}` : (snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar");
-    doc.text(`${prefix} ID: ${pdfText(radar.radarId)}`, 14, metadataY);
+    doc.text(`${prefix} · Modelo: ${radarModelLabel(snapshot, index)}`, 14, metadataY);
     metadataY += 6;
-    doc.text(`${prefix} Model: ${pdfText(radar.radarModelId)}`, 14, metadataY);
-    metadataY += 6;
+    const { x, y, z } = radar.position;
     doc.text(
-      `${prefix} Position: X=${formatFinite(radar.position.x, 1)}  Y=${formatFinite(radar.position.y, 1)}  Z=${formatFinite(radar.position.z, 1)}`,
+      `${prefix} · Posición: X=${formatFinite(x, 1)}  Y=${formatFinite(y, 1)}  Z=${formatFinite(z, 1)}`,
       14,
       metadataY
     );
     metadataY += 6;
     const overrides = formatRadarOverrides(radar.overrides);
     if (overrides) {
-      doc.text(`${prefix} Overrides: ${pdfText(overrides)}`, 14, metadataY);
+      doc.text(`${prefix} · Ajustes: ${pdfText(overrides)}`, 14, metadataY);
       metadataY += 6;
     }
   }
@@ -205,7 +213,7 @@ export function generatePDFBlob(
 
   doc.setFontSize(12);
   doc.setTextColor(30, 40, 80);
-  doc.text("Summary", 14, sectionY);
+  doc.text("Resumen", 14, sectionY);
   const summaryStartY = sectionY + 4;
 
 
@@ -214,13 +222,13 @@ export function generatePDFBlob(
     : "Sin datos";
   autoTable(doc, {
     startY: summaryStartY,
-    head: [["Metric", "Value"]],
+    head: [["Indicador", "Valor"]],
     body: [
       ["Visibilidad (candidatos)", formatNullablePercent(losResult.coverage_pct)],
       ["Completitud", formatNullablePercent(losResult.completeness_pct)],
-      ["Visible Area", visibleArea],
-      ["Resolution", Number.isFinite(losResult.resolution) ? `${losResult.resolution} m` : "Sin datos"],
-      ["Shadow Zones", String(losResult.shadow_zones.length)],
+      ["Área visible", visibleArea],
+      ["Resolución", Number.isFinite(losResult.resolution) ? `${losResult.resolution} m` : "Sin datos"],
+      ["Zonas de sombra", String(losResult.shadow_zones.length)],
     ],
     styles: { fontSize: 10 },
     headStyles: { fillColor: [30, 40, 120] },
@@ -231,10 +239,10 @@ export function generatePDFBlob(
     const afterSummary = (doc as any).lastAutoTable?.finalY ?? 100;
     doc.setFontSize(12);
     doc.setTextColor(30, 40, 80);
-    doc.text("Shadow Zones", 14, afterSummary + 10);
+    doc.text("Zonas de sombra", 14, afterSummary + 10);
     autoTable(doc, {
       startY: afterSummary + 14,
-      head: [["Zone ID", "Cell Count"]],
+      head: [["Zona", "Celdas"]],
       body: losResult.shadow_zones.map((zone) => [String(zone.zone_id), String(zone.cell_count)]),
       styles: { fontSize: 9 },
       headStyles: { fillColor: [160, 60, 60] },
@@ -255,14 +263,11 @@ export function generateCSVBlob(
   const rows: string[] = [];
   rows.push("# GeotRadarSim — Coverage Analysis");
   rows.push(`# Generated,${csvText(new Date().toLocaleString())}`);
-  rows.push(`# Terrain ID,${csvText(snapshot.terrainKey.terrain_id)}`);
   rows.push(`# Terrain Epoch,${snapshot.terrainKey.epoch}`);
-  rows.push(`# Analysis ID${snapshot.sourceAnalysisIds.length === 1 ? "" : "s"},${csvText(analysisIdsLabel(snapshot))}`);
   rows.push(`# Analysis Generation,${snapshot.generation}`);
   const ids = snapshotIdentities(snapshot);
   snapshot.radars.forEach((radar, index) => {
     const prefix = ids ? `Radar ${ids[index]!.number}` : (snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar");
-    rows.push(`# ${prefix} ID,${csvText(radar.radarId)}`);
     rows.push(`# ${prefix} Model,${csvText(radar.radarModelId)}`);
     rows.push(`# ${prefix} Position X,${formatFinite(radar.position.x, 3)}`);
     rows.push(`# ${prefix} Position Y,${formatFinite(radar.position.y, 3)}`);

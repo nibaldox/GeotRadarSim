@@ -3,6 +3,7 @@ import { useTerrainStore } from "../store/terrainStore";
 import { useVectorStore } from "../store/vectorStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { exportPDF, exportCSV } from "./api";
+import { attachRadarModelNames } from "./exportEngine";
 import { buildQualityExportContext, metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
@@ -33,6 +34,14 @@ export const sameTerrainKey = (
   left: Readonly<{ terrain_id: string; epoch: number }> | null,
   right: Readonly<{ terrain_id: string; epoch: number }> | null,
 ): boolean => !!left && !!right && left.terrain_id === right.terrain_id && left.epoch === right.epoch;
+
+const two = (value: number): string => String(value).padStart(2, "0");
+
+/** `prefijo-AAAA-MM-DD-HHMM.ext` en hora local, el mismo sello que `informe-reunion`. */
+export function analysisExportFilename(prefix: string, extension: ExportFormat, now: Date = new Date()): string {
+  const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return `${prefix}-${date}-${two(now.getHours())}${two(now.getMinutes())}.${extension}`;
+}
 
 export function cloneAnalysisSnapshot(snapshot: AnalysisSnapshot): AnalysisSnapshot {
   return {
@@ -88,13 +97,21 @@ export function captureScanExport(snapshot: AnalysisSnapshot, result: LOSRespons
   } catch { return fallback; }
 }
 
+/** Nombre de cada perfil como lo muestra la interfaz (catálogo del store); null si el perfil ya no existe. */
+function radarModelNamesFor(snapshot: AnalysisSnapshot): (string | null)[] {
+  const catalog = useAnalysisStore.getState().radars;
+  return snapshot.radars.map((radar) => {
+    const profile = catalog.find((model) => model.model_id === radar.radarModelId);
+    return profile?.display_name ?? null;
+  });
+}
+
 /** Prepare only; the caller must confirm and recheck provenance before downloading. */
 export async function prepareExport(format: ExportFormat): Promise<PreparedExport> {
   if (format !== "pdf" && format !== "csv" && format !== "png") throw new ExportError("INVALID_FORMAT");
   const { activeSnapshot: snapshot, losResult: result } = useAnalysisStore.getState();
   if (!snapshot || !result || !isCurrentExport(snapshot, result)) throw new ExportError("NOT_AVAILABLE");
   const provenance = { snapshot, result };
-  const terrainId = snapshot.terrainKey.terrain_id;
   try {
     let blob: Blob | null;
     let filename: string;
@@ -102,15 +119,18 @@ export async function prepareExport(format: ExportFormat): Promise<PreparedExpor
       const canvas = document.querySelector("canvas");
       if (!canvas) throw new ExportError("CANVAS_NOT_FOUND");
       blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-      filename = `terrain-snapshot-${terrainId}.png`;
+      filename = analysisExportFilename("vista-terreno", "png");
     } else {
       const qualityContext = captureQualityContext(snapshot, result);
       const exportableSnapshot = cloneAnalysisSnapshot(snapshot);
+      attachRadarModelNames(exportableSnapshot, radarModelNamesFor(snapshot));
       const scanExport = format === "csv" ? captureScanExport(snapshot, result) : undefined;
       blob = format === "pdf"
         ? await exportPDF(exportableSnapshot, result, qualityContext ?? undefined)
         : await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport);
-      filename = format === "pdf" ? `coverage-report-${terrainId}.pdf` : `coverage-data-${terrainId}.csv`;
+      filename = format === "pdf"
+        ? analysisExportFilename("informe-tecnico", "pdf")
+        : analysisExportFilename("datos-cobertura", "csv");
     }
     if (!isCurrentExport(snapshot, result)) throw new ExportError("SUPERSEDED");
     if (!blob) throw new ExportError("IMAGE_EMPTY");

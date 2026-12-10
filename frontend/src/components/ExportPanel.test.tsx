@@ -217,8 +217,8 @@ describe("ExportPanel", () => {
   });
 
   it.each([
-    ["PDF", "exportPDF", /pdf técnico/i, "coverage-report-t1.pdf"],
-    ["CSV", "exportCSV", /csv/i, "coverage-data-t1.csv"],
+    ["PDF", "exportPDF", /pdf técnico/i, /^informe-tecnico-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/],
+    ["CSV", "exportCSV", /csv/i, /^datos-cobertura-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/],
   ] as const)("exports %s from the immutable analysis snapshot", async (_label, method, buttonName, expectedFilename) => {
     const exporter = vi.spyOn(api, method).mockResolvedValue(new Blob(["export"]));
     class MockURL extends URL {
@@ -240,12 +240,13 @@ describe("ExportPanel", () => {
     expect(exportedSnapshot).toEqual(exportSnapshot);
     expect(exportedSnapshot).not.toBe(exportSnapshot);
     expect(exportedResult).toBe(sampleLOS);
-    await waitFor(() => expect(downloadedFilenames).toEqual([expectedFilename]));
+    await waitFor(() => expect(downloadedFilenames).toHaveLength(1));
+    expect(downloadedFilenames[0]).toMatch(expectedFilename);
   });
 
   it.each([
-    ["PDF", "exportPDF", /pdf técnico/i, "coverage-report-t1.pdf"],
-    ["CSV", "exportCSV", /csv/i, "coverage-data-t1.csv"],
+    ["PDF", "exportPDF", /pdf técnico/i, /^informe-tecnico-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/],
+    ["CSV", "exportCSV", /csv/i, /^datos-cobertura-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/],
   ] as const)("exports the restored history snapshot for %s", async (_label, method, buttonName, expectedFilename) => {
     const exporter = vi.spyOn(api, method).mockResolvedValue(new Blob(["restored export"]));
     class MockURL extends URL {
@@ -296,7 +297,8 @@ describe("ExportPanel", () => {
     expect(exportedSnapshot).toEqual(exportSnapshot);
     expect(exportedSnapshot).not.toBe(exportSnapshot);
     expect(exportedResult).toBe(sampleLOS);
-    await waitFor(() => expect(downloadedFilenames).toEqual([expectedFilename]));
+    await waitFor(() => expect(downloadedFilenames).toHaveLength(1));
+    expect(downloadedFilenames[0]).toMatch(expectedFilename);
   });
 
   it.each([
@@ -504,7 +506,8 @@ describe("ExportPanel", () => {
     expect(scene.querySelector('mesh[name="radar-current-marker"]')).toBeNull();
     expect(scene.querySelectorAll("mesh")).toHaveLength(5);
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), "image/png");
-    await waitFor(() => expect(downloadedFilenames).toEqual(["terrain-snapshot-t1.png"]));
+    await waitFor(() => expect(downloadedFilenames).toHaveLength(1));
+    expect(downloadedFilenames[0]).toMatch(/^vista-terreno-\d{4}-\d{2}-\d{2}-\d{4}\.png$/);
   });
 });
 
@@ -615,7 +618,8 @@ describe("ExportPanel quality context", () => {
     expect(csv).toContain("# Métrica del índice,Incidencia superficial");
     expect(csv).toContain("# Cobertura útil %,20.00");
     expect(csv).toContain("row,col,state,incidence,projection,shadowed");
-    await waitFor(() => expect(downloadedFilenames).toEqual(["coverage-data-t1.csv"]));
+    await waitFor(() => expect(downloadedFilenames).toHaveLength(1));
+    expect(downloadedFilenames[0]).toMatch(/^datos-cobertura-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
   });
 
   it("exports the projection metric when the sensitivity layer is selected", async () => {

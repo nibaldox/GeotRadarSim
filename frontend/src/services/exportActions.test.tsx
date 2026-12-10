@@ -9,8 +9,9 @@ import { prepareExport, ExportError, isCurrentExport } from "./exportActions";
 import * as api from "./api";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
-// Captured from the original ExportPanel on commit 98ad400 with the same fixture and clock.
-const baselineCSV = "IyBHZW90UmFkYXJTaW0g4oCUIENvdmVyYWdlIEFuYWx5c2lzCiMgR2VuZXJhdGVkLGZpeGVkIGV4cG9ydCB0aW1lCiMgVGVycmFpbiBJRCx0MQojIFRlcnJhaW4gRXBvY2gsMQojIEFuYWx5c2lzIElELGpvYi1vcmlnaW5hbAojIEFuYWx5c2lzIEdlbmVyYXRpb24sNwojIFJhZGFyIElELHJhZGFyCiMgUmFkYXIgTW9kZWwscmFkYXIKIyBSYWRhciBQb3NpdGlvbiBYLDEwLjAwMAojIFJhZGFyIFBvc2l0aW9uIFksMjAuMDAwCiMgUmFkYXIgUG9zaXRpb24gWiwzLjAwMAojIFZpc2liaWxpZGFkIChjYW5kaWRhdG9zKSAlLDgwLjAwCiMgQ29tcGxldGl0dWQgJSw4Mi41MAojIFZpc2libGUgQXJlYSBtMiwxMi4wMAojIFJlc29sdXRpb24gbSwyLjAwMAojIEdyaWQgRGltZW5zaW9ucywyeDMKIyBTaGFkb3cgWm9uZXMsMQojIFF1YWxpdHkgTW9kZWwsZ2VvbWV0cmljLXYyCgojIEluZm9ybWUgZGUgY2FsaWRhZCAoY29iZXJ0dXJhIMO6dGlsKQojIE1vZGVsbyBkZSBjYWxpZGFkLGdlb21ldHJpYy12MgojIE3DqXRyaWNhIGRlbCDDrW5kaWNlLEluY2lkZW5jaWEgc3VwZXJmaWNpYWwKIyBVbWJyYWxlcyBkZSBjbGFzaWZpY2FjacOzbixtZWRpYSA+PSAwLjM7IGFsdGEgPj0gMC43IChwcm92aXNpb25hbDsgbm8gY2VydGlmaWNhZG8pCiMgUHJlY2lzacOzbiBkZSBjbGFzaWZpY2FjacOzbixGbG9hdDMyICjDrW5kaWNlcyB5IHVtYnJhbGVzOyBjb21wYXJhciBlbiBGbG9hdDMyIHBhcmEgcmVwcm9kdWNpcikKIyBPYmpldGl2byBjb23Dum4sVG9wb2dyYWbDrWEgdsOhbGlkYSBjb21wbGV0YQojIENlbGRhcyBvYmpldGl2byw1CiMgw4FyZWEgbm9taW5hbCBtMiwyMC4wMAojIENvYmVydHVyYSDDunRpbCAlLDIwLjAwCiMgw4FyZWEgw7p0aWwgbTIsNC4wMAojIE1lZGlhICsgYWx0YSBkZSBsbyB2aXNpYmxlICUsMzMuMzMKIyBEaXN0cmlidWNpw7NuIGJhamEgJSwzMy4zMyAoMSkKIyBEaXN0cmlidWNpw7NuIG1lZGlhICUsMzMuMzMgKDEpCiMgRGlzdHJpYnVjacOzbiBhbHRhICUsMC4wMCAoMCkKIyBTaW4gw61uZGljZSAlLDMzLjMzICgxKQojIFZpc2liaWxpZGFkIChjYW5kaWRhdG9zKSAlLDgwLjAwCiMgQ29tcGxldGl0dWQgJSw4Mi41MAoKIyBDZWxsIFN0YXRlcyAocm93LGNvbCxzdGF0ZSxpbmNpZGVuY2UscHJvamVjdGlvbixzaGFkb3dlZCkKIyBpbmNpZGVuY2UvcHJvamVjdGlvbjogc29sbyBjZWxkYXMgVklTSUJMRSBjb24gw61uZGljZSBtZWRpZG87IHZhY8OtbyA9IG5vIHZpc2libGUgbyBzaW4gw61uZGljZTsgdmFsb3JlcyBGbG9hdDMyIGRlIHByZWNpc2nDs24gY29tcGxldGEKcm93LGNvbCxzdGF0ZSxpbmNpZGVuY2UscHJvamVjdGlvbixzaGFkb3dlZAowLDAsVklTSUJMRSwwLCwwCjAsMSxWSVNJQkxFLDAuNSwwLjgsMAowLDIsVklTSUJMRSwsMC4yNSwwCjEsMCxTSEFET1csLCwxCjEsMSxOT0RBVEEsLCwwCjEsMixPVVRfT0ZfUkFOR0UsLCww";
+// Captured from the original ExportPanel on commit 98ad400 with the same fixture and clock;
+// regenerated without the three id lines (Terrain ID, Analysis ID, Radar ID).
+const baselineCSV = "IyBHZW90UmFkYXJTaW0g4oCUIENvdmVyYWdlIEFuYWx5c2lzCiMgR2VuZXJhdGVkLGZpeGVkIGV4cG9ydCB0aW1lCiMgVGVycmFpbiBFcG9jaCwxCiMgQW5hbHlzaXMgR2VuZXJhdGlvbiw3CiMgUmFkYXIgTW9kZWwscmFkYXIKIyBSYWRhciBQb3NpdGlvbiBYLDEwLjAwMAojIFJhZGFyIFBvc2l0aW9uIFksMjAuMDAwCiMgUmFkYXIgUG9zaXRpb24gWiwzLjAwMAojIFZpc2liaWxpZGFkIChjYW5kaWRhdG9zKSAlLDgwLjAwCiMgQ29tcGxldGl0dWQgJSw4Mi41MAojIFZpc2libGUgQXJlYSBtMiwxMi4wMAojIFJlc29sdXRpb24gbSwyLjAwMAojIEdyaWQgRGltZW5zaW9ucywyeDMKIyBTaGFkb3cgWm9uZXMsMQojIFF1YWxpdHkgTW9kZWwsZ2VvbWV0cmljLXYyCgojIEluZm9ybWUgZGUgY2FsaWRhZCAoY29iZXJ0dXJhIMO6dGlsKQojIE1vZGVsbyBkZSBjYWxpZGFkLGdlb21ldHJpYy12MgojIE3DqXRyaWNhIGRlbCDDrW5kaWNlLEluY2lkZW5jaWEgc3VwZXJmaWNpYWwKIyBVbWJyYWxlcyBkZSBjbGFzaWZpY2FjacOzbixtZWRpYSA+PSAwLjM7IGFsdGEgPj0gMC43IChwcm92aXNpb25hbDsgbm8gY2VydGlmaWNhZG8pCiMgUHJlY2lzacOzbiBkZSBjbGFzaWZpY2FjacOzbixGbG9hdDMyICjDrW5kaWNlcyB5IHVtYnJhbGVzOyBjb21wYXJhciBlbiBGbG9hdDMyIHBhcmEgcmVwcm9kdWNpcikKIyBPYmpldGl2byBjb23Dum4sVG9wb2dyYWbDrWEgdsOhbGlkYSBjb21wbGV0YQojIENlbGRhcyBvYmpldGl2byw1CiMgw4FyZWEgbm9taW5hbCBtMiwyMC4wMAojIENvYmVydHVyYSDDunRpbCAlLDIwLjAwCiMgw4FyZWEgw7p0aWwgbTIsNC4wMAojIE1lZGlhICsgYWx0YSBkZSBsbyB2aXNpYmxlICUsMzMuMzMKIyBEaXN0cmlidWNpw7NuIGJhamEgJSwzMy4zMyAoMSkKIyBEaXN0cmlidWNpw7NuIG1lZGlhICUsMzMuMzMgKDEpCiMgRGlzdHJpYnVjacOzbiBhbHRhICUsMC4wMCAoMCkKIyBTaW4gw61uZGljZSAlLDMzLjMzICgxKQojIFZpc2liaWxpZGFkIChjYW5kaWRhdG9zKSAlLDgwLjAwCiMgQ29tcGxldGl0dWQgJSw4Mi41MAoKIyBDZWxsIFN0YXRlcyAocm93LGNvbCxzdGF0ZSxpbmNpZGVuY2UscHJvamVjdGlvbixzaGFkb3dlZCkKIyBpbmNpZGVuY2UvcHJvamVjdGlvbjogc29sbyBjZWxkYXMgVklTSUJMRSBjb24gw61uZGljZSBtZWRpZG87IHZhY8OtbyA9IG5vIHZpc2libGUgbyBzaW4gw61uZGljZTsgdmFsb3JlcyBGbG9hdDMyIGRlIHByZWNpc2nDs24gY29tcGxldGEKcm93LGNvbCxzdGF0ZSxpbmNpZGVuY2UscHJvamVjdGlvbixzaGFkb3dlZAowLDAsVklTSUJMRSwwLCwwCjAsMSxWSVNJQkxFLDAuNSwwLjgsMAowLDIsVklTSUJMRSwsMC4yNSwwCjEsMCxTSEFET1csLCwxCjEsMSxOT0RBVEEsLCwwCjEsMixPVVRfT0ZfUkFOR0UsLCww";
 const bytes64 = async (blob: Blob) => btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (b) => String.fromCharCode(b)).join(""));
 
 const snapshot: AnalysisSnapshot = {
@@ -50,7 +51,7 @@ describe("export actions", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const prepared = await prepareExport("csv");
     expect(await bytes64(prepared.blob)).toBe(baselineCSV);
-    expect(prepared.filename).toBe("coverage-data-t1.csv");
+    expect(prepared.filename).toMatch(/^datos-cobertura-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
     expect(prepared.provenance.snapshot).toBe(snapshot);
     expect(isCurrentExport(prepared.provenance.snapshot, prepared.provenance.result)).toBe(true);
     expect(click).not.toHaveBeenCalled();
@@ -67,7 +68,7 @@ describe("export actions", () => {
     const spy = vi.spyOn(api, "exportPDF").mockResolvedValueOnce(pdf).mockRejectedValueOnce(new Error("failure"));
     const prepared = await prepareExport("pdf");
     expect(prepared.blob).toBe(pdf);
-    expect(prepared.filename).toBe("coverage-report-t1.pdf");
+    expect(prepared.filename).toMatch(/^informe-tecnico-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/);
     await expect(prepareExport("pdf")).rejects.toMatchObject({ code: "EXPORT_FAILED", cause: expect.objectContaining({ message: "failure" }) });
     expect(spy).toHaveBeenCalledTimes(2);
   });
@@ -89,7 +90,7 @@ describe("export actions", () => {
     finish(png);
     const prepared = await pending;
     expect(prepared.blob).toBe(png);
-    expect(prepared.filename).toBe("terrain-snapshot-t1.png");
+    expect(prepared.filename).toMatch(/^vista-terreno-\d{4}-\d{2}-\d{2}-\d{4}\.png$/);
     const stale = prepareExport("png");
     useAnalysisStore.setState({ terrainTransitioning: true });
     finish(png);

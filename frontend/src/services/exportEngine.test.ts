@@ -63,8 +63,8 @@ describe("exportEngine NODATA contract", () => {
 
       const blob = generateCSVBlob(request, resultWithUnknownCells);
       const csv = await blob.text();
-      expect(csv).toContain("# Terrain ID,terrain-1");
       expect(csv).toContain("# Terrain Epoch,3");
+      expect(csv).not.toContain("terrain-1");
     } finally {
       clearLocalTerrainCache();
     }
@@ -84,11 +84,9 @@ describe("exportEngine NODATA contract", () => {
     expect(csv).not.toMatch(/NaN|Infinity/);
     expect(csv).toContain("# Visibilidad (candidatos) %,N/A");
     expect(csv).toContain("# Completitud %,50.00");
-    expect(csv).toContain("# Terrain ID,terrain-1");
+    expect(csv).not.toMatch(/^# (Terrain ID|Analysis IDs?|Radar ID),/m);
     expect(csv).toContain("# Terrain Epoch,3");
-    expect(csv).toContain("# Analysis ID,job-abc");
     expect(csv).toContain("# Analysis Generation,9");
-    expect(csv).toContain("# Radar ID,radar-1");
     expect(csv).toContain("# Radar Model,radar-model-1");
     expect(csv).toContain("# Radar Position X,0.000");
     expect(csv).toContain("# Radar Overrides,rangeMin=25; azCenter=90; azWidth=45");
@@ -96,18 +94,16 @@ describe("exportEngine NODATA contract", () => {
 
   it("prints null coverage as no data instead of zero in the PDF", async () => {
     const blob = generatePDFBlob(request, resultWithUnknownCells);
-    const pdfText = await blob.text();
+    const pdfText = await pdfLiteralText(blob);
 
     expect(blob.type).toBe("application/pdf");
     expect(pdfText).toContain("(Sin datos) Tj");
     expect(pdfText).not.toContain("(0.00 %) Tj");
-    expect(pdfText).toContain("(Terrain ID: terrain-1) Tj");
-    expect(pdfText).toContain("(Terrain Epoch: 3) Tj");
-    expect(pdfText).toContain("(Analysis ID: job-abc) Tj");
-    expect(pdfText).toContain("(Analysis Generation: 9) Tj");
-    expect(pdfText).toContain("(Radar Model: radar-model-1) Tj");
-    expect(pdfText).toContain("(Radar Position: X=0.0  Y=0.0  Z=10.0) Tj");
-    expect(pdfText).toContain("(Radar Overrides: rangeMin=25; azCenter=90; azWidth=45) Tj");
+    expect(pdfText).not.toMatch(/Terrain|Analysis|terrain-1|job-abc|radar-1|radar-model-1/);
+    expect(pdfText).toContain("(Terreno: malla 6 \xD7 1 celdas de 2,0 m) Tj");
+    expect(pdfText).toContain("(Radar \xB7 Modelo: Sin datos) Tj");
+    expect(pdfText).toContain("(Radar \xB7 Posición: X=0.0  Y=0.0  Z=10.0) Tj");
+    expect(pdfText).toContain("(Radar \xB7 Ajustes: rangeMin=25; azCenter=90; azWidth=45) Tj");
     expect(pdfText).toContain("1");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateCSVBlob, generatePDFBlob } from "./exportEngine";
+import { attachRadarModelNames, generateCSVBlob, generatePDFBlob } from "./exportEngine";
 import { LOSCellState } from "../types/api";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
@@ -31,9 +31,10 @@ describe('CSV safety', () => {
     const text = await generateCSVBlob(snapshot, result).text();
     const rows = parseCsv(text);
     const value = (key: string) => rows.find(row => row[0] === `# ${key}`)?.[1];
-    expect(value('Terrain ID')).toBe('terrain,"x"\nnext');
-    expect(value('Analysis ID')).toBe('\'=HYPERLINK("https://example.com")');
-    expect(value('Radar ID')).toBe("'+radar");
+    // Las líneas de ids ya no se escriben; la inyección se prueba en la línea del modelo.
+    expect(value('Terrain ID')).toBeUndefined();
+    expect(value('Analysis ID')).toBeUndefined();
+    expect(value('Radar ID')).toBeUndefined();
     expect(value('Radar Model')).toBe("'@model");
     expect(value('Radar Position X')).toBe('-12.500');
     expect(text).toContain('0,0,VISIBLE,-0.5000,0');
@@ -41,12 +42,24 @@ describe('CSV safety', () => {
     expect(start).toBeGreaterThan(0);
     for (const row of rows.slice(start)) expect(row).toHaveLength(5);
   });
+  it.each([
+    ['terrain,"x"\nnext', 'terrain,"x"\nnext'],
+    ['=HYPERLINK("https://example.com")', '\'=HYPERLINK("https://example.com")'],
+    ['+radar', "'+radar"],
+  ])('quotes and neutralizes the model line %j', async (model, expected) => {
+    const withModel = { ...snapshot, radars: [{ ...snapshot.radars[0]!, radarModelId: model }] };
+    const text = await generateCSVBlob(withModel, result).text();
+    expect(parseCsv(text).find(row => row[0] === '# Radar Model')?.[1]).toBe(expected);
+  });
   it.each(['-cmd', '\tcmd', '\rcmd'])('quotes dangerous text %s', async (value) => {
-    const text = await generateCSVBlob({ ...snapshot, terrainKey: { ...snapshot.terrainKey, terrain_id: value } }, result).text();
-    expect(text).toContain(`# Terrain ID,"'${value}"`);
+    const withModel = { ...snapshot, radars: [{ ...snapshot.radars[0]!, radarModelId: value }] };
+    const text = await generateCSVBlob(withModel, result).text();
+    expect(text).toContain(`# Radar Model,"'${value}"`);
   });
   it('limits long multiline PDF metadata to one presentable line', async () => {
-    const text = await generatePDFBlob({ ...snapshot, terrainKey: { ...snapshot.terrainKey, terrain_id: 'a'.repeat(200) + '\nsecond' } }, result).text();
+    const long = { ...snapshot, radars: [...snapshot.radars] };
+    attachRadarModelNames(long, ['a'.repeat(200) + '\nsecond']);
+    const text = await generatePDFBlob(long, result).text();
     expect(text).not.toContain('a'.repeat(200));
     expect(text).not.toContain('second');
   });
