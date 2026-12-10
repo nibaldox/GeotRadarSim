@@ -556,11 +556,11 @@ describe("PlanningPanel: pie, progreso y cancelación", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  it("una evaluación de un solo período se muestra como «período 1 de 1»", () => {
+  it("una evaluación fuera de un lote nombra el período", () => {
     seed();
     renderPanel();
     act(() => usePlanStore.setState({ evaluation: { status: "running", runId: "r", done: 1, total: 2, periodId: "P1", message: null } }));
-    expect(panel().getByText("Calculando período 1 de 1…")).toBeInTheDocument();
+    expect(panel().getByText("Calculando la cifra de «Período 1»…")).toBeInTheDocument();
   });
 
   it("un error de evaluación se muestra con su texto", () => {

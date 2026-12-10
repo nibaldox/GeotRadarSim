@@ -33,7 +33,8 @@ async function textOperands(blob: Blob): Promise<string[]> {
   const found: string[] = [];
   const pattern = /\(((?:\\.|[^\\()])*)\) Tj/gs;
   for (let match = pattern.exec(raw); match; match = pattern.exec(raw)) {
-    const octals = match[1]!.replace(/\\([0-7]{1,3})/g, (_all, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+    const fromOctal = (_all: string, octal: string): string => String.fromCharCode(parseInt(octal, 8));
+    const octals = match[1]!.replace(/\\([0-7]{1,3})/g, fromOctal);
     found.push(octals.replace(/\\(.)/gs, "$1"));
   }
   return found;
@@ -72,7 +73,7 @@ describe("R1 · PDF técnico en WinAnsi", () => {
     expect(operands).toContain("Generado: 10/12/2026, 6:08:05 p.\xA0m.");
   });
 
-  it("el modelo de calidad de un resultado sin contexto (texto libre del Worker) también pasa por WinAnsi", async () => {
+  it("el modelo de calidad de un resultado sin contexto también pasa por WinAnsi", async () => {
     const losResult = { ...result(), quality_model: "modelo ≥ 测试" } as unknown as LOSResponse;
     const operands = await textOperands(generatePDFBlob(snapshot(), losResult, undefined, ["Perfil A"]));
     expect(operands.filter(outsideWinAnsi)).toEqual([]);

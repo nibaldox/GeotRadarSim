@@ -1,0 +1,174 @@
+/**
+ * R4 y R5 · el `total` de la evaluación del plan: en una corrida de un período cuenta EQUIPOS y no cambia cuando se
+ * suman o se quitan períodos de la cola; solo en una corrida de varios (`several`) cuenta períodos. Cierra la brecha
+ * B-1 (la guarda de `joinLiveRun`) y fija la de `removePeriod`. Solo datos sintéticos (terrenos planos de 30 × 30).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usePlanStore } from "./planStore";
+import type { PlanEvaluationState } from "./planStore";
+import { useAnalysisStore } from "./analysisStore";
+import { useQualityPolicyStore } from "./qualityPolicyStore";
+import { useTerrainStore } from "./terrainStore";
+import { createPlanPeriodTerrain } from "../utils/planCalc";
+import type { PlanWorkerRequest } from "../workers/planWorker";
+import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } from "../types/plan";
+
+const store = () => usePlanStore.getState();
+const IDLE: PlanEvaluationState = { status: "idle", runId: null, done: 0, total: 0, periodId: null, message: null };
+const OVERRIDES = { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null };
+
+/** Worker manual: el test decide cuándo llega el progreso y cuándo termina cada corrida. */
+class FakeWorker {
+  static instances: FakeWorker[] = [];
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+  requests: PlanWorkerRequest[] = [];
+  terminated = false;
+  constructor() {
+    FakeWorker.instances.push(this);
+  }
+  postMessage(request: PlanWorkerRequest): void {
+    this.requests.push(request);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  send(message: unknown): void {
+    this.onmessage?.({ data: message } as MessageEvent);
+  }
+  finish(): void {
+    const request = this.requests[0]!;
+    const n = request.rows * request.cols;
+    for (const job of request.jobs) {
+      this.send({
+        type: "los", runId: request.runId, radarId: job.radarId, cell_states: new Uint8Array(n).fill(5),
+        quality: new Float32Array(n).fill(0.8), projection: new Float32Array(n).fill(0.8),
+        visible_count: n, shadow_count: 0, unknown_ray_count: 0,
+      });
+    }
+    this.send({ type: "done", runId: request.runId });
+  }
+  /** Progreso por equipo, como el Worker real: solo al terminar cada equipo. */
+  progress(done: number, total: number): void {
+    this.send({ type: "progress", runId: this.requests[0]!.runId, done, total });
+  }
+}
+
+function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
+  const grid = Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => 100));
+  const ref = {
+    format: "SAMPLE" as const, sampleAsset: "base" as const, fileSha256: "a".repeat(64), fileBytes: 8,
+    resolution: 10, rows: 30, cols: 30, bounds: { min_x: 0, min_y: 0, max_x: 290, max_y: 290, min_z: 100, max_z: 100 },
+    gridSha256: id === "P1" ? "b".repeat(64) : "c".repeat(64),
+  };
+  return createPlanPeriodTerrain(grid, ref, { terrain_id: `plan-test-${id}`, epoch });
+}
+const RADAR_PARAMS: PlanRadar["params"] = {
+  modelId: "groundprobe-ssr-fx", modelName: "GroundProbe SSR-FX", overrides: OVERRIDES, scan: null,
+  effective: {
+    min_range_m: 50, max_range_m: 2500, elevation_min_deg: -60, elevation_max_deg: 60, h_beam_width_deg: 150,
+    scan_pattern: "RAR", azimuth_range_deg: [-75, 75],
+  },
+};
+const installed = (x: number, y: number, period: PlanPeriodId): PlanPlacement => ({
+  kind: "installed", x, y, heightAboveGroundM: 2, installGroundZ: 100, installedInPeriodId: period, azCenterDeg: null,
+  source: "manual",
+});
+
+/** Plan con `periods` períodos con terreno y `radars` equipos instalados en todos. */
+function seed(periods: number, radars: number): void {
+  const radarList: PlanRadar[] = Array.from({ length: radars }, (_, i): PlanRadar => ({
+    id: `R${i + 1}` as PlanRadar["id"], number: i + 1, color: `#ff44${i}${i}`, params: RADAR_PARAMS,
+  }));
+  const ids = Array.from({ length: periods }, (_, i) => `P${i + 1}` as PlanPeriodId);
+  const terrains = new Map(ids.map((id, i) => [id, tiny(id, i + 1)] as const));
+  const plan: Plan = {
+    name: "Semilla", minedThresholdM: 2, radars: radarList, nextRadarNumber: radars + 1, nextPeriodNumber: periods + 1,
+    periods: ids.map((id, i) => ({
+      id, name: `Período ${i + 1}`, date: null, terrainRef: terrains.get(id)!.ref, areas: [],
+      placements: radarList.map((radar, k) => ({
+        radarId: radar.id, placement: installed(k === 0 ? 150 : 120, 150 + k * 30, id),
+      })),
+    })),
+  };
+  usePlanStore.setState({
+    plan, terrains, results: new Map(), selectedPeriodId: "P1", viewed: null, evaluation: IDLE, terrainLoading: null,
+    pendingTerrains: [], error: null, notice: null,
+  });
+}
+
+async function workerAt(n: number): Promise<FakeWorker> {
+  await vi.waitFor(() => expect(FakeWorker.instances.length).toBeGreaterThan(n), { timeout: 3000 });
+  return FakeWorker.instances[n]!;
+}
+const keysOf = (): string[] => [...store().results.keys()].sort();
+async function waitIdle(): Promise<void> {
+  await vi.waitFor(() => expect(store().evaluation.status).toBe("idle"), { timeout: 5000 });
+}
+
+describe("R4 y R5 · `total` de la evaluación con la cola", () => {
+  beforeEach(() => {
+    FakeWorker.instances = [];
+    vi.stubGlobal("Worker", FakeWorker);
+    URL.createObjectURL = () => "blob:plan-fix";
+    URL.revokeObjectURL = () => undefined;
+    localStorage.clear();
+    store().clearPlan();
+    useQualityPolicyStore.getState().resetPolicy();
+    useAnalysisStore.setState({ history: [], radarPosition: null });
+    useTerrainStore.setState({ terrainKey: null });
+  });
+  afterEach(() => {
+    store().clearPlan();
+    vi.unstubAllGlobals();
+    useTerrainStore.setState({ terrainKey: null });
+  });
+
+  it("R5 · sumar períodos a una corrida de un período no cambia el total de equipos", async () => {
+    seed(3, 2);
+    const run = store().evaluatePeriod("P1");
+    const first = await workerAt(0);
+    first.progress(1, 2);
+    expect(store().evaluation).toMatchObject({ periodId: "P1", done: 1, total: 2 });
+    await store().viewPeriod("P2");
+    await store().viewPeriod("P3");
+    // Sin la guarda `several` el total pasaría a 4 (2 equipos + 2 períodos sumados).
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 1, total: 2 });
+    first.finish();
+    (await workerAt(1)).finish();
+    (await workerAt(2)).finish();
+    await run;
+    await waitIdle();
+    expect(keysOf()).toEqual(["P1", "P2", "P3"]);
+  });
+
+  it("R4 · borrar un período encolado de una corrida de un período no descuenta equipos", async () => {
+    seed(3, 2);
+    const run = store().evaluatePeriod("P1");
+    const first = await workerAt(0);
+    first.progress(1, 2);
+    await store().viewPeriod("P2");
+    expect(FakeWorker.instances).toHaveLength(1);
+    store().removePeriod("P2");
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 1, total: 2 });
+    first.finish();
+    await run;
+    await waitIdle();
+    expect(keysOf()).toEqual(["P1"]);
+    expect(store().error).toBeNull();
+  });
+
+  it("R4 · en una corrida de varios períodos, borrar un período encolado sí descuenta uno", async () => {
+    seed(3, 1);
+    const all = store().evaluateAll();
+    const first = await workerAt(0);
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 0, total: 3 });
+    store().removePeriod("P3");
+    expect(store().evaluation).toMatchObject({ status: "running", periodId: "P1", done: 0, total: 2 });
+    first.finish();
+    (await workerAt(1)).finish();
+    await all;
+    await waitIdle();
+    expect(keysOf()).toEqual(["P1", "P2"]);
+  });
+});

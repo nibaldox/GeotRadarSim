@@ -712,7 +712,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
         const at = runQueue.pending.indexOf(id);
         if (at >= 0) {
           runQueue.pending.splice(at, 1);
-          if (evaluation.total > 0) evaluation = { ...evaluation, total: evaluation.total - 1 };
+          // Solo una corrida de varios períodos cuenta períodos en `total`; con un período cuenta equipos.
+          if (runQueue.several && evaluation.total > 0) evaluation = { ...evaluation, total: evaluation.total - 1 };
         }
       }
       retainedPlanLos.delete(id);

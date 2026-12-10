@@ -816,7 +816,10 @@ function usePlanExport(setMessage: (message: string | null) => void) {
   return { exporting, runExport };
 }
 
-/** «Calcular todos» y el texto de progreso: «Calculando período i de n…» solo si se calculan varios. */
+/**
+ * «Calcular todos» y el texto de progreso: «Calculando período i de n…» con un lote de «Calcular todos»; fuera de un
+ * lote, «Calculando la cifra de «{período}»…» (el período en curso cambia al pasar al siguiente de la cola).
+ */
 function useCalculateAll(plan: Plan, setMessage: (message: string | null) => void) {
   const terrains = usePlanStore((s) => s.terrains);
   const results = usePlanStore((s) => s.results);
@@ -839,7 +842,9 @@ function useCalculateAll(plan: Plan, setMessage: (message: string | null) => voi
   const several = expectedPeriods.current > 1;
   const shown = Math.min(evaluation.done + 1, Math.max(evaluation.total, 1));
   const total = Math.max(evaluation.total, 1);
-  const progress = several ? `Calculando período ${shown} de ${total}…` : "Calculando período 1 de 1…";
+  const periodName = plan.periods.find((p) => p.id === evaluation.periodId)?.name;
+  const single = periodName ? `Calculando la cifra de «${periodName}»…` : "Calculando la cifra…";
+  const progress = several ? `Calculando período ${shown} de ${total}…` : single;
   return { running: evaluation.status === "running", progress, calculateAll };
 }
 
