@@ -1,13 +1,16 @@
 /**
  * App — main application layout (compact console).
  *
- * Left sidebar, top to bottom: header, Terreno, Radar, Sensibilidad 3D,
- * Historial, Resultados, Sugerir ubicación, Ajustes, and a sticky export foot.
+ * Left sidebar, top to bottom: header, the tab row «Análisis | Plan» (fixed at the top of the scroll area),
+ * two tab panels that stay mounted (`hidden`) and a sticky foot.
+ * Panel «Análisis»: Terreno, Radar, Sensibilidad 3D, Historial, Resultados, Sugerir ubicación, Ajustes
+ * (foot: export). Panel «Plan»: the planning panel (foot: slot that the plan panel fills).
  * Center: 3D terrain viewer with the KPI bar on top.
  * State managed via Zustand stores.
  */
 
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { TerrainViewer } from "./components/TerrainViewer";
 import { RadarControls } from "./components/RadarControls";
 import { VectorSynthesisPanel } from "./components/VectorSynthesisPanel";
@@ -21,15 +24,26 @@ import { PlanningPanel } from "./components/PlanningPanel";
 import { PlanPeriodBar } from "./components/PlanPeriodBar";
 import { KpiBar, formatKpiPercent } from "./components/KpiBar";
 import { Section } from "./components/ui/Section";
+import { SidebarFooterSlotContext } from "./components/ui/sidebarFooterSlot";
 import { useGlobalSummary } from "./hooks/useGlobalQuality";
 import { useTerrainStore } from "./store/terrainStore";
 import { useAnalysisStore } from "./store/analysisStore";
 import { useQualityPolicyStore } from "./store/qualityPolicyStore";
+import { usePlanStore } from "./store/planStore";
+import { useSidebarTabStore } from "./store/sidebarTabStore";
+import type { SidebarTab } from "./store/sidebarTabStore";
 import { formatQualityThreshold } from "./utils/qualityMetrics";
 import { countInteriorNodata, terrainHolesNotice } from "./utils/terrainHoles";
+import "./styles/sidebarTabs.css";
 
 /** Default sidebar width of the compact console (drag range stays 260–500 px). */
 const DEFAULT_SIDEBAR_WIDTH = 300;
+
+/** Pestañas de la barra lateral, en el orden en que se muestran. */
+const SIDEBAR_TABS: ReadonlyArray<{ id: SidebarTab; label: string }> = [
+  { id: "analisis", label: "Análisis" },
+  { id: "plan", label: "Plan" },
+];
 
 function App() {
   const [showShadowOverlay, setShowShadowOverlay] = useState(false);
@@ -55,6 +69,16 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isResizing, setIsResizing] = useState(false);
 
+  // Pestañas de la barra lateral: activa, ranura del pie del plan y desplazamiento de cada pestaña
+  const sidebarTab = useSidebarTabStore((s) => s.tab);
+  const setSidebarTab = useSidebarTabStore((s) => s.setTab);
+  const hasPlan = usePlanStore((s) => s.plan !== null);
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scrollByTab = useRef<Record<SidebarTab, number>>({ analisis: 0, plan: 0 });
+  const shownTab = useRef<SidebarTab>(sidebarTab);
+
   // Sync theme with Document Body
   useEffect(() => {
     const root = document.documentElement;
@@ -64,6 +88,30 @@ function App() {
       localStorage.setItem("geotradar-theme", theme);
     }
   }, [theme]);
+
+  // Al cambiar de pestaña, la barra vuelve a donde quedó en esa pestaña (la primera vez, arriba)
+  useLayoutEffect(() => {
+    shownTab.current = sidebarTab;
+    if (sidebarRef.current) sidebarRef.current.scrollTop = scrollByTab.current[sidebarTab];
+  }, [sidebarTab]);
+
+  const handleSidebarScroll = useCallback((e: React.UIEvent<HTMLElement>) => {
+    scrollByTab.current[shownTab.current] = e.currentTarget.scrollTop;
+  }, []);
+
+  // Teclado del tablist: ←/→ con vuelta, Inicio/Fin; el foco sigue a la pestaña elegida
+  const handleTabKeyDown = useCallback((e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = SIDEBAR_TABS.length - 1;
+    let next: number;
+    if (e.key === "ArrowRight") next = index === last ? 0 : index + 1;
+    else if (e.key === "ArrowLeft") next = index === 0 ? last : index - 1;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = last;
+    else return;
+    e.preventDefault();
+    setSidebarTab(SIDEBAR_TABS[next]!.id);
+    tabRefs.current[next]?.focus();
+  }, [setSidebarTab]);
 
   // Drag resizer interaction handler
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -184,185 +232,233 @@ function App() {
   return (
     <div className="app-container">
       {/* Sidebar */}
-      <aside 
-        className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}
-        style={{
-          width: isSidebarOpen ? `${sidebarWidth}px` : '0px',
-          minWidth: isSidebarOpen ? `${sidebarWidth}px` : '0px'
-        }}
-      >
-        {/* Cabecera de la consola: nombre, tema y ocultar */}
-        <div className="sidebar-header">
-          <span className="sidebar-brand">GeotRadarSim</span>
-          <div className="sidebar-header-actions">
-            <button
-              type="button"
-              className="theme-toggle-btn"
-              data-theme={theme}
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              title={theme === 'dark' ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-              aria-label={theme === 'dark' ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-            >
-              {/* Los dos íconos quedan montados y superpuestos; compact.css anima cuál se ve según data-theme. */}
-              <svg className="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="var(--accent-color)" />
-              </svg>
-              <svg className="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" fill="var(--accent-color)" />
-                <path className="theme-sun-rays" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              className="close-sidebar-btn"
-              style={{ display: "flex" }}
-              onClick={() => setIsSidebarOpen(false)}
-              title="Ocultar panel"
-              aria-label="Ocultar panel"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <Section
-          id="terrain"
-          title="Terreno"
-          summary={terrainSummary}
-          defaultOpen
-          storageKey="geotradar-collapse-terrain"
+      <SidebarFooterSlotContext.Provider value={footerSlot}>
+        <aside 
+          ref={sidebarRef}
+          onScroll={handleSidebarScroll}
+          className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}
+          style={{
+            width: isSidebarOpen ? `${sidebarWidth}px` : '0px',
+            minWidth: isSidebarOpen ? `${sidebarWidth}px` : '0px'
+          }}
         >
-          <div className="terrain-actions field-row">
-          <button
-            type="button"
-            className="btn-compact primary"
-            onClick={() => void handleGenerateTerrain()}
-            disabled={terrainLoading}
-            title="Carga un rajo sintético de ejemplo (≈1,4 × 1,1 km) para probar la app"
-          >
-            {terrainLoading ? "Generando…" : "Terreno sintético"}
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".dxf,.stl"
-            style={{ display: "none" }}
-            onChange={(e) => void handleFileChange(e)}
-            aria-label="Cargar terreno"
-          />
-          <button
-            type="button"
-            className="btn-compact"
-            onClick={handleUploadClick}
-            disabled={terrainLoading}
-          >
-            {terrainLoading ? "Cargando…" : "Cargar STL / DXF"}
-          </button>
-          </div>
-
-          {/* Resolución de la próxima importación */}
-          <div className="terrain-resolution">
-            <label className="cs-label" htmlFor="terrain-resolution">
-              Resolución de importación: <span className="cs-value">{preferredResolution} m</span>
-            </label>
-            <input
-              id="terrain-resolution"
-              type="range"
-              min="0.5"
-              max="5.0"
-              step="0.5"
-              value={preferredResolution}
-              onChange={(e) => setPreferredResolution(Number(e.target.value))}
-              className="cs-range"
-              title="Más detalle (0,5 m) · Más rápido (5 m)"
-            />
-          </div>
-
-          {holesNotice && (
-            <div className="terrain-holes" role="status">
-              {holesNotice}
-            </div>
-          )}
-
-          {terrainError && (
-            <div className="error-text" role="alert">
-              Error: {terrainError}
-            </div>
-          )}
-        </Section>
-
-        <RadarControls />
-        <VectorSynthesisPanel />
-        <AnalysisHistory />
-
-        <Section
-          id="results"
-          title="Resultados"
-          summary={resultsSummary}
-          defaultOpen
-          storageKey="geotradar-collapse-results"
-        >
-          <QualityDashboard />
-        </Section>
-
-        <SuggestPositionsPanel />
-
-        <PlanningPanel />
-
-        <Section
-          id="settings"
-          title="Ajustes"
-          summary={settingsSummary}
-          defaultOpen={false}
-          storageKey="geotradar-collapse-settings"
-        >
-          <QualityPolicyControl />
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={showShadowOverlay}
-              onChange={handleToggleOverlay}
-            />
-            Mostrar capa de cobertura
-          </label>
-        </Section>
-
-        {(analysisLoading || multiLoading) && (
-          <div className="loading-banner">
-            Calculando cobertura…
-            {radarCatalogReady && (
+          {/* Cabecera de la consola: nombre, tema y ocultar */}
+          <div className="sidebar-header">
+            <span className="sidebar-brand">GeotRadarSim</span>
+            <div className="sidebar-header-actions">
               <button
                 type="button"
-                className="btn-compact loading-cancel"
-                onClick={cancelAnalysis}
+                className="theme-toggle-btn"
+                data-theme={theme}
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                title={theme === 'dark' ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
+                aria-label={theme === 'dark' ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
               >
-                Cancelar análisis
+                {/* Los dos íconos quedan montados y superpuestos; compact.css anima cuál se ve según data-theme. */}
+                <svg className="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="var(--accent-color)" />
+                </svg>
+                <svg className="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--accent-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" fill="var(--accent-color)" />
+                  <path className="theme-sun-rays" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
               </button>
-            )}
+
+              <button
+                type="button"
+                className="close-sidebar-btn"
+                style={{ display: "flex" }}
+                onClick={() => setIsSidebarOpen(false)}
+                title="Ocultar panel"
+                aria-label="Ocultar panel"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+            </div>
           </div>
-        )}
 
-        {analysisError && (
-          <div className="error-text analysis-error" role="alert">
-            Error en el análisis: {analysisError}
+          {/* Pestañas: fijas arriba del área que se desplaza */}
+          <div className="sidebar-tabs" role="tablist" aria-label="Consola">
+            {SIDEBAR_TABS.map((item, index) => (
+              <button
+                key={item.id}
+                ref={(el) => { tabRefs.current[index] = el; }}
+                type="button"
+                role="tab"
+                id={`sidebar-tab-${item.id}`}
+                aria-controls={`sidebar-panel-${item.id}`}
+                aria-selected={sidebarTab === item.id}
+                tabIndex={sidebarTab === item.id ? 0 : -1}
+                className="sidebar-tab"
+                onClick={() => setSidebarTab(item.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+              >
+                {item.label}
+                {item.id === "plan" && hasPlan && (
+                  <span className="sidebar-tab-dot" aria-hidden="true" title="Hay un plan abierto" />
+                )}
+              </button>
+            ))}
           </div>
-        )}
 
-        {/* Pie fijo: exportación */}
-        <div className="sidebar-footer">
-          <ExportPanel />
-        </div>
+          <div
+            role="tabpanel"
+            id="sidebar-panel-analisis"
+            aria-labelledby="sidebar-tab-analisis"
+            className="sidebar-tabpanel"
+            hidden={sidebarTab !== "analisis"}
+          >
+            <Section
+              id="terrain"
+              title="Terreno"
+              summary={terrainSummary}
+              defaultOpen
+              storageKey="geotradar-collapse-terrain"
+            >
+              <div className="terrain-actions field-row">
+              <button
+                type="button"
+                className="btn-compact primary"
+                onClick={() => void handleGenerateTerrain()}
+                disabled={terrainLoading}
+                title="Carga un rajo sintético de ejemplo (≈1,4 × 1,1 km) para probar la app"
+              >
+                {terrainLoading ? "Generando…" : "Terreno sintético"}
+              </button>
 
-        {/* Tirador táctil para redimensionamiento (Resizer Splitter) */}
-        <div 
-          className={`sidebar-resizer ${isResizing ? 'active' : ''}`} 
-          onMouseDown={handleMouseDown} 
-        />
-      </aside>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".dxf,.stl"
+                style={{ display: "none" }}
+                onChange={(e) => void handleFileChange(e)}
+                aria-label="Cargar terreno"
+              />
+              <button
+                type="button"
+                className="btn-compact"
+                onClick={handleUploadClick}
+                disabled={terrainLoading}
+              >
+                {terrainLoading ? "Cargando…" : "Cargar STL / DXF"}
+              </button>
+              </div>
+
+              {/* Resolución de la próxima importación */}
+              <div className="terrain-resolution">
+                <label className="cs-label" htmlFor="terrain-resolution">
+                  Resolución de importación: <span className="cs-value">{preferredResolution} m</span>
+                </label>
+                <input
+                  id="terrain-resolution"
+                  type="range"
+                  min="0.5"
+                  max="5.0"
+                  step="0.5"
+                  value={preferredResolution}
+                  onChange={(e) => setPreferredResolution(Number(e.target.value))}
+                  className="cs-range"
+                  title="Más detalle (0,5 m) · Más rápido (5 m)"
+                />
+              </div>
+
+              {holesNotice && (
+                <div className="terrain-holes" role="status">
+                  {holesNotice}
+                </div>
+              )}
+
+              {terrainError && (
+                <div className="error-text" role="alert">
+                  Error: {terrainError}
+                </div>
+              )}
+            </Section>
+
+            <RadarControls />
+            <VectorSynthesisPanel />
+            <AnalysisHistory />
+
+            <Section
+              id="results"
+              title="Resultados"
+              summary={resultsSummary}
+              defaultOpen
+              storageKey="geotradar-collapse-results"
+            >
+              <QualityDashboard />
+            </Section>
+
+            <SuggestPositionsPanel />
+
+            <Section
+              id="settings"
+              title="Ajustes"
+              summary={settingsSummary}
+              defaultOpen={false}
+              storageKey="geotradar-collapse-settings"
+            >
+              <QualityPolicyControl />
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={showShadowOverlay}
+                  onChange={handleToggleOverlay}
+                />
+                Mostrar capa de cobertura
+              </label>
+            </Section>
+
+          </div>
+
+          <div
+            role="tabpanel"
+            id="sidebar-panel-plan"
+            aria-labelledby="sidebar-tab-plan"
+            className="sidebar-tabpanel"
+            hidden={sidebarTab !== "plan"}
+          >
+            <PlanningPanel />
+          </div>
+
+          {(analysisLoading || multiLoading) && (
+            <div className="loading-banner">
+              Calculando cobertura…
+              {radarCatalogReady && (
+                <button
+                  type="button"
+                  className="btn-compact loading-cancel"
+                  onClick={cancelAnalysis}
+                >
+                  Cancelar análisis
+                </button>
+              )}
+            </div>
+          )}
+
+          {analysisError && (
+            <div className="error-text analysis-error" role="alert">
+              Error en el análisis: {analysisError}
+            </div>
+          )}
+
+          {/* Pie fijo: exportación en «Análisis»; en «Plan», la ranura que llena el panel del plan */}
+          <div className="sidebar-footer">
+            <div className="sidebar-footer-analisis" hidden={sidebarTab !== "analisis"}>
+              <ExportPanel />
+            </div>
+            <div className="sidebar-footer-plan" ref={setFooterSlot} hidden={sidebarTab !== "plan"} />
+          </div>
+
+          {/* Tirador táctil para redimensionamiento (Resizer Splitter) */}
+          <div 
+            className={`sidebar-resizer ${isResizing ? 'active' : ''}`} 
+            onMouseDown={handleMouseDown} 
+          />
+        </aside>
+      </SidebarFooterSlotContext.Provider>
 
       {/* Main viewer */}
       <main className="main-content">

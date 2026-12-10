@@ -1,0 +1,97 @@
+/*
+ * sidebarTabs.css — pestañas «Análisis | Plan» de la barra lateral (P1).
+ * La fila queda fija arriba del área que se desplaza; los dos paneles se montan siempre y se ocultan con `hidden`.
+ * El pie solo pinta borde y fondo cuando tiene contenido visible, así «Plan» sin plan no deja una franja vacía.
+ */
+
+/* ── Fila de pestañas ────────────────────────────────────────────────────── */
+.sidebar-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  flex: none;
+  display: flex;
+  height: 36px;
+  box-sizing: border-box;
+  background: var(--bg-color);
+  border-bottom: 1px solid var(--cs-divider);
+}
+
+.sidebar-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sidebar-tab:hover {
+  background: var(--cs-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-tab[aria-selected="true"] {
+  color: var(--text-primary);
+}
+
+/* Subrayado de 2 px de la pestaña activa */
+.sidebar-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-color);
+}
+
+.sidebar-tab:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}
+
+/* Punto de «Plan»: hay un plan abierto */
+.sidebar-tab-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+/* ── Paneles ─────────────────────────────────────────────────────────────── */
+.sidebar-tabpanel {
+  flex: none;
+  min-width: 0;
+}
+
+/* `hidden` pierde contra cualquier `display` de clase: se refuerza en cada elemento que lo usa. */
+.sidebar-tabpanel[hidden],
+.sidebar-footer-analisis[hidden],
+.sidebar-footer-plan[hidden] {
+  display: none;
+}
+
+/* ── Pie: borde y fondo solo si hay contenido visible ────────────────────── */
+.sidebar .sidebar-footer {
+  background: transparent;
+  border-top: 0;
+}
+
+.sidebar .sidebar-footer > :is(.sidebar-footer-analisis, .sidebar-footer-plan):not([hidden]):not(:empty) {
+  background: var(--bg-color);
+  border-top: 1px solid var(--cs-divider);
+}

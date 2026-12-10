@@ -14,6 +14,7 @@ import {
   cancelPlanAutoCoverage, historyIsOnlyPlanCoverage, showViewedPeriodCoverage, usePlanAutoCoverage,
 } from "../services/planAutoCoverage";
 import { usePlanViewerRun } from "../services/planViewerAnalysis";
+import { showSidebarTab } from "../store/sidebarTabStore";
 import "./PlanningPanel.css";
 
 /** Encabezado de la sección «Planificación»: adonde vuelve el foco si el botón que abrió la confirmación ya no existe. */
@@ -159,7 +160,10 @@ export function PlanPeriodBar() {
               disabled={!hasTerrain || busy}
               title={hasTerrain ? period.name : `${period.name} · Sin terreno`}
               onFocus={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
-              onClick={(event) => request(period.id, event.currentTarget)}
+              onClick={(event) => {
+                showSidebarTab("plan");
+                request(period.id, event.currentTarget);
+              }}
             >
               <span className="plan-period-btn-name">{period.name}</span>
             </button>
