@@ -1,7 +1,7 @@
 /*
- * Planificación (B1): sección «Planificación» de la consola, barra de períodos sobre el visor y sus filas de
- * confirmación. Un solo archivo para el paquete; usa los tokens de compact.css (ambos temas, --radius-control).
- * Texto ≥ 11 px y etiquetas ≥ 10,5 px.
+ * Planificación (B1, P3): panel del plan en la pestaña «Plan» de la consola, barra de períodos sobre el visor y sus
+ * filas de confirmación. Un solo archivo para el paquete; usa los tokens de compact.css (ambos temas,
+ * --radius-control). Texto ≥ 11 px y etiquetas ≥ 10,5 px.
  */
 
 /* ── Iconos de la cabecera de la sección: 24 × 24, como los de la cabecera de la consola ─────────────── */
@@ -28,11 +28,37 @@
 .plan-icon-btn svg { display: block; flex: none; }
 .plan-info { cursor: help; }
 
-/* ── Cuerpo de la sección ────────────────────────────────────────────────────────────────────────── */
+/* ── Encabezado del plan: 34 px y 14 px de margen, como el encabezado de una `Section` ───────────── */
+.plan-root { min-width: 0; }
+.plan-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--cs-divider);
+}
+.plan-head:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.plan-head-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+/* Avisos y arranque (arriba) y pie en línea (sin ranura): sin contenido no ocupan nada. */
+.plan-top { padding: 8px 14px; border-bottom: 1px solid var(--cs-divider); }
+.plan-inline-foot { padding: 8px 14px 12px; border-top: 1px solid var(--cs-divider); }
+.plan-top:empty, .plan-inline-foot:empty { display: none; }
+
+/* ── Cuerpo de las secciones ─────────────────────────────────────────────────────────────────────── */
 .plan-panel { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 12px; }
 .plan-intro { margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--text-secondary); }
 .plan-start { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
-.plan-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+.plan-add { grid-template-columns: minmax(0, 1fr); }
 .plan-threshold { grid-template-columns: minmax(0, 1fr); }
 
 .plan-list { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -136,9 +162,18 @@
 .plan-footer { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; padding-top: 7px; border-top: 1px solid var(--cs-divider); }
 .plan-footer-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .plan-footer-row .btn-compact { padding-inline: 3px; font-size: 11px; }
-@container sidebar (max-width: 300px) {
-  .plan-footer-row { grid-template-columns: minmax(0, 1fr); }
+/* Hasta 300 px de consola: «Calcular todos» en una fila y «PDF del plan» + «CSV del plan» debajo (máximo 2 filas).
+   El contenedor mide la consola menos 1 px de borde: 299 px de contenedor = 300 px de consola. */
+@container sidebar (max-width: 299px) {
+  .plan-footer-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-footer-row > :first-child { grid-column: 1 / -1; }
 }
+/* En la ranura del pie fijo: padding del pie de exportación; el borde superior lo pone la ranura (sidebarTabs.css). */
+.sidebar-footer-plan:not(:empty) { padding: 8px 14px 12px; }
+.sidebar-footer-plan > * + * { margin-top: 6px; }
+.sidebar-footer-plan .plan-footer { margin: 0; padding: 0; border-top: 0; }
+.plan-inline-foot .plan-footer { margin: 0; padding: 0; border-top: 0; }
+.plan-inline-foot > * + * { margin-top: 6px; }
 .plan-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
 .plan-progress-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .plan-progress .btn-compact { width: auto; flex: none; min-height: 26px; padding-inline: 10px; }
