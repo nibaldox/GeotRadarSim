@@ -5,6 +5,7 @@ import { formatQualityThreshold, metricLabel } from "../utils/qualityMetrics";
 import { formatRadarScan, formatScanDuration, formatScanSummary } from "../utils/scanTime";
 import { REPORT_COVER_SLOT } from "./reportCover3d";
 import { zlibSync } from "fflate";
+import { winAnsiText } from "./winAnsi";
 import type { ReportCoverImage, ReportMapTarget, ReportModel, ReportRaster } from "./types";
 
 type RasterRenderer = (model: ReportModel, target: ReportMapTarget, opts?: { maxPx?: number }) => ReportRaster;
@@ -39,7 +40,14 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: false });
   const graphicsState = (opacity: number) => new (doc.GState as unknown as new (options: { opacity: number }) => ReturnType<typeof doc.GState>)({ opacity });
   const W = 297, H = 210, M = 12;
-  const text = (s: string, x: number, y: number, size = 10, color = "#343c49", style: "normal" | "bold" = "normal") => { doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(color); doc.text(s, x, y); };
+  // Todo texto variable pasa por `winAnsiText`: un carácter fuera de WinAnsi sale como bytes basura (Q1).
+  const text = (s: string, x: number, y: number, size = 10, color = "#343c49", style: "normal" | "bold" = "normal") => {
+    doc.setFont("helvetica", style);
+    doc.setFontSize(size);
+    doc.setTextColor(color);
+    doc.text(winAnsiText(s), x, y);
+  };
+  const cells = (rows: string[][]): string[][] => rows.map((row) => row.map(winAnsiText));
   const heading = (s: string) => { text(s, M, 19, 19, "#1f2a44", "bold"); doc.setDrawColor("#cbd2dd"); doc.line(M, 23, W - M, 23); };
   const map = (target: ReportMapTarget, x: number, y: number, w: number, h: number) => {
     const r = render(model, target), b = model.terrain.bounds;
@@ -58,7 +66,7 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
       if (muted) doc.setGState(graphicsState(.45));
       doc.setFillColor(radar.color); doc.circle(p.x, p.y, muted ? 1.2 : 2, "F");
       doc.restoreGraphicsState();
-      const label = `${radar.label}  E ${num(radar.position.x, 1)}  N ${num(radar.position.y, 1)}`;
+      const label = winAnsiText(`${radar.label}  E ${num(radar.position.x, 1)}  N ${num(radar.position.y, 1)}`);
       doc.setFont("helvetica", "bold"); doc.setFontSize(8);
       const lx = Math.max(x, Math.min(p.x + 2.5, x + w - doc.getTextWidth(label) - 2));
       const ly = Math.max(y + 4, Math.min(p.y - 1, y + h - 2));
@@ -101,10 +109,10 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
   const direction = (azimuth: number | null, aperture: number | null) => azimuth == null && aperture == null ? "Sin datos" : azimuth == null && aperture === 360 ? "Sin restricción (360°)" : `az. ${azimuth == null ? "Sin datos" : num(azimuth, 1) + "°"} · apertura ${aperture == null ? "Sin datos" : num(aperture, 1) + "°"}`;
   const tableStyle = { margin: { left: M, right: M, bottom: 15 }, theme: "plain" as const, styles: { font: "helvetica", fontSize: 10, cellPadding: Math.max(1.2, Math.min(3.5, 12 / model.radars.length)), overflow: "linebreak" as const, textColor: [45, 53, 66] as [number, number, number] }, headStyles: { fillColor: [31,42,68] as [number, number, number], textColor: 255, fontStyle: "bold" as const }, alternateRowStyles: { fillColor: [245,246,248] as [number, number, number] } };
   text("Ubicación", M, 30, 11, "#1f2a44", "bold");
-  autoTable(doc, { ...tableStyle, startY: 33, head: [["Radar", "Modelo", "Este (m)", "Norte (m)", "Cota (m)", "Altura sobre el terreno (m)", "Alcance (m)", "Azimut y apertura"]], body: model.radars.map(r => [r.label, r.modelName ?? "Sin datos", num(r.position.x,1), num(r.position.y,1), num(r.position.z,1), num(r.heightAboveGround,1), num(r.rangeM,1), direction(r.azimuthDeg,r.apertureDeg)]) });
+  autoTable(doc, { ...tableStyle, startY: 33, head: [["Radar", "Modelo", "Este (m)", "Norte (m)", "Cota (m)", "Altura sobre el terreno (m)", "Alcance (m)", "Azimut y apertura"]], body: cells(model.radars.map(r => [r.label, r.modelName ?? "Sin datos", num(r.position.x,1), num(r.position.y,1), num(r.position.z,1), num(r.heightAboveGround,1), num(r.rangeM,1), direction(r.azimuthDeg,r.apertureDeg)])) });
   const tableEnd = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   text("Cobertura", M, tableEnd + 7, 11, "#1f2a44", "bold");
-  autoTable(doc, { ...tableStyle, startY: tableEnd + 10, head: [["Radar", "Visibilidad", "Cobertura útil", "Área útil", "Área visible exclusiva", "Cobertura útil del área", "Escaneo de la pared"]], body: model.radars.map(r => [r.label, pct(r.metrics.visiblePct), pct(r.metrics.usefulPct), ha(r.metrics.usefulAreaM2), ha(r.exclusiveAreaM2), pct(r.metrics.aoi?.usefulPct), formatRadarScan(r.scan)]) });
+  autoTable(doc, { ...tableStyle, startY: tableEnd + 10, head: [["Radar", "Visibilidad", "Cobertura útil", "Área útil", "Área visible exclusiva", "Cobertura útil del área", "Escaneo de la pared"]], body: cells(model.radars.map(r => [r.label, pct(r.metrics.visiblePct), pct(r.metrics.usefulPct), ha(r.metrics.usefulAreaM2), ha(r.exclusiveAreaM2), pct(r.metrics.aoi?.usefulPct), formatRadarScan(r.scan)])) });
   for (const radar of model.radars) {
     doc.addPage(); heading(radar.label); const r = map({ kind: "radar", index: radar.index }, M, 30, 180, 153);
     const scopeText = model.scan.scope === "aoi" ? "dentro del área a monitorear" : "todo lo visible";
@@ -158,7 +166,7 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
   for (const [i, [title, paragraphs]] of sections.entries()) {
     const x = i < 2 ? M : 152, top = i % 2 === 0 ? 34 : 105; let ay = top;
     text(title, x, ay, 11, "#1f2a44", "bold"); ay += 7;
-    for (const p of paragraphs) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); const lines: string[] = doc.splitTextToSize(p, 130); for (const l of lines) { text(l, x, ay, 10); ay += 5; } ay += 3; }
+    for (const p of paragraphs) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); const lines: string[] = doc.splitTextToSize(winAnsiText(p), 130); for (const l of lines) { text(l, x, ay, 10); ay += 5; } ay += 3; }
   }
   const pages = doc.getNumberOfPages(); for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setDrawColor("#d4d9e0"); doc.line(M, H - 12, W - M, H - 12); text("Uso interno: contiene coordenadas de ubicación", M, H - 7, 8, "#6b7280"); text(`Página ${i} de ${pages}`, W - 34, H - 7, 8, "#6b7280"); }
   return doc.output("blob");
