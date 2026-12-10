@@ -181,10 +181,10 @@ describe("F4 B-L1-01: una sola función de redondeo a décimas", () => {
   }
 
   it.each([
-    [50, 48.75, -1.25, "−1,3 pts", "-1,3 pp"],
-    [48.75, 50, 1.25, "+1,3 pts", "+1,3 pp"],
-    [0.05, 0, -0.05, "−0,1 pts", "-0,1 pp"],
-    [0, 0.05, 0.05, "+0,1 pts", "+0,1 pp"],
+    [50, 48.75, -1.25, "-1,3 pp", "-1,3 pp"],
+    [48.75, 50, 1.25, "+1,3 pp", "+1,3 pp"],
+    [0.05, 0, -0.05, "-0,1 pp", "-0,1 pp"],
+    [0, 0.05, 0.05, "+0,1 pp", "+0,1 pp"],
   ])("el mismo cambio %s → %s (%s) sale igual en el panel y en el PDF", (a, b, loss, panelText, pdfText) => {
     const { f, views, unions } = seed(a, b);
     expect(views.get("P2")![1]!.usefulLossPts).toBe(loss);

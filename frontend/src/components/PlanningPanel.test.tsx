@@ -856,13 +856,13 @@ describe("PlanningPanel: plan de ejemplo con el store real", () => {
     renderPanel();
     fireEvent.click(periodRow("Actual"));
     fireEvent.click(radarRow(2));
-    expect(figure("Cambio desde la instalación")).toBe("0,0 pts");
+    expect(figure("Cambio desde la instalación")).toBe("0,0 pp");
     fireEvent.click(radarRow(2));
     fireEvent.click(periodRow("Año 1"));
     fireEvent.click(radarRow(2));
     const loss = planPeriodViews(planOf().periods[4]!.id)[1]!.usefulLossPts!;
     expect(loss).toBeLessThan(0);
-    expect(figure("Cambio desde la instalación")).toBe(`−${Math.abs(loss).toFixed(1).replace(".", ",")} pts`);
+    expect(figure("Cambio desde la instalación")).toBe(`-${Math.abs(loss).toFixed(1).replace(".", ",")} pp`);
   });
 
   it("nada en pantalla trae terrain_id, nombres de archivo, R#, sample-pit, plan- ni .stl/.dxf (R12)", () => {

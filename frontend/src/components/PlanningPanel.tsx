@@ -23,7 +23,7 @@ import { useAnalysisStore } from "../store/analysisStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { showSidebarTab } from "../store/sidebarTabStore";
 import { useVectorStore } from "../store/vectorStore";
-import { formatPlanHa, formatPlanPct, roundTenths } from "../report/planReport";
+import { formatPlanHa, formatPlanPct, formatPlanPoints } from "../report/planReport";
 import { PLAN_MAX_RADARS } from "../types/plan";
 import type {
   Plan, PlanPeriod, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar, PlanRadarId, PlanRadarStatus,
@@ -84,11 +84,6 @@ const isNum = (value: number | null): value is number => value !== null && Numbe
 const fmtPct = (value: number | null): string => (isNum(value) ? `${fmtFixed(value, 1)} %` : "—");
 const fmtHa = (m2: number | null): string => (isNum(m2) ? `${fmtFixed(m2 / 10000, 2)} ha` : "—");
 const fmtPlain = (value: number): string => comma(String(value));
-function fmtLoss(points: number): string {
-  const rounded = roundTenths(points);
-  if (rounded === 0) return "0,0 pts";
-  return `${rounded > 0 ? "+" : "−"}${fmtFixed(Math.abs(rounded), 1)} pts`;
-}
 const NETWORK_TITLE = "Cobertura útil de la red (unión de los equipos operativos)";
 function fmtShortDate(date: string | null): string {
   const match = date ? /^(\d{4})-(\d{2})-(\d{2})$/u.exec(date) : null;
@@ -346,7 +341,7 @@ function RadarFigures({ view, hasArea }: { view: PlanRadarView; hasArea: boolean
   const pending = operational && coverage === null;
   const dash = "—";
   const figure = (value: string): string => (pending ? "Sin calcular" : operational ? value : dash);
-  const loss = view.usefulLossPts !== null ? fmtLoss(view.usefulLossPts) : "Sin calcular";
+  const loss = view.usefulLossPts !== null ? formatPlanPoints(view.usefulLossPts) : "Sin calcular";
   return (
     <div className="plan-figs">
       <Figure label="Cobertura útil" value={figure(fmtPct(coverage?.usefulPct ?? null))} />
