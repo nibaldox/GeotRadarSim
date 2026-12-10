@@ -101,7 +101,7 @@ describe("PDF técnico sin ids internos y en español", () => {
     expect(text).toContain("Informe técnico de cobertura) Tj");
     expect(text).toMatch(/\(GeotRadarSim .{1,3} Informe técnico de cobertura\) Tj/);
     expect(text).toContain("(Generado: ");
-    expect(text).toContain("(Terreno: malla 3 \xD7 2 celdas de 2,0 m) Tj");
+    expect(text).toContain("(Terreno: malla 3 \xD7 2 celdas) Tj");
     expect(text).toContain("(Modelo de calidad: geometric-v2) Tj");
     expect(text).toContain("(Radar 3 \xB7 Modelo: Perfil de ejemplo A) Tj");
     expect(text).toContain("(Radar 3 \xB7 Posición: X=1.0  Y=2.0  Z=3.0) Tj");

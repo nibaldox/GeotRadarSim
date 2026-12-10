@@ -100,7 +100,7 @@ describe("exportEngine NODATA contract", () => {
     expect(pdfText).toContain("(Sin datos) Tj");
     expect(pdfText).not.toContain("(0.00 %) Tj");
     expect(pdfText).not.toMatch(/Terrain|Analysis|terrain-1|job-abc|radar-1|radar-model-1/);
-    expect(pdfText).toContain("(Terreno: malla 6 \xD7 1 celdas de 2,0 m) Tj");
+    expect(pdfText).toContain("(Terreno: malla 6 \xD7 1 celdas) Tj");
     expect(pdfText).toContain("(Radar \xB7 Modelo: Sin datos) Tj");
     expect(pdfText).toContain("(Radar \xB7 Posición: X=0.0  Y=0.0  Z=10.0) Tj");
     expect(pdfText).toContain("(Radar \xB7 Ajustes: Rango m\xEDn 25 m; Azimut 90\xB0; Apertura 45\xB0) Tj");

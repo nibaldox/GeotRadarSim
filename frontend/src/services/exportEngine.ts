@@ -10,6 +10,7 @@
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { winAnsiText } from "../report/winAnsi";
 import { LOSCellState } from "../types/api";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 import { snapshotIdentities } from "../utils/analysisIdentity";
@@ -30,8 +31,9 @@ export function csvText(value: string): string {
   return dangerous || dangerousSegment || /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Texto libre del PDF: una línea, en WinAnsi (antes de recortar: no parte un emoji), de 70 caracteres como máximo. */
 function pdfText(value: string): string {
-  const singleLine = value.replace(/[\r\n]+/g, " ");
+  const singleLine = winAnsiText(value.replace(/[\r\n]+/g, " "));
   return singleLine.length > 70 ? singleLine.slice(0, 69) + "…" : singleLine;
 }
 
@@ -88,10 +90,9 @@ function formatRadarOverridesForPdf(overrides: AnalysisSnapshot["radars"][number
     .join("; ");
 }
 
-/** Mismo texto que la procedencia del informe para reunión: «malla N × M celdas de X m». */
+/** «Terreno: malla N × M celdas»: la resolución sale una sola vez, en la fila «Resolución» de la tabla «Resumen». */
 function terrainMeshLabel(losResult: LOSResponse): string {
-  const resolution = formatFinite(losResult.resolution, 1).replace(".", ",");
-  return `Terreno: malla ${losResult.grid_cols} × ${losResult.grid_rows} celdas de ${resolution} m`;
+  return `Terreno: malla ${losResult.grid_cols} × ${losResult.grid_rows} celdas`;
 }
 
 function cellStateName(state: number): string {
@@ -175,7 +176,7 @@ export function generatePDFBlob(
   doc.setFontSize(10);
   doc.setTextColor(100, 100, 100);
   let metadataY = 28;
-  doc.text(`Generado: ${new Date().toLocaleString()}`, 14, metadataY);
+  doc.text(winAnsiText(`Generado: ${new Date().toLocaleString()}`), 14, metadataY);
   metadataY += 6;
   doc.text(terrainMeshLabel(losResult), 14, metadataY);
   metadataY += 6;
