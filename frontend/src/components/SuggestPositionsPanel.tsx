@@ -9,7 +9,7 @@ import { radarColor } from "../utils/analysisIdentity";
  * figure on the cards is read from those entries with `computeQualitySummary` and the dashboard's
  * own `QualitySummaryView`.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { mergeResults, useAnalysisStore } from "../store/analysisStore";
 import type { HistoryEntry } from "../store/analysisStore";
 import { useAoiStore } from "../store/aoiStore";
@@ -40,6 +40,7 @@ import {
 } from "../placement/suggestPositions";
 import { parseAndValidateArgs } from "../placement/validate";
 import type { ToolEnvelope } from "../placement/toolEnvelope";
+import { useConfirmKeys, useReturnFocus } from "./confirmFocus";
 import { QualitySummaryView } from "./QualitySummaryView";
 import { Section } from "./ui/Section";
 import { formatKpiHectares, formatKpiPercent } from "./KpiBar";
@@ -54,6 +55,8 @@ const OBJECTIVES: ReadonlyArray<{ value: Objective; label: string; short: string
   { value: "VISIBLE_AREA", label: "Área visible", short: "área visible" },
   { value: "USEFUL_PROJECTION", label: "Cobertura útil (proyección del movimiento)", short: "útil por proyección" },
 ];
+/** Encabezado de la sección: adonde vuelve el foco si «Calcular sugerencia» no se puede usar al cerrar. */
+const SUGGEST_HEADER = '[data-section="suggest"] .cs-section-toggle';
 export const NO_GUARANTEE_NOTE = "Sin garantía de óptimo.";
 
 export const HISTORY_LEGEND = "Las posiciones se agregaron al historial como análisis normales; puedes quitarlas desde el Historial.";
@@ -291,10 +294,26 @@ export function SuggestPositionsPanel() {
   }, []);
 
   statusRef.current = status;
+  // Teclado de la confirmación: foco a «Continuar» al abrir (o a «Cancelar» si no se puede), Escape cancela y, al
+  // cerrar, el foco vuelve a «Calcular sugerencia»; mientras la confirmación o la corrida están a la vista, el
+  // formulario no existe y su ref se reengancha al remontarlo.
+  const calculateRef = useRef<HTMLButtonElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const runActive = status === "running" || status === "cancelling";
+  const markReturn = useReturnFocus(status === "confirm", calculateRef, runActive, SUGGEST_HEADER);
+  const cancelConfirm = useCallback(() => {
+    markReturn();
+    pendingArgs.current = null;
+    setPendingEffect(null);
+    setStatus("idle");
+  }, [markReturn]);
+  useConfirmKeys(status === "confirm", continueRef, cancelConfirm, cancelRef);
   // A new area resets the checkbox to its default (checked when an area exists), except while a
   // confirmation is open (F1: the card closes with a warning) or a run is in flight.
   useEffect(() => {
     if (statusRef.current === "confirm") {
+      markReturn();
       pendingArgs.current = null;
       setPendingEffect(null);
       setStatus("idle");
@@ -303,7 +322,7 @@ export function SuggestPositionsPanel() {
     }
     if (statusRef.current !== "idle" || runningRef.current) return;
     setAoiChoice(null);
-  }, [aoiPolygon, aoiKey]);
+  }, [aoiPolygon, aoiKey, markReturn]);
 
   // A different period in view resets the checkbox to its default (checked), unless a run or confirmation is open.
   useEffect(() => {
@@ -423,6 +442,7 @@ export function SuggestPositionsPanel() {
   };
 
   const onConfirm = () => {
+    markReturn();
     const args = pendingArgs.current;
     pendingArgs.current = null;
     setPendingEffect(null);
@@ -586,8 +606,12 @@ export function SuggestPositionsPanel() {
             <div>{pendingEffect}</div>
             {lockHeld && <div className="suggest-note">{busyMessage}</div>}
             <div className="suggest-actions">
-              <button type="button" className="btn-compact primary" onClick={onConfirm} disabled={lockHeld}>Continuar</button>
-              <button type="button" className="btn-compact" onClick={() => { pendingArgs.current = null; setPendingEffect(null); setStatus("idle"); }}>Cancelar</button>
+              <button
+                type="button" className="btn-compact primary" ref={continueRef} onClick={onConfirm} disabled={lockHeld}
+              >
+                Continuar
+              </button>
+              <button type="button" className="btn-compact" ref={cancelRef} onClick={cancelConfirm}>Cancelar</button>
             </div>
           </div>
         ) : (
@@ -648,7 +672,12 @@ export function SuggestPositionsPanel() {
             </label>
             {!selectedRadarId && <div className="suggest-note">Selecciona un perfil de radar para calcular.</div>}
             {lockHeld && <div className="suggest-note">{busyMessage}</div>}
-            <button type="submit" className="btn-compact primary" disabled={!selectedRadarId || lockHeld}>Calcular sugerencia</button>
+            <button
+              type="submit" className="btn-compact primary" ref={calculateRef}
+              disabled={!selectedRadarId || lockHeld}
+            >
+              Calcular sugerencia
+            </button>
           </form>
         )}
         {error && <div className="suggest-error" role="alert">{error}</div>}

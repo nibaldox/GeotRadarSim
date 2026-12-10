@@ -150,3 +150,65 @@ describe("confirmFocus · useReturnFocus", () => {
     expect(active()).toBe(button("Origen"));
   });
 });
+
+/** Una confirmación que vive en un hijo que el padre puede desmontar al confirmar (como «Usar otro terreno»). */
+function Unmounting({ markBeforeUnmount }: { markBeforeUnmount: boolean }) {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <section data-section="planning"><div className="plan-head" tabIndex={-1}>Encabezado</div></section>
+      {shown && <Child onGone={() => setShown(false)} mark={markBeforeUnmount} />}
+    </>
+  );
+}
+function Child({ onGone, mark }: { onGone: () => void; mark: boolean }) {
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const markReturn = useReturnFocus(open, openerRef);
+  useConfirmKeys(open, confirmRef, () => setOpen(false));
+  return open ? (
+    <button type="button" ref={confirmRef} onClick={() => { if (mark) markReturn(); setOpen(false); onGone(); }}>
+      Confirmar y salir
+    </button>
+  ) : <button type="button" ref={openerRef} onClick={() => setOpen(true)}>Abrir</button>;
+}
+
+describe("confirmFocus · el componente se desmonta al confirmar", () => {
+  it("con el retorno marcado, el foco va al encabezado del plan en lugar de caer a <body>", async () => {
+    const user = userEvent.setup();
+    render(<Unmounting markBeforeUnmount />);
+    await user.click(button("Abrir"));
+    expect(active()).toBe(button("Confirmar y salir"));
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Confirmar y salir" })).toBeNull();
+    expect(active()).toBe(document.querySelector(SECTION_HEADER));
+  });
+
+  it("sin marcar el retorno, no mueve el foco", async () => {
+    const user = userEvent.setup();
+    render(<Unmounting markBeforeUnmount={false} />);
+    await user.click(button("Abrir"));
+    await user.keyboard("{Enter}");
+    expect(active()).toBe(document.body);
+  });
+});
+
+describe("confirmFocus · botón de confirmar deshabilitado", () => {
+  function Disabled() {
+    const confirmRef = useRef<HTMLButtonElement>(null);
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    useConfirmKeys(true, confirmRef, () => undefined, cancelRef);
+    return (
+      <>
+        <button type="button" ref={confirmRef} disabled>Continuar</button>
+        <button type="button" ref={cancelRef}>Cancelar</button>
+      </>
+    );
+  }
+
+  it("el foco va a «Cancelar» cuando el de confirmar no puede recibirlo", () => {
+    render(<Disabled />);
+    expect(active()).toBe(button("Cancelar"));
+  });
+});

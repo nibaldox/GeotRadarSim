@@ -80,7 +80,7 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
   const openerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const confirmOpen = confirming !== null && !running;
-  const markReturn = useReturnFocus(confirmOpen, openerRef);
+  const markReturn = useReturnFocus(confirmOpen, openerRef, running);
   const cancelConfirm = useCallback(() => {
     markReturn();
     setConfirming(null);
@@ -137,13 +137,17 @@ export function PlanAnalyzeInViewer({ periodId }: { periodId: PlanPeriodId }) {
     if (!confirming) return;
     const pre = planViewerPreflight();
     if (!pre.ok) {
+      markReturn();
       setConfirming(null);
       setStale(false);
       setNotice({ kind: "error", text: pre.message });
     } else if (planViewerConfirmationChanged(confirming, pre.plan)) {
       setConfirming(pre.plan);
       setStale(true);
-    } else void start();
+    } else {
+      markReturn();
+      void start();
+    }
   };
 
   return (

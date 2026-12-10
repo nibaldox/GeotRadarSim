@@ -77,6 +77,9 @@ function App() {
   const hasPlan = usePlanStore((s) => s.plan !== null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const hideBtnRef = useRef<HTMLButtonElement>(null);
+  const showBtnRef = useRef<HTMLButtonElement>(null);
+  const sidebarWasOpen = useRef(true);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scrollByTab = useRef<Record<SidebarTab, number>>({ analisis: 0, plan: 0 });
   const shownTab = useRef<SidebarTab>(sidebarTab);
@@ -99,6 +102,18 @@ function App() {
     shownTab.current = sidebarTab;
     if (sidebarRef.current) sidebarRef.current.scrollTop = scrollByTab.current[sidebarTab];
   }, [sidebarTab]);
+
+  // Al ocultar o mostrar la consola el botón enfocado deja de existir para el teclado (queda `inert` o se desmonta):
+  // el foco pasa al botón contrario, solo si quedó perdido o dentro de la consola ya inerte. No actúa al montar.
+  useLayoutEffect(() => {
+    if (sidebarWasOpen.current === isSidebarOpen) return;
+    sidebarWasOpen.current = isSidebarOpen;
+    const focused = document.activeElement;
+    const lost = focused === null || focused === document.body || !focused.isConnected;
+    const inInertSidebar = focused !== null && !!sidebarRef.current?.contains(focused) && !isSidebarOpen;
+    if (!lost && !inInertSidebar) return;
+    (isSidebarOpen ? hideBtnRef : showBtnRef).current?.focus();
+  }, [isSidebarOpen]);
 
   const handleSidebarScroll = useCallback((e: React.UIEvent<HTMLElement>) => {
     scrollByTab.current[shownTab.current] = e.currentTarget.scrollTop;
@@ -327,6 +342,7 @@ function App() {
               <button
                 type="button"
                 className="close-sidebar-btn"
+                ref={hideBtnRef}
                 style={{ display: "flex" }}
                 onClick={() => setIsSidebarOpen(false)}
                 title="Ocultar panel"
@@ -536,6 +552,7 @@ function App() {
         {!isSidebarOpen && (
           <button 
             className="sidebar-toggle" 
+            ref={showBtnRef}
             onClick={() => setIsSidebarOpen(true)}
             aria-label="Mostrar panel"
             title="Mostrar panel"

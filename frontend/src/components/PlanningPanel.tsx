@@ -239,7 +239,7 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
   const loading = usePlanStore((s) => s.terrainLoading !== null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const markReturn = useReturnFocus(asking, openerRef);
+  const markReturn = useReturnFocus(asking, openerRef, loading);
   const cancel = useCallback(() => {
     markReturn();
     setAsking(false);
@@ -257,6 +257,7 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
     );
   }
   const discard = (): void => {
+    markReturn();
     setAsking(false);
     void usePlanStore.getState().discardPendingTerrain(period.id);
   };
@@ -1029,6 +1030,11 @@ export function PlanningPanel() {
     setReplaceText(null);
   }, [markReturn, setReplaceText]);
 
+  const confirmReplace = (text: string): void => {
+    markReturn();
+    adopt(text);
+  };
+
   const secure = hasSecureContext();
   const shown = message ?? storeError;
   const summary = summaryText(plan, terrains);
@@ -1041,7 +1047,9 @@ export function PlanningPanel() {
       </div>
       <div className="plan-panel plan-top">
         {!secure && <div className="plan-warning plan-secure-note">{TEXT.needsSecureContext}</div>}
-        {replaceText !== null && <ReplaceConfirm onAdopt={() => adopt(replaceText)} onCancel={cancelReplace} />}
+        {replaceText !== null && (
+          <ReplaceConfirm onAdopt={() => confirmReplace(replaceText)} onCancel={cancelReplace} />
+        )}
         <PlanNotice />
         {!plan && <PlanStart secure={secure} setMessage={setMessage} />}
       </div>
