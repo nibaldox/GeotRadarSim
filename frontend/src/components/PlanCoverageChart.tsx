@@ -32,15 +32,25 @@ type ColumnState = "calculated" | "pending" | "none";
 type TerrainMap = ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>;
 type ResultMap = ReadonlyMap<PlanPeriodId, PlanPeriodResult>;
 
-/** Ancho relativo (em) de un carácter; a propósito algo por encima del real para que el cálculo sobre-estime. */
+/**
+ * Ancho relativo (em) de un carácter: tabla a mano, tomada de las medidas de la fuente del proyecto (Outfit, pesos
+ * 400 y 600, a 10,5 px) y redondeada hacia arriba. Sobre-estima a propósito (un cubo de más solo reduce las etiquetas
+ * a las de los extremos; uno de menos las recortaría); `PlanCoverageChart.test.tsx` fija con los anchos medidos que
+ * nunca queda por debajo del real.
+ */
 function charEm(char: string): number {
-  if (/[0-9]/u.test(char)) return 0.62;
+  if (/[0-9]/u.test(char)) return 0.68;
   if (/[ .,:;'!|il]/u.test(char)) return 0.34;
   if (/[fjrt1]/u.test(char)) return 0.42;
   if (/[mw]/u.test(char)) return 0.92;
   if (/[MW]/u.test(char)) return 0.98;
-  if (/[A-ZÁÉÍÓÚÑ]/u.test(char)) return 0.74;
+  if (/[@#%&]/u.test(char)) return 0.86;
+  if (/[OQGDCÓÒÔÕÖÇØ]/u.test(char)) return 0.84;
+  if (/[A-ZÁÉÍÚÑ]/u.test(char)) return 0.74;
   if (char === NO_FIGURE) return 1;
+  if (/\p{Extended_Pictographic}/u.test(char)) return 1.4;
+  if (/[Ææ]/u.test(char)) return 1;
+  if (char.codePointAt(0)! > 0xff) return 1.15;
   return /[\u0020-\u007e]/u.test(char) ? 0.62 : 0.8;
 }
 

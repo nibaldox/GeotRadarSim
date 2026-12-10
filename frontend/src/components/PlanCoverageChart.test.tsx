@@ -528,3 +528,78 @@ describe("PlanCoverageChart: tema y accesibilidad en el CSS", () => {
     expect(container.querySelectorAll("[hidden]")).toHaveLength(0);
   });
 });
+
+/**
+ * C8 · la estimación sobreestima de verdad. Anchos reales (px a 10,5 px de fuente, el mayor de los pesos 400 y 600)
+ * medidos en el navegador con la fuente del proyecto por la revisión L2 (`probes-L2/s5/a11y.json`).
+ */
+const REAL_CHAR_PX: Readonly<Record<string, number>> = {
+  "#": 6.85, "%": 7.05, "&": 7.14, "0": 6.93, "@": 7.88, D: 7.84, G: 8.26, O: 8.49, Q: 8.61, Ó: 8.49, Æ: 10.37,
+  Œ: 12, 期: 10.5, 間: 10.5, "🙂": 13.1, Ｗ: 10.5, Ｍ: 10.5,
+};
+const REAL_NAME_PX: Readonly<Record<string, number>> = {
+  Actual: 30.72, "Año 10": 32.22, T1: 10.47, "+6 meses": 43.64, "Fase 2B": 36.91, "Q4-2027": 43.45,
+  "Etapa 12": 40.52, "2027-Q4": 43.39, "PUSHBACK 7": 62.56, "Cierre @2031": 62.02, "Expansión N": 58.89,
+  "Rajo & Botadero": 76.8, MINA: 27.02, ÑUÑOA: 37.98, "Año 2027": 45.3, "FASE 10": 37.88, "Banco 2450": 56.55,
+  "2026/2027": 52.5, "KM 14+500": 53.7, "Zona #3": 38.73, Fase_3: 33.38, "Fase (3)": 36.63, "W-E": 21.09,
+  MMXXVII: 45.13,
+};
+const REPEAT = 10;
+/** Ancho estimado por carácter, sin el redondeo y el píxel de holgura de una sola etiqueta. */
+const estimatedPerChar = (char: string): number => (estimateLabelWidth(char.repeat(REPEAT)) - 1) / REPEAT;
+
+describe("estimateLabelWidth: nunca queda por debajo del ancho real (C8)", () => {
+  it.each(Object.entries(REAL_CHAR_PX))("«%s» estima al menos su ancho medido (%s px)", (char, real) => {
+    expect(estimatedPerChar(char)).toBeGreaterThanOrEqual(real);
+  });
+
+  it("los diez dígitos estiman lo que el más ancho («0»)", () => {
+    for (const digit of "0123456789") expect(estimatedPerChar(digit)).toBeGreaterThanOrEqual(REAL_CHAR_PX["0"]!);
+    expect(estimateLabelWidth("100,0")).toBeLessThanOrEqual(FIG_BUCKETS[FIG_BUCKETS.length - 1]!);
+  });
+
+  it("mayúsculas redondas, símbolos, letras fuera de Latin-1 y pictogramas, por clase", () => {
+    const em = (char: string): number => estimatedPerChar(char) / 10.5;
+    for (const char of "OQGDCÓÖÒÔÕÇØ") expect(em(char), char).toBeGreaterThanOrEqual(0.82);
+    for (const char of "@#%&") expect(em(char), char).toBeGreaterThanOrEqual(0.85);
+    for (const char of "ŒŁĞ期間Ｗ") expect(em(char), char).toBeGreaterThanOrEqual(1);
+    for (const char of "🙂🚧⚠") expect(em(char), char).toBeGreaterThanOrEqual(1.3);
+  });
+
+  it.each(Object.entries(REAL_NAME_PX))("el nombre «%s» estima al menos su ancho medido (%s px)", (name, real) => {
+    expect(estimateLabelWidth(name)).toBeGreaterThanOrEqual(real);
+  });
+
+  it("los contraejemplos de la revisión ya no caben en un cubo menor que su ancho real", () => {
+    const cjk = "期間期間期間";
+    const arrobas = "@".repeat(8);
+    for (const [name, real] of [[cjk, 63], [arrobas, 63]] as const) {
+      expect(estimateLabelWidth(name), name).toBeGreaterThanOrEqual(real);
+      const bucket = NAME_BUCKETS.find((size) => estimateLabelWidth(name) <= size)!;
+      expect(bucket, name).toBeGreaterThanOrEqual(real);
+    }
+  });
+});
+
+describe("PlanCoverageChart.css: las 57 reglas de alto de barra (C9)", () => {
+  const rules = [...chartCss.matchAll(/\.plan-cov-bar\[data-h="(\d+)"\]\s*\{\s*height:\s*(\d+)px;\s*\}/gu)]
+    .map((m) => ({ dataH: Number(m[1]), height: Number(m[2]) }));
+
+  it("hay una regla por cada alto de 0 a 56 px, sin repetir ni saltar valores", () => {
+    expect(rules.map((rule) => rule.dataH)).toEqual(Array.from({ length: 57 }, (_, i) => i));
+  });
+
+  it("cada regla da a `data-h=N` exactamente N px de alto", () => {
+    for (const { dataH, height } of rules) expect(height, `data-h=${dataH}`).toBe(dataH);
+  });
+
+  it("el TSX nunca emite un alto fuera de la tabla (0–56)", () => {
+    seed(["A", "B", "C", "D"], ["P1", "P2", "P3", "P4"]);
+    setResults({ P1: union(0.01), P2: union(33.3), P3: union(100), P4: union(0) });
+    renderChart();
+    for (const value of heights()) {
+      const h = Number(value);
+      expect(rules.some((rule) => rule.dataH === h), `data-h=${value}`).toBe(true);
+    }
+  });
+});

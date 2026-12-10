@@ -6,8 +6,14 @@
  * `data-fig` y `data-name` (cubo del texto más ancho, en px estimados). Las reglas `@container` del final muestran
  * todas las cifras / todos los nombres solo si caben enteros: n·B + (n−1)·3 px para cifras y n·(B + 4) + (n−1)·3 px
  * para nombres. Si no caben, no hay cifras y los nombres se reducen al primero (a la izquierda) y al último (a la
- * derecha), cada uno en su mitad de la fila. Esa tabla se genera por cantidad de períodos y cubo hasta 472 px (cuerpo
- * de una consola de 500 px); `PlanCoverageChart.test.tsx` comprueba que las reglas coinciden con esas fórmulas.
+ * derecha), cada uno en su mitad de la fila.
+ *
+ * Las dos tablas del final salen de fórmulas, pero no hay generador en el repositorio: se editan a mano y las protege
+ * `PlanCoverageChart.test.tsx`, que lee este archivo.
+ *  - Alto de barra: una regla `[data-h="N"] { height: Npx }` por cada N de 0 a 56 (57 reglas). El test comprueba la
+ *    lista completa, que cada regla da N px y que el TSX no emite un valor fuera de la tabla.
+ *  - Ancho mínimo (`@container`): una regla por cantidad de períodos (1–10) y cubo cuyo mínimo es la fórmula de arriba,
+ *    hasta 472 px (cuerpo de una consola de 500 px). El test comprueba la fórmula de cada regla y que no falte ninguna.
  */
 
 .plan-cov {
@@ -115,7 +121,7 @@
 }
 .plan-cov .plan-confirm { margin-top: 4px; }
 
-/* Alto de cada barra en px (0–56; el TSX redondea alto = pct / máx × 56). */
+/* Alto de cada barra en px (0–56; el TSX redondea alto = pct / máx × 56). Una regla por valor: ver la cabecera. */
 .plan-cov-bar[data-h="0"] { height: 0px; }
 .plan-cov-bar[data-h="1"] { height: 1px; }
 .plan-cov-bar[data-h="2"] { height: 2px; }

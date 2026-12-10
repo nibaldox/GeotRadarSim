@@ -8,10 +8,10 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { PlanningPanel } from "./PlanningPanel";
 import { SECTION_HEADER } from "./PlanPeriodBar";
 import { SidebarFooterSlotContext } from "./ui/sidebarFooterSlot";
-import { usePlanStore } from "../store/planStore";
+import { planEvaluationKey, usePlanStore } from "../store/planStore";
 import { useSidebarTabStore } from "../store/sidebarTabStore";
 import { createPlanPeriodTerrain } from "../utils/planCalc";
-import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanRadar } from "../types/plan";
+import type { Plan, PlanCoverage, PlanPeriodId, PlanPeriodResult, PlanPeriodTerrain, PlanRadar } from "../types/plan";
 
 /** Texto de `PlanningPanel.tsx` (para afirmar lo que ya no contiene). */
 async function readPlanningSource(): Promise<string> {
@@ -209,6 +209,45 @@ describe("PlanningPanel en la pestaña Plan: las cuatro secciones", () => {
     expect(localStorage.getItem("geotradar-collapse-plan-radars")).toBe("true");
     expect(localStorage.getItem("geotradar-collapse-plan-settings")).toBe("false");
     expect(localStorage.getItem("geotradar-collapse-planning")).toBeNull();
+  });
+});
+
+/** Publica resultados con la clave de evaluación vigente (como haría «Calcular todos»). */
+function publish(usefulPcts: Partial<Record<PlanPeriodId, number>>): void {
+  const state = usePlanStore.getState();
+  const results = new Map<PlanPeriodId, PlanPeriodResult>();
+  for (const [id, usefulPct] of Object.entries(usefulPcts) as Array<[PlanPeriodId, number]>) {
+    const union: PlanCoverage = { visiblePct: 50, usefulPct, usefulAreaM2: 12345, areaUsefulPct: null };
+    results.set(id, { periodId: id, evaluationKey: planEvaluationKey(id, state)!, radars: [], union,
+      operationalCount: 1 });
+  }
+  usePlanStore.setState({ results });
+}
+
+describe("PlanningPanel en la pestaña Plan: resumen del gráfico con cifras (C7)", () => {
+  it("con todos los períodos calculados, el encabezado dice «red {mín} – {máx}» con las cifras reales", () => {
+    seed();
+    publish({ P1: 12.25, P2: 40 });
+    render(<PlanningPanel />);
+    expect(summaryOf("plan-chart")).toBe("red 12,3 % – 40,0 %");
+    expect(inner("plan-chart").querySelector(".cs-section-summary")).toHaveAttribute("title", "red 12,3 % – 40,0 %");
+  });
+
+  it("con un solo valor, «red {x}»; con parte calculada, «{k} de {n} calculados»", () => {
+    seed();
+    publish({ P1: 12.25, P2: 12.25 });
+    render(<PlanningPanel />);
+    expect(summaryOf("plan-chart")).toBe("red 12,3 %");
+    act(() => { publish({ P1: 12.25 }); });
+    expect(summaryOf("plan-chart")).toBe("1 de 2 calculados");
+  });
+
+  it("el resumen sigue a los resultados: sin resultados vigentes vuelve a «Sin calcular»", () => {
+    seed();
+    publish({ P1: 12.25, P2: 40 });
+    render(<PlanningPanel />);
+    act(() => { usePlanStore.setState({ results: new Map() }); });
+    expect(summaryOf("plan-chart")).toBe("Sin calcular");
   });
 });
 
