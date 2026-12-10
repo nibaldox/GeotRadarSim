@@ -262,8 +262,11 @@ them use the active compatible analysis.
   summary: thresholds marked provisional (no certified accuracy), the Float32 classification precision, the metric and
   the quality model `geometric-v2`. File names carry the local date and time of the export.
   - Neither prints internal codes: no terrain id, no analysis ids and no radar ids. The PDF is in Spanish: it states
-    the terrain mesh size ("Terreno: malla N × M celdas de X m") and, per radar, the profile name as the interface
-    shows it, the position and the settings; its tables are "Indicador" / "Valor" and "Zona" / "Celdas". The CSV keeps
+    the terrain mesh size ("Terreno: malla N × M celdas"; the resolution appears once, in the "Resolución" row of
+    "Resumen") and, per radar, the profile name as the interface shows it, the position and the settings. Its tables
+    are "Concepto" / "Valor" ("Cobertura útil y calidad", for geometric-v2 results), "Indicador" / "Valor" ("Resumen")
+    and "Zona" / "Celdas". All variable text goes through `winAnsiText` (`report/winAnsi.ts`): a character outside
+    WinAnsi prints as its ASCII equivalent ("≥" → ">=") or as "?". The CSV keeps
     its other `#` lines (including the terrain epoch, the analysis generation and `# Radar n Model`), and its column
     headers and per-cell values do not change.
   - For geometric-v2 results the CSV per-cell columns are `row,col,state,incidence,projection,shadowed` (legacy

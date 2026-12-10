@@ -56,7 +56,7 @@ Profiles are stored only in this browser's local storage (up to 20); nothing is 
 
 Custom profiles also accept a scan time in minutes; profiles saved before this field existed load with 4 min.
 
-Names and manufacturers must contain at least one letter or digit and cannot include control, invisible-formatting or line-separator characters. The PDF report uses a Latin-1 font, so characters outside that range (for example, many non-Latin scripts or symbols) may not print in the PDF even though they display in the app.
+Names and manufacturers must contain at least one letter or digit and cannot include control, invisible-formatting or line-separator characters. The PDF report uses a Latin-1 font, so characters outside that range (for example, many non-Latin scripts, emoji or symbols) print in the PDF as an ASCII equivalent ("≥" as ">=") or as "?", even though they display unchanged in the app.
 
 ---
 

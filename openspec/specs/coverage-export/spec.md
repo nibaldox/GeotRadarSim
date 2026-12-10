@@ -17,8 +17,12 @@ it MUST add the useful-coverage and quality table. The PDF is a document for peo
 - GIVEN a coverage analysis has been completed
 - WHEN the user requests PDF export
 - THEN the system generates a PDF titled "GeotRadarSim — Informe técnico de cobertura"
-- AND it states "Terreno: malla N × M celdas de X m", the radar profile name as the interface shows it, the position
-  coordinates, the summary table ("Indicador" / "Valor") and the shadow-zone table ("Zona" / "Celdas")
+- AND it states "Terreno: malla N × M celdas" (the resolution appears once, in the "Resolución" row of the summary
+  table), the radar profile name as the interface shows it, the position coordinates, the useful-coverage and quality
+  table ("Concepto" / "Valor", for geometric-v2 results), the summary table ("Indicador" / "Valor") and the
+  shadow-zone table ("Zona" / "Celdas")
+- AND any character outside the PDF font's range (WinAnsi) prints as its ASCII equivalent (for example "≥" as ">=") or
+  as "?", never as garbage bytes
 
 #### Scenario: PDF with multiple radars
 
