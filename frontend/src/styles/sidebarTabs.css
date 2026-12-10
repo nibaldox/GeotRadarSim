@@ -30,7 +30,8 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--text-secondary);
+  /* Pestaña inactiva: un punto más oscuro que `--text-secondary` para llegar a 4,5:1 en el tema claro (medido). */
+  color: color-mix(in srgb, var(--text-primary) 72%, var(--bg-color));
   font-family: var(--font-family);
   font-size: 12.5px;
   font-weight: 600;

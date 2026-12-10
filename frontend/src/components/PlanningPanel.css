@@ -138,7 +138,12 @@
 .plan-notice-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .plan-secure-note { overflow-wrap: anywhere; }
 
-.plan-error { font-size: 12px; color: var(--error, #e74c3c); overflow-wrap: anywhere; }
+/* `--danger` solo mide 4,39:1 sobre el fondo oscuro del pie; un 15 % de `--text-primary` da ≥ 4,8:1 en ambos temas. */
+.plan-error {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--danger) 85%, var(--text-primary));
+  overflow-wrap: anywhere;
+}
 
 /* Confirmaciones en línea (ver un período, abrir un plan). */
 .plan-confirm {
