@@ -121,6 +121,15 @@ function App() {
     else if (box.bottom > bottom) aside.scrollTop += Math.min(box.bottom - bottom, box.top - top);
   }, []);
 
+  // La marca del clic de ratón se limpia al soltar en cualquier parte (el tirador de ancho está dentro de la barra y el
+  // botón puede soltarse fuera de ella): si no, el siguiente foco de teclado no se corregiría.
+  useEffect(() => {
+    const release = (): void => { pointerFocus.current = false; };
+    const events = ["mouseup", "pointerup", "pointercancel"] as const;
+    for (const type of events) window.addEventListener(type, release, true);
+    return () => { for (const type of events) window.removeEventListener(type, release, true); };
+  }, []);
+
   // Teclado del tablist: ←/→ con vuelta, Inicio/Fin; el foco sigue a la pestaña elegida
   const handleTabKeyDown = useCallback((e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = SIDEBAR_TABS.length - 1;
@@ -260,7 +269,7 @@ function App() {
           onScroll={handleSidebarScroll}
           onFocus={handleSidebarFocus}
           onMouseDown={() => { pointerFocus.current = true; }}
-          onMouseUp={() => { pointerFocus.current = false; }}
+          inert={!isSidebarOpen}
           className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}
           style={{
             width: isSidebarOpen ? `${sidebarWidth}px` : '0px',

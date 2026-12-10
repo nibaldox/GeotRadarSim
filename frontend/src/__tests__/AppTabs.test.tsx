@@ -398,3 +398,96 @@ describe("App: el foco no queda bajo las barras fijas", () => {
     expect(aside.scrollTop).toBe(100);
   });
 });
+
+/** FIX-2 D1 y D2 (arbitraje de REVIEW-FIX-L1). */
+describe("App: foco con ratón sin estado pegado (D1)", () => {
+  const FOOTER_TOP = 600;
+  const boxes = new Map<Element, { top: number; bottom: number }>();
+
+  function layout(container: HTMLElement): void {
+    boxes.clear();
+    boxes.set(container.querySelector(".sidebar-tabs")!, { top: 0, bottom: 36 });
+    boxes.set(container.querySelector(".sidebar-footer")!, { top: FOOTER_TOP, bottom: 768 });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const { top, bottom } = boxes.get(this) ?? { top: 0, bottom: 0 };
+      return { top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) };
+    });
+  }
+
+  afterEach(() => { vi.restoreAllMocks(); boxes.clear(); });
+
+  it("FM02: un mousedown en el tirador de ancho y un mouseup fuera de la barra no dejan el ajuste desarmado", () => {
+    const { container } = render(<App />);
+    layout(container);
+    const aside = sidebar(container);
+    const resizer = container.querySelector(".sidebar-resizer") as HTMLElement;
+    fireEvent.mouseDown(resizer);
+    fireEvent.mouseUp(window);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    boxes.set(button, { top: 570, bottom: 604 });
+    aside.scrollTop = 100;
+    act(() => { button.focus(); });
+    expect(aside.scrollTop).toBe(100 + (604 - (FOOTER_TOP - 4)));
+  });
+
+  it("un pointerup o un pointercancel en `window` también rearman el ajuste", () => {
+    for (const type of ["pointerup", "pointercancel"]) {
+      const { container, unmount } = render(<App />);
+      layout(container);
+      const aside = sidebar(container);
+      fireEvent.mouseDown(container.querySelector(".sidebar-resizer") as HTMLElement);
+      window.dispatchEvent(new Event(type));
+      const button = screen.getByRole("button", { name: "Terreno sintético" });
+      boxes.set(button, { top: 570, bottom: 604 });
+      aside.scrollTop = 100;
+      act(() => { button.focus(); });
+      expect(aside.scrollTop, type).toBe(100 + (604 - (FOOTER_TOP - 4)));
+      unmount();
+    }
+  });
+
+  it("mientras el botón sigue pulsado, el foco que produce el clic no desplaza la barra", () => {
+    const { container } = render(<App />);
+    layout(container);
+    const aside = sidebar(container);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    boxes.set(button, { top: 570, bottom: 604 });
+    aside.scrollTop = 100;
+    fireEvent.mouseDown(button);
+    act(() => { button.focus(); });
+    expect(aside.scrollTop).toBe(100);
+    fireEvent.mouseUp(button);
+  });
+
+  it("FM03: un control más alto que el área visible queda con su borde superior a la vista", () => {
+    const { container } = render(<App />);
+    layout(container);
+    const aside = sidebar(container);
+    const tall = screen.getByRole("button", { name: "Terreno sintético" });
+    boxes.set(tall, { top: 100, bottom: 800 });
+    aside.scrollTop = 100;
+    act(() => { tall.focus(); });
+    // Área visible: 40 … 596. El borde superior sube hasta 40 y no más (el inferior no cabe de todos modos).
+    expect(aside.scrollTop).toBe(100 + (100 - 40));
+  });
+});
+
+describe("App: consola colapsada inerte (D2)", () => {
+  it("el aside colapsado tiene `inert` y al reabrir deja de tenerlo", () => {
+    const { container } = render(<App />);
+    const aside = sidebar(container);
+    expect(aside).not.toHaveAttribute("inert");
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar panel" }));
+    expect(aside).toHaveAttribute("inert");
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar panel" }));
+    expect(aside).not.toHaveAttribute("inert");
+  });
+
+  it("«Mostrar panel» queda fuera del `aside` y sigue accesible con la consola colapsada", () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar panel" }));
+    const show = screen.getByRole("button", { name: "Mostrar panel" });
+    expect(sidebar(container).contains(show)).toBe(false);
+    expect(show.closest("[inert]")).toBeNull();
+  });
+});

@@ -162,6 +162,41 @@ describe("C2 · el foco al confirmar «Ver»", () => {
   });
 });
 
+describe("D4 · no robar el foco al terminar `busy`", () => {
+  it("si durante `busy` el usuario enfocó otro control, al terminar el foco sigue ahí", async () => {
+    const plan = seed();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    usePlanStore.setState({ viewPeriod: () => pending });
+    render(<><Head /><button type="button">Otro control</button><PlanCoverageChart plan={plan} /></>);
+    const opener = chartButton();
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    await waitFor(() => expect(opener).toBeDisabled());
+    const other = screen.getByRole("button", { name: "Otro control" });
+    other.focus();
+    await act(async () => { finish(); await pending; });
+    await waitFor(() => expect(opener).toBeEnabled());
+    expect(other).toHaveFocus();
+    expect(opener).not.toHaveFocus();
+  });
+
+  it("si el foco quedó perdido (en `body`), sí vuelve al botón de origen", async () => {
+    const plan = seed();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    usePlanStore.setState({ viewPeriod: () => pending });
+    render(<><Head /><PlanCoverageChart plan={plan} /></>);
+    const opener = chartButton();
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    await waitFor(() => expect(opener).toBeDisabled());
+    expect(document.body).toHaveFocus();
+    await act(async () => { finish(); await pending; });
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+});
+
 describe("C6 · Escape y confirmaciones fuera de la vista", () => {
   it("con la confirmación en un panel oculto, Escape no la cancela y llega a `window`", () => {
     const plan = seed();
@@ -225,5 +260,24 @@ describe("C6 · Escape y confirmaciones fuera de la vista", () => {
       usePlanStore.setState({ plan: { ...plan, periods: plan.periods.filter((period) => period.id !== "P2") } });
     });
     expect(confirmGroup()).toBeNull();
+  });
+});
+
+describe("D2 · confirmación dentro de la consola colapsada (`inert`)", () => {
+  it("con la consola colapsada, Escape no cancela la confirmación y llega a `window`", () => {
+    const plan = seed();
+    const reached = vi.fn();
+    window.addEventListener("keydown", reached);
+    const { rerender } = render(<aside><PlanCoverageChart plan={plan} /></aside>);
+    fireEvent.click(chartButton());
+    rerender(<aside inert><PlanCoverageChart plan={plan} /></aside>);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(document.querySelector(".plan-confirm")).not.toBeNull();
+    expect(reached).toHaveBeenCalledTimes(1);
+    rerender(<aside><PlanCoverageChart plan={plan} /></aside>);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(confirmGroup()).toBeNull();
+    expect(reached).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", reached);
   });
 });

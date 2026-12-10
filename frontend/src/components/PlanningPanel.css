@@ -47,7 +47,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 11.5px;
-  color: var(--text-secondary);
+  color: var(--text-secondary); /* respaldo si el navegador no entiende `color-mix` */
+  color: color-mix(in srgb, var(--text-primary) 72%, var(--bg-color));
 }
 /* Avisos y arranque (arriba) y pie en línea (sin ranura): sin contenido no ocupan nada. */
 .plan-top { padding: 8px 14px; border-bottom: 1px solid var(--cs-divider); }
@@ -141,6 +142,7 @@
 /* `--danger` solo mide 4,39:1 sobre el fondo oscuro del pie; un 15 % de `--text-primary` da ≥ 4,8:1 en ambos temas. */
 .plan-error {
   font-size: 12px;
+  color: var(--danger); /* respaldo si el navegador no entiende `color-mix` */
   color: color-mix(in srgb, var(--danger) 85%, var(--text-primary));
   overflow-wrap: anywhere;
 }
