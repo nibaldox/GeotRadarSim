@@ -8,19 +8,31 @@ Export coverage analysis results to PDF reports, PNG images, and CSV data files 
 
 ### Requirement: PDF Report Export
 
-The system MUST generate a PDF report containing the 3D terrain visualization, radar placement details, and coverage statistics.
+The system MUST generate a technical PDF ("PDF técnico") for the active analysis containing the terrain mesh size, each
+radar's profile name, position and settings, the coverage summary and the shadow-zone summary. For geometric-v2 results
+it MUST add the useful-coverage and quality table. The PDF is a document for people: every label MUST be in Spanish.
 
 #### Scenario: Generate PDF report
 
 - GIVEN a coverage analysis has been completed
 - WHEN the user requests PDF export
-- THEN the system generates a PDF containing the 3D view snapshot, radar model name, position coordinates, total coverage percentage, and shadow zone summary
+- THEN the system generates a PDF titled "GeotRadarSim — Informe técnico de cobertura"
+- AND it states "Terreno: malla N × M celdas de X m", the radar profile name as the interface shows it, the position
+  coordinates, the summary table ("Indicador" / "Valor") and the shadow-zone table ("Zona" / "Celdas")
 
 #### Scenario: PDF with multiple radars
 
 - GIVEN multiple radars are placed with completed analysis
 - WHEN the user exports to PDF
-- THEN the report includes each radar's position and individual coverage data
+- THEN the report includes each radar's model name, position and settings under its number ("Radar n")
+
+#### Scenario: PDF without internal codes
+
+- GIVEN a completed analysis
+- WHEN the PDF is exported
+- THEN the text MUST NOT contain a terrain identifier, an analysis identifier (`los-job-…`), an internal radar identifier,
+  nor the labels "Terrain ID", "Analysis ID", "Terrain Epoch" or "Analysis Generation"
+- AND a radar profile that no longer exists in the catalog MUST be shown as "Sin datos", never as its identifier
 
 ### Requirement: Image Export
 
@@ -34,16 +46,39 @@ The system SHOULD export the current 3D viewport as a PNG image.
 
 ### Requirement: CSV Data Export
 
-The system SHOULD export terrain point coverage data as a CSV file.
+The system SHOULD export the per-cell coverage states of the active analysis as a CSV file. For geometric-v2 results the
+data columns are `row,col,state,incidence,projection,shadowed`; legacy results keep `row,col,state,quality,shadowed`.
+Column headers and per-cell values are a stable contract: the data header MUST NOT be renamed or translated.
 
 #### Scenario: Export coverage CSV
 
 - GIVEN a coverage analysis has been completed
 - WHEN the user requests data export
-- THEN the system generates a CSV with columns: x, y, z, visible, distance_from_radar, shadow_zone_id
+- THEN the system generates a CSV with the `#` metadata lines followed by the data header
+  `row,col,state,incidence,projection,shadowed` and one row per grid cell
+
+#### Scenario: CSV without internal codes
+
+- GIVEN a completed analysis
+- WHEN the CSV is exported
+- THEN the file MUST NOT contain the lines `# Terrain ID`, `# Analysis ID(s)` or `# Radar n ID`, nor a terrain,
+  analysis or radar identifier
+- AND every other `#` line, the data header and the cell values remain as before
 
 #### Scenario: CSV with no analysis data
 
 - GIVEN no coverage analysis has been run
 - WHEN the user attempts data export
 - THEN the system disables the export action with a message indicating analysis is required
+
+### Requirement: Export File Names
+
+The three exports of the analysis footer MUST be named with the local date and time of the export, in the same format as
+the meeting report, and MUST NOT contain the terrain identifier.
+
+#### Scenario: File names
+
+- GIVEN a completed analysis and the local time 2026-11-22 09:05
+- WHEN the user exports the PDF técnico, the CSV and the PNG
+- THEN the files are named `informe-tecnico-2026-11-22-0905.pdf`, `datos-cobertura-2026-11-22-0905.csv` and
+  `vista-terreno-2026-11-22-0905.png`

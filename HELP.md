@@ -246,13 +246,15 @@ While a period is pending, its states show **Sin terreno** and its figures are n
 
 | Button | Output |
 |---|---|
-| **PDF Report** | Summary metrics and shadow-zone information for the active compatible analysis; for current geometric-v2 results it adds a useful-coverage/quality table with the classification policy and provenance |
-| **CSV Data** | Per-cell `row,col,state,incidence,projection,shadowed` values (geometric-v2; legacy results keep `row,col,state,quality,shadowed`) plus analysis metadata and the quality-report header |
-| **Image (PNG)** | Screenshot of the current 3D canvas |
+| **PDF técnico** (`informe-tecnico-YYYY-MM-DD-HHMM.pdf`) | Spanish-language document: terrain mesh size, radar profile name, position and settings, summary metrics and shadow-zone information for the active compatible analysis; for current geometric-v2 results it adds a useful-coverage/quality table with the classification policy and provenance |
+| **CSV** (`datos-cobertura-YYYY-MM-DD-HHMM.csv`) | Per-cell `row,col,state,incidence,projection,shadowed` values (geometric-v2; legacy results keep `row,col,state,quality,shadowed`) plus analysis metadata and the quality-report header |
+| **PNG** (`vista-terreno-YYYY-MM-DD-HHMM.png`) | Screenshot of the current 3D canvas |
+
+File names carry the local date and time of the export. Neither the PDF nor the CSV prints internal codes: no terrain id, no analysis ids and no radar ids. The PDF shows the radar profile by the name the interface shows; the CSV keeps its `# Radar n Model` line (the profile identifier), the terrain epoch and the analysis generation, and the column headers and per-cell values are unchanged.
 
 The export controls (in the footer of the **Análisis** tab) are enabled when a compatible active analysis is available. A CSV quality value is a geometric display score, not a signal measurement.
 
-For geometric-v2 results the export click captures a quality-report context (metric identity, band thresholds, shared target and summary) that the export engine verifies again against the exact snapshot and result before writing; every reported number is re-derived from the exported result, and a context that does not match is rejected instead of being reported. Without a verified context (legacy results) the report is generated without the quality section rather than inventing one. The quality header states the thresholds as provisional (no certified accuracy), the Float32 classification precision, and the provenance (terrain id/epoch, analysis ids, quality model). CSV per-cell `incidence`/`projection` values are Float32 round-trip tokens written only for `VISIBLE` cells with a measured index (a measured zero prints `0`; blank means not visible or no index), so per-cell rows reproduce the summary band counts exactly.
+For geometric-v2 results the export click captures a quality-report context (metric identity, band thresholds, shared target and summary) that the export engine verifies again against the exact snapshot and result before writing; every reported number is re-derived from the exported result, and a context that does not match is rejected instead of being reported. Without a verified context (legacy results) the report is generated without the quality section rather than inventing one. The quality header states the thresholds as provisional (no certified accuracy), the Float32 classification precision, and the provenance (the quality model; the CSV also states the terrain epoch and the analysis generation). CSV per-cell `incidence`/`projection` values are Float32 round-trip tokens written only for `VISIBLE` cells with a measured index (a measured zero prints `0`; blank means not visible or no index), so per-cell rows reproduce the summary band counts exactly.
 
 ---
 
@@ -277,7 +279,7 @@ For geometric-v2 results the export click captures a quality-report context (met
 - If coverage is `0%`, candidate cells exist but none are classified `VISIBLE`. If coverage displays no data, there were no `VISIBLE`, `SHADOW`, or `UNKNOWN_RAY` candidate samples (for example, all cells may be out of range/FOV or have no terrain data).
 - A missing terrain segment along a ray becomes `UNKNOWN_RAY`, not a confirmed shadow or visibility result.
 - If azimuth appears unexpected, check both azimuth center and aperture and remember that the app's local defaults are not manufacturer-validated settings.
-- If PDF/CSV buttons are disabled, run a valid analysis on the currently loaded terrain first.
+- If the PDF técnico/CSV/PNG buttons are disabled, run a valid analysis on the currently loaded terrain first.
 
 ---
 

@@ -257,9 +257,16 @@ el análisis activo compatible.
   radar): cada zona toma la mejor incidencia entre los radares que la ven, o la media cuadrática de sus proyecciones,
   igual que la combinación de la app, así que su área útil es la de la unión. El **Título del informe**,
   opcional, aparece en la portada. Sus cifras coinciden con las de la interfaz.
-- **PDF técnico** y **CSV**: llevan la misma política de clasificación y procedencia que el resumen en pantalla:
-  umbrales marcados como provisionales (sin precisión certificada), la precisión de clasificación Float32, la
-  métrica, el modelo de calidad `geometric-v2`, el id y la época del terreno y los ids de los análisis.
+- **PDF técnico** (`informe-tecnico-AAAA-MM-DD-HHMM.pdf`) y **CSV** (`datos-cobertura-AAAA-MM-DD-HHMM.csv`): llevan
+  la misma política de clasificación y procedencia que el resumen en pantalla: umbrales marcados como provisionales
+  (sin precisión certificada), la precisión de clasificación Float32, la métrica y el modelo de calidad
+  `geometric-v2`. El nombre de archivo lleva la fecha y la hora locales de la exportación.
+  - Ninguno de los dos imprime códigos internos: ni el id del terreno, ni los ids de los análisis, ni los ids de los
+    radares. El PDF está en español: indica el tamaño de la malla del terreno («Terreno: malla N × M celdas de X m»)
+    y, por radar, el nombre del perfil tal como lo muestra la interfaz, la posición y los ajustes; sus tablas son
+    «Indicador» / «Valor» y «Zona» / «Celdas». El CSV conserva el resto de sus líneas `#` (incluidas la época del
+    terreno, la generación del análisis y `# Radar n Model`), así como las cabeceras de columnas y los valores por
+    celda, que no cambian.
   - En resultados geometric-v2, las columnas por celda del CSV son `row,col,state,incidence,projection,shadowed` (los
     resultados antiguos mantienen `row,col,state,quality,shadowed`). `incidence` y `projection` se escriben solo para
     celdas `VISIBLE` con índice medido, como tokens Float32 de ida y vuelta (el decimal más corto que vuelve al mismo
@@ -269,7 +276,7 @@ el análisis activo compatible.
     con la instantánea y el resultado exportados; cada cifra se vuelve a derivar del resultado exportado, y un contexto
     que no coincide se rechaza. Los resultados antiguos o sin versión se exportan sin informe de calidad, en lugar de
     inventarlo.
-- **PNG**: una captura de la vista 3D actual.
+- **PNG** (`vista-terreno-AAAA-MM-DD-HHMM.png`): una captura de la vista 3D actual.
 
 ## Perfiles de radar incluidos
 

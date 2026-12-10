@@ -257,9 +257,15 @@ them use the active compatible analysis.
   the per-radar maps): each area takes the best incidence among the radars that see it, or the root mean square of
   their projections, exactly as the app combines them, so its useful area equals the union's. An
   optional **Título del informe** (report title) is printed on the cover. Its figures match the interface.
-- **PDF técnico** (technical PDF) and **CSV** — carry the same classification policy and provenance as the on-screen
-  summary: thresholds marked provisional (no certified accuracy), the Float32 classification precision, the metric,
-  the quality model `geometric-v2`, the terrain id/epoch and the analysis ids.
+- **PDF técnico** (technical PDF, `informe-tecnico-YYYY-MM-DD-HHMM.pdf`) and **CSV**
+  (`datos-cobertura-YYYY-MM-DD-HHMM.csv`) — carry the same classification policy and provenance as the on-screen
+  summary: thresholds marked provisional (no certified accuracy), the Float32 classification precision, the metric and
+  the quality model `geometric-v2`. File names carry the local date and time of the export.
+  - Neither prints internal codes: no terrain id, no analysis ids and no radar ids. The PDF is in Spanish: it states
+    the terrain mesh size ("Terreno: malla N × M celdas de X m") and, per radar, the profile name as the interface
+    shows it, the position and the settings; its tables are "Indicador" / "Valor" and "Zona" / "Celdas". The CSV keeps
+    its other `#` lines (including the terrain epoch, the analysis generation and `# Radar n Model`), and its column
+    headers and per-cell values do not change.
   - For geometric-v2 results the CSV per-cell columns are `row,col,state,incidence,projection,shadowed` (legacy
     results keep `row,col,state,quality,shadowed`). `incidence` / `projection` are written only for `VISIBLE` cells
     with a measured index, as Float32 round-trip tokens (the shortest decimal that parses back to the same Float32; a
@@ -268,7 +274,7 @@ them use the active compatible analysis.
   - The quality report is added only from a context captured at the export click that still matches the exported
     snapshot and result; every number is re-derived from the exported result, and a context that does not match is
     rejected. Legacy or unversioned results export without a quality report rather than inventing one.
-- **PNG** — a capture of the current 3D view.
+- **PNG** (`vista-terreno-YYYY-MM-DD-HHMM.png`) — a capture of the current 3D view.
 
 ## Bundled radar profiles
 
