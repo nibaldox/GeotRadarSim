@@ -387,7 +387,7 @@ describe("carreras de la evaluación", () => {
   it("cambiar de período durante una evaluación descarta la corrida anterior", async () => {
     seed(2);
     const first = store().evaluatePeriod("P1");
-    const second = store().selectPeriod("P2");
+    const second = store().evaluatePeriod("P2");
     expect(FakeWorker.instances).toHaveLength(2);
     expect(FakeWorker.instances[0]!.terminated).toBe(true);
     expect(store().evaluation).toMatchObject({ status: "running", periodId: "P2" });
@@ -395,7 +395,6 @@ describe("carreras de la evaluación", () => {
     FakeWorker.instances[1]!.finish();
     await Promise.all([first, second]);
     expect([...store().results.keys()]).toEqual(["P2"]);
-    expect(store().selectedPeriodId).toBe("P2");
   });
 
   it("cancelEvaluation deja idle sin cifras parciales", async () => {

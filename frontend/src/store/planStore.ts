@@ -130,13 +130,23 @@ let planInstance = 0;
 let loadSequence = 0;
 let viewSeq = 0;
 /**
- * Cola de la corrida dueña de `evaluateAll`: solo los períodos que aún no empezaron; `removePeriod` los saca de
- * aquí.
+ * Cola de la corrida viva del canal de evaluación: solo los períodos que aún no empezaron; `removePeriod` los saca de
+ * aquí. `done` es la promesa de la corrida: quien se suma a ella la devuelve en vez de reiniciar el canal.
+ * `several`: la corrida cuenta períodos (`total`) y no equipos.
  */
-let runQueue: {
+interface RunQueue {
   token: number;
   pending: PlanPeriodId[];
-} | null = null;
+  several: boolean;
+  done: Promise<void>;
+}
+let runQueue: RunQueue | null = null;
+
+/** `command`: orden del usuario (informa errores). `auto`: de fondo (ver o seleccionar un período; sin errores). */
+type EvaluateMode = "command" | "auto";
+
+/** Corrida viva: la dueña del canal, que ninguna otra corrida, cancelación ni plan nuevo ha vencido. */
+const liveRun = (): RunQueue | null => (runQueue !== null && runQueue.token === evalToken ? runQueue : null);
 
 /**
  * Posiciones fijas del plan de ejemplo, medidas sobre los assets reales (las fija `planStore.test.ts`).
@@ -371,34 +381,53 @@ export const usePlanStore = create<PlanState>((set, get) => {
     return true;
   };
 
-  /** Evalúa los períodos dados, en orden y de a uno (una sola corrida activa en el canal). */
-  const evaluate = async (ids: readonly PlanPeriodId[], silent: boolean): Promise<void> => {
+  /** Períodos de `ids` sin cifra vigente; solo en modo `command` se informa de los que no se pueden calcular. */
+  const withoutFigure = (ids: readonly PlanPeriodId[], mode: EvaluateMode): PlanPeriodId[] => {
     const todo: PlanPeriodId[] = [];
     for (const id of ids) {
       const state = get();
       const period = state.plan?.periods.find((p) => p.id === id);
       if (!state.plan || !period) {
-        if (!silent) fail("Período inexistente.");
+        if (mode === "command") fail("Período inexistente.");
       } else if (!state.terrains.has(id)) {
-        if (!silent) fail(`Carga el terreno de ${quote(period.name)} para calcularlo.`);
+        if (mode === "command") fail(`Carga el terreno de ${quote(period.name)} para calcularlo.`);
       } else {
         const key = planEvaluationKey(id);
         if (key === null || state.results.get(id)?.evaluationKey !== key) todo.push(id);
       }
     }
-    if (todo.length === 0) return;
-    const gen = generation;
-    const token = ++evalToken;
+    return todo;
+  };
+
+  /**
+   * Suma `todo` a la corrida viva y devuelve su promesa; null si no hay corrida viva o, en modo `command`, si traería
+   * períodos que la corrida no cubre (entonces el comando la reemplaza, como siempre).
+   */
+  const joinLiveRun = (todo: readonly PlanPeriodId[], mode: EvaluateMode): Promise<void> | null => {
+    const live = liveRun();
+    if (!live) return null;
+    const current = get().evaluation.periodId;
+    const added: PlanPeriodId[] = [];
+    for (const id of todo) {
+      if (id !== current && !live.pending.includes(id) && !added.includes(id)) added.push(id);
+    }
+    if (mode === "command" && added.length > 0) return null;
+    live.pending.push(...added);
+    const { evaluation } = get();
+    if (added.length > 0 && live.several && evaluation.total > 0) {
+      set({ evaluation: { ...evaluation, total: evaluation.total + added.length } });
+    }
+    return live.done;
+  };
+
+  /** Recorre la cola de la corrida `queue` empezando por `first`; deja siempre un estado terminal. */
+  const runEvaluation = async (queue: RunQueue, first: PlanPeriodId, gen: number): Promise<void> => {
+    const { token, several } = queue;
     const stale = (): boolean => token !== evalToken || gen !== generation;
     const runId = `plan-eval-${token}`;
-    const several = todo.length > 1;
-    const queue = { token, pending: todo.slice(1) };
-    runQueue = queue;
-    set({ evaluation: { status: "running", runId, done: 0, total: several ? todo.length : 0, periodId: todo[0]!,
-      message: null }, error: null });
     let completed = 0;
     try {
-      for (let id: PlanPeriodId | undefined = todo[0]; id !== undefined; id = queue.pending.shift()) {
+      for (let id: PlanPeriodId | undefined = first; id !== undefined; id = queue.pending.shift()) {
         const { plan, terrains } = get();
         const terrain = terrains.get(id);
         const period = plan?.periods.find((p) => p.id === id);
@@ -438,6 +467,26 @@ export const usePlanStore = create<PlanState>((set, get) => {
       // Toda salida de la corrida dueña deja un estado terminal: nunca `running` tras resolverse la promesa.
       if (!stale() && get().evaluation.status === "running") set({ evaluation: IDLE });
     }
+  };
+
+  /**
+   * Evalúa los períodos dados, en orden y de a uno (una sola corrida activa en el canal). Con una corrida viva,
+   * `auto` se suma a ella; `command` también si no trae nada que la corrida no cubra. Si no, empieza una nueva.
+   */
+  const evaluate = (ids: readonly PlanPeriodId[], mode: EvaluateMode): Promise<void> => {
+    const todo = withoutFigure(ids, mode);
+    if (todo.length === 0) return Promise.resolve();
+    const joined = joinLiveRun(todo, mode);
+    if (joined) return joined;
+    const gen = generation;
+    const token = ++evalToken;
+    const several = todo.length > 1;
+    const queue: RunQueue = { token, pending: todo.slice(1), several, done: Promise.resolve() };
+    runQueue = queue;
+    set({ evaluation: { status: "running", runId: `plan-eval-${token}`, done: 0, total: several ? todo.length : 0,
+      periodId: todo[0]!, message: null }, error: null });
+    queue.done = runEvaluation(queue, todo[0]!, gen);
+    return queue.done;
   };
 
   /** §6.4: acepta o rechaza el terreno que entrega el usuario (o un SAMPLE) frente a lo archivado. */
@@ -609,7 +658,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         if (!current()) return;
         if (get().viewed === null) viewError = get().error;
       }
-      await evaluate(["P1"], false);
+      await evaluate(["P1"], "command");
       // `evaluate` limpia el error al empezar: si falló la vista y la evaluación no trajo uno propio, el de la vista queda.
       if (viewError !== null && current() && get().error === null) set({ error: viewError });
     },
@@ -889,7 +938,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         return Promise.resolve();
       }
       set({ selectedPeriodId: id, error: null });
-      return evaluate([id], true);
+      return evaluate([id], "auto");
     },
 
     viewPeriod: async (id) => {
@@ -915,6 +964,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
           periodId: id, terrainKey: { ...outcome.terrainKey }, revision: terrain.key.epoch,
         };
         set({ viewed: shown, error: null });
+        // La cifra del período se calcula con la misma evaluación que «Calcular»; la cobertura del visor no la espera.
+        void evaluate([id], "auto");
       } else {
         set({
           viewed: null,
@@ -924,8 +975,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
       }
     },
 
-    evaluatePeriod: (id) => evaluate([id], false),
-    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], false),
+    evaluatePeriod: (id) => evaluate([id], "command"),
+    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], "command"),
     cancelEvaluation: () => {
       evalToken++;
       cancelPlanEvaluation();
