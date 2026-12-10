@@ -159,12 +159,28 @@ modelo de propagación ni una calidad de radar validada.
 
 ## Plan de radares por períodos del rajo
 
-La sección plegable **Planificación** planifica dónde va cada radar a medida que se excava el rajo. Un **período** es una
+La pestaña **Plan** de la consola planifica dónde va cada radar a medida que se excava el rajo. Un **período** es una
 topografía del mismo rajo, con un nombre (hasta 60 caracteres), una fecha opcional y un terreno; un plan admite hasta 10
 períodos y 8 radares (**Equipo n**, una identidad estable entre períodos). Todos los períodos comparten una resolución de
 grilla y un marco local de coordenadas; la aplicación no reproyecta los terrenos. Es una ayuda geométrica de ubicación,
 no un plan minero: no programa la excavación, no modela bancos ni estabilidad de taludes, y no calcula señal, SNR ni
 probabilidad de detección. Las topografías de los períodos futuros son supuestos de quien las prepara.
+
+### La pestaña Plan
+
+La barra lateral tiene dos pestañas, **Análisis** y **Plan**; la pestaña se recuerda y un punto verde en **Plan** marca
+un plan abierto. El pie fijo sigue a la pestaña: los exportes del análisis en **Análisis**; **Calcular todos**, **PDF
+del plan** y **CSV del plan** en **Plan** (con la alerta del plan y el avance del cálculo). **Guardar plan** y **Abrir
+plan** son los íconos de la parte superior de la pestaña. Con un plan abierto, la pestaña tiene cuatro secciones:
+**Cobertura por período**, **Períodos**, **Equipos** y **Ajustes del plan** (el **Umbral de minado (m)**, plegada por
+omisión).
+
+El gráfico **Cobertura por período** tiene una barra por período con la cobertura útil de la red. Las barras parten
+desde cero (la más alta es el período con más cobertura) y cada cifra usa el mismo redondeo que la fila del período.
+Un período con terreno sin calcular dice **Sin calcular**; uno sin terreno dice **Sin terreno**. Un clic en una barra
+muestra ese período en el visor, con la misma confirmación que la barra de períodos cuando el historial tiene
+entradas. Dos saltos unen las pestañas: un período de la barra sobre el visor lleva a **Plan**, y **Sugerir ubicación**
+lleva a **Análisis**.
 
 ### Plan de ejemplo
 
@@ -186,13 +202,13 @@ Una cifra que no coincide con la configuración vigente dice **Sin calcular**.
 
 ### Qué produce
 
-- **Calcular todos** calcula cada período con terreno cuyas cifras faltan o están desactualizadas, en un canal propio:
-  no cambia el historial, el terreno activo ni el visor.
-- Al hacer clic en un período se ve en el visor. Eso hace de su terreno el terreno activo, así que borra el historial,
-  la posición del radar, los radares desplegados y el área dibujada en el visor (la aplicación pregunta antes si el
-  historial tiene entradas que no corresponden al período). Luego se calcula y se pinta la cobertura de sus radares
-  operativos. **Analizar en el visor** ejecuta el análisis normal de cada radar operativo de ese período; cada resultado
-  entra al historial como **R n**.
+- **Calcular todos** (pie de la pestaña **Plan**) calcula cada período con terreno cuyas cifras faltan o están
+  desactualizadas, en un canal propio: no cambia el historial, el terreno activo ni el visor.
+- Al hacer clic en un período (o en una barra del gráfico) se ve en el visor. Eso hace de su terreno el terreno activo,
+  así que borra el historial, la posición del radar, los radares desplegados y el área dibujada en el visor (la
+  aplicación pregunta antes si el historial tiene entradas que no corresponden al período). Luego se calcula y se pinta
+  la cobertura de sus radares operativos. **Analizar en el visor** ejecuta el análisis normal de cada radar operativo de
+  ese período; cada resultado entra al historial como **R n**.
 - **PDF del plan** crea `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: una portada, la carta Gantt, una línea de tiempo de
   instalaciones y reubicaciones, una página de mapa por período con sus cifras, y un anexo con definiciones y límites.
   Es de uso interno y contiene coordenadas de ubicación.
@@ -232,7 +248,8 @@ eje de tiempo va a escala cuando todos los períodos tienen fecha y con espaciad
 
 El informe para reunión incluye el tiempo por radar y de la red; indica si el arco corresponde al área a monitorear o a todo lo visible, según el alcance efectivo del cálculo. Las filas de metadatos del CSV incluyen tiempo congelado, origen, barrido de fábrica, arco de pared, segundos y alcance, además del tiempo de red con varios radares. Un análisis sin tiempo congelado no agrega filas de escaneo. El PDF técnico no cambia.
 
-Los exportes están al pie de la barra lateral y usan el análisis activo compatible.
+Los exportes están al pie de la pestaña **Análisis** (la pestaña **Plan** tiene su propio pie, descrito arriba) y usan
+el análisis activo compatible.
 
 - **Informe para reunión**: un PDF con portada 3D, una tabla de radares con coordenadas, un mapa por radar y un mapa
   consolidado que distingue las zonas vistas por un solo radar de las vistas por dos o más. Con dos o más radares

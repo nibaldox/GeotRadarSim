@@ -160,12 +160,27 @@ propagation model or validated radar quality.
 
 ## Radar plan by pit periods
 
-The collapsible **Planificación** (planning) section plans where each radar goes as the pit is excavated. A **period**
+The **Plan** tab of the console plans where each radar goes as the pit is excavated. A **period**
 is one topography of the same pit, with a name (up to 60 characters), an optional date and one terrain; a plan holds up
 to 10 periods and 8 radars (**Equipo n**, a stable identity across periods). All periods share one grid resolution and
 one local coordinate frame; the app does not reproject terrains. It is a geometric aid for placement, not a mine plan:
 it does not schedule excavation, model benches or slope stability, and it does not calculate signal, SNR or detection
 probability. The topographies of future periods are assumptions made by whoever prepares them.
+
+### The Plan tab
+
+The sidebar has two tabs, **Análisis** and **Plan**; the tab is remembered and a green dot on **Plan** marks an open
+plan. The fixed footer follows the tab: the analysis exports in **Análisis**; **Calcular todos**, **PDF del plan** and
+**CSV del plan** in **Plan** (with the plan's alert and calculation progress). **Guardar plan** and **Abrir plan** are
+the icons at the top of the tab. With a plan open the tab has four sections: **Cobertura por período**, **Períodos**,
+**Equipos** and **Ajustes del plan** (the **Umbral de minado (m)**, collapsed by default).
+
+The **Cobertura por período** chart has one bar per period with the network's useful coverage. The bars start at zero
+(the tallest is the period with the most coverage) and each figure uses the same rounding as the period row. A period
+with a terrain that is not calculated reads **Sin calcular**; one without a terrain reads **Sin terreno**. A click on a
+bar shows that period in the viewer, with the same confirmation as the period bar when the history has entries. Two
+jumps link the tabs: a period of the bar above the viewer leads to **Plan**, and **Sugerir ubicación** leads to
+**Análisis**.
 
 ### Example plan
 
@@ -187,13 +202,13 @@ as `red x %`. A figure that does not match the current configuration reads **Sin
 
 ### What it produces
 
-- **Calcular todos** (compute all) calculates every period with a terrain whose figures are missing or outdated, on a
-  channel of its own: it does not change the history, the active terrain or the viewer.
-- Clicking a period shows it in the viewer. That makes its terrain the active terrain, so it clears the history, the
-  radar position, the deployed radars and the area drawn in the viewer (the app asks first when the history has
-  entries that do not match the period). The operational radars' coverage is then calculated and painted.
-  **Analizar en el visor** (analyse in the viewer) runs the normal analysis of each operational radar of that period;
-  each result enters the history as **R n**.
+- **Calcular todos** (compute all; footer of the **Plan** tab) calculates every period with a terrain whose figures are
+  missing or outdated, on a channel of its own: it does not change the history, the active terrain or the viewer.
+- Clicking a period (or a bar of the chart) shows it in the viewer. That makes its terrain the active terrain, so it
+  clears the history, the radar position, the deployed radars and the area drawn in the viewer (the app asks first when
+  the history has entries that do not match the period). The operational radars' coverage is then calculated and
+  painted. **Analizar en el visor** (analyse in the viewer) runs the normal analysis of each operational radar of that
+  period; each result enters the history as **R n**.
 - **PDF del plan** creates `plan-monitoreo-AAAA-MM-DD-HHMM.pdf`: a title page, the Gantt chart, a timeline of
   installations and relocations, one map page per period with its figures, and an annex with definitions and limits.
   It is for internal use and contains location coordinates.
@@ -233,7 +248,8 @@ date; the time axis is to scale when every period has a date and evenly spaced o
 
 The meeting report includes scan time per radar and for the network and states whether the arc covers the monitoring area or everything visible, according to the effective calculation scope; CSV metadata rows include the frozen time, origin, factory sweep, wall arc, wall seconds and scope, plus network seconds for multiple radars. An analysis with no frozen scan time adds no scan rows. The technical PDF is unchanged.
 
-The footer of the sidebar holds the exports. All of them use the active compatible analysis.
+The footer of the **Análisis** tab holds the exports (the **Plan** tab has its own footer, described above). All of
+them use the active compatible analysis.
 
 - **Informe para reunión** (meeting report) — a PDF with a 3D cover, a radar table with coordinates, a map for each
   radar and a consolidated map that separates areas seen by only one radar from areas seen by two or more. With two

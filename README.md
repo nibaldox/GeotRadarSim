@@ -70,7 +70,7 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 3. Read the coverage: the colours on the terrain, the figures bar above the viewer and **Resultados** (results).
 4. Pick the **Área a monitorear** (area to monitor) tool, click around a wall and double-click to close the area.
 5. Open **Sugerir ubicación** and press **Calcular sugerencia** (compute suggestion).
-6. Press **Informe para reunión** at the bottom of the sidebar to download the PDF.
+6. Press **Informe para reunión** at the bottom of the **Análisis** tab of the sidebar to download the PDF.
 
 To use your own topography, load a DXF or STL file with **Cargar STL / DXF** (load STL / DXF). The limit is 400 MB, the
 dialog suggests a resolution that fits, and a binary STL is read faster than an ASCII one.
@@ -80,20 +80,22 @@ dialog suggests a resolution that fits, and a binary STL is read faster than an 
 The plan compares up to ten topographies of the same pit (periods) and shows when a radar position stops being usable.
 It is a placement aid, not a mine plan: it does not schedule excavation or calculate signal.
 
-1. Open the app, expand **Planificación** (planning) in the sidebar and press **Plan de ejemplo** (example plan). It loads
-   nine synthetic periods, from «Actual» (the first day of the current month) to «Año 5» (five years later), and two radars,
-   «Equipo 1» and «Equipo 2».
-2. Press **Calcular todos** (compute all). Each period row shows its operational radars and the network's useful coverage
-   (`red x %`).
-3. Click a period, or a button of the bar at the bottom of the viewer, to view it: the viewer paints the coverage
-   of its operational radars. In the earlier periods, the detail of «Equipo 1» warns «Se mina en Año 1» (mined in Año 1).
+1. Open the app, open the **Plan** tab of the sidebar (next to **Análisis**) and press **Plan de ejemplo** (example
+   plan). It loads nine synthetic periods, from «Actual» (the first day of the current month) to «Año 5» (five years
+   later), and two radars, «Equipo 1» and «Equipo 2».
+2. Press **Calcular todos** (compute all) in the footer of the tab. Each period row shows its operational radars and
+   the network's useful coverage (`red x %`), and the **Cobertura por período** (coverage by period) chart draws one
+   bar per period with that coverage.
+3. Click a period, a bar of the chart, or a button of the bar at the bottom of the viewer, to view it: the viewer paints
+   the coverage of its operational radars. In the earlier periods, the detail of «Equipo 1» warns «Se mina en Año 1»
+   (mined in Año 1).
 4. In the detail of the period in view, press **Analizar en el visor** (analyse in the viewer). Each operational radar
    enters the history as **R n**.
-5. Press **PDF del plan** (plan PDF) to download the «Plan de monitoreo». **CSV del plan** and **Guardar plan** (save plan, an
-   editable JSON) are next to it.
+5. Press **PDF del plan** (plan PDF) to download the «Plan de monitoreo». **CSV del plan** is next to it in the footer;
+   **Guardar plan** (save plan, an editable JSON) and **Abrir plan** (open plan) are the icons at the top of the tab.
 
 <p align="center">
-  <img src="./docs/readme/plan-periods.png" width="100%" alt="The «Planificación» section with the example plan: nine periods from «Actual» to «Año 5», each row with its operational radars and the network's useful coverage, and the two radars «Equipo 1» and «Equipo 2» with their state. The 3D viewer shows the synthetic pit painted by incidence with the two radar markers, and the period bar along its bottom edge.">
+  <img src="./docs/readme/plan-periods.png" width="100%" alt="The «Plan» tab of the console with the example plan calculated (9 of 9): the «Cobertura por período» chart with one bar per period from «Actual» to «Año 5», each with the network's useful coverage and «Año 1» highlighted; the «Períodos» list with its nine rows, «Equipos» and «Ajustes del plan» collapsed, and the footer with «Calcular todos», «PDF del plan» and «CSV del plan». The 3D viewer shows the synthetic pit in «Año 1» painted by incidence with two radar markers (colored spheres with a post, not plan pins), the figures bar on top and the period bar along its bottom edge.">
 </p>
 
 <p align="center">

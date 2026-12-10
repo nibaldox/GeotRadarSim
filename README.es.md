@@ -70,7 +70,7 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 3. Lee la cobertura: los colores del terreno, la barra de cifras sobre el visor y **Resultados**.
 4. Activa la herramienta **Área a monitorear**, haz clic alrededor de una pared y cierra el área con doble clic.
 5. Abre **Sugerir ubicación** y presiona **Calcular sugerencia**.
-6. Presiona **Informe para reunión**, al pie de la barra lateral, para descargar el PDF.
+6. Presiona **Informe para reunión**, al pie de la pestaña **Análisis** de la barra lateral, para descargar el PDF.
 
 Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**. El tope es de 400 MB, el diálogo
 sugiere una resolución que cabe y un STL binario se lee más rápido que uno ASCII.
@@ -80,20 +80,22 @@ sugiere una resolución que cabe y un STL binario se lee más rápido que uno AS
 El plan compara hasta diez topografías del mismo rajo (períodos) y muestra cuándo una posición de radar deja de servir.
 Es una ayuda de ubicación, no un plan minero: no programa la excavación ni calcula señal.
 
-1. Abre la aplicación, despliega **Planificación** en la barra lateral y presiona **Plan de ejemplo**. Carga nueve
-   períodos sintéticos, desde «Actual» (el primer día del mes en curso) hasta «Año 5» (cinco años después), y dos
-   radares, «Equipo 1» y «Equipo 2».
-2. Presiona **Calcular todos**. Cada fila de período muestra sus radares operativos y la cobertura útil de la red
-   (`red x %`).
-3. Haz clic en un período, o en un botón de la barra al pie del visor, para verlo: el visor pinta la cobertura de sus
-   radares operativos. En los períodos anteriores, el detalle de «Equipo 1» avisa «Se mina en Año 1».
+1. Abre la aplicación, abre la pestaña **Plan** de la barra lateral (junto a **Análisis**) y presiona **Plan de
+   ejemplo**. Carga nueve períodos sintéticos, desde «Actual» (el primer día del mes en curso) hasta «Año 5» (cinco años
+   después), y dos radares, «Equipo 1» y «Equipo 2».
+2. Presiona **Calcular todos**, en el pie de la pestaña. Cada fila de período muestra sus radares operativos y la
+   cobertura útil de la red (`red x %`), y el gráfico **Cobertura por período** dibuja una barra por período con esa
+   cobertura.
+3. Haz clic en un período, en una barra del gráfico o en un botón de la barra al pie del visor, para verlo: el visor
+   pinta la cobertura de sus radares operativos. En los períodos anteriores, el detalle de «Equipo 1» avisa «Se mina en
+   Año 1».
 4. En el detalle del período que estás viendo, presiona **Analizar en el visor**. Cada radar operativo entra al
    historial como **R n**.
-5. Presiona **PDF del plan** para descargar el «Plan de monitoreo». Al lado están **CSV del plan** y **Guardar plan**
-   (un JSON editable).
+5. Presiona **PDF del plan** para descargar el «Plan de monitoreo». Al lado, en el pie, está **CSV del plan**;
+   **Guardar plan** (un JSON editable) y **Abrir plan** son los íconos de la parte superior de la pestaña.
 
 <p align="center">
-  <img src="./docs/readme/plan-periods.png" width="100%" alt="La sección «Planificación» con el plan de ejemplo: nueve períodos desde «Actual» hasta «Año 5», cada fila con sus radares operativos y la cobertura útil de la red, y los dos radares «Equipo 1» y «Equipo 2» con su estado. El visor 3D muestra el rajo sintético pintado por incidencia con los dos marcadores de radar, y la barra de períodos al borde inferior.">
+  <img src="./docs/readme/plan-periods.png" width="100%" alt="La pestaña «Plan» de la consola con el plan de ejemplo calculado (9 de 9): el gráfico «Cobertura por período» con una barra por período desde «Actual» hasta «Año 5», cada una con la cobertura útil de la red y «Año 1» resaltado; la lista «Períodos» con sus nueve filas, «Equipos» y «Ajustes del plan» plegados, y el pie con «Calcular todos», «PDF del plan» y «CSV del plan». El visor 3D muestra el rajo sintético en «Año 1» pintado por incidencia con dos marcadores de radar (esferas de color con poste, no los pines del plan), la barra de cifras arriba y la barra de períodos al borde inferior.">
 </p>
 
 <p align="center">
