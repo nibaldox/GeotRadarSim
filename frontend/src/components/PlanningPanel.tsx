@@ -125,8 +125,10 @@ function readText(file: File): Promise<string> {
 }
 /**
  * Lleva al usuario a la sección «Sugerir ubicación»: muestra la pestaña «Análisis», abre la sección si está plegada (en
- * el mismo clic: `click()` funciona aunque el panel siga oculto) y la deja a la vista. El desplazamiento espera un
- * cuadro, hasta que la pestaña se muestre: App restaura el desplazamiento de cada pestaña al cambiar y lo pisaría.
+ * el mismo clic: `click()` funciona aunque el panel siga oculto) y la deja a la vista. El desplazamiento y el foco
+ * esperan un cuadro, hasta que la pestaña se muestre: App restaura el desplazamiento de cada pestaña al cambiar y lo
+ * pisaría. El foco va al encabezado de «Sugerir» (el botón pulsado queda en el panel que se oculta); si queda bajo la
+ * fila de pestañas o el pie fijos, App lo corrige al recibirlo.
  */
 function openSuggestSection(): void {
   showSidebarTab("analisis");
@@ -135,24 +137,8 @@ function openSuggestSection(): void {
   if (toggle && toggle.getAttribute("aria-expanded") === "false") toggle.click();
   requestAnimationFrame(() => {
     host?.scrollIntoView?.({ block: "nearest" });
-    if (toggle) revealBelowStickyBars(toggle);
+    toggle?.focus({ preventScroll: true });
   });
-}
-
-/**
- * `scrollIntoView` cuenta toda la barra como área visible, pero la fila de pestañas (arriba) y el pie (abajo) son fijos y
- * tapan parte: si el encabezado quedó bajo alguno, se corrige el desplazamiento de la barra para dejarlo a la vista.
- */
-function revealBelowStickyBars(header: HTMLElement): void {
-  const aside = header.closest<HTMLElement>("aside");
-  const tabs = aside?.querySelector(".sidebar-tabs");
-  const footer = aside?.querySelector(".sidebar-footer");
-  if (!aside || !tabs || !footer) return;
-  const box = header.getBoundingClientRect();
-  const top = tabs.getBoundingClientRect().bottom;
-  const bottom = footer.getBoundingClientRect().top;
-  if (box.top < top) aside.scrollTop -= top - box.top;
-  else if (box.bottom > bottom) aside.scrollTop += box.bottom - bottom;
 }
 
 // ---- Piezas pequeñas ----

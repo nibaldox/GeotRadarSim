@@ -13,6 +13,15 @@ import { useSidebarTabStore } from "../store/sidebarTabStore";
 import { createPlanPeriodTerrain } from "../utils/planCalc";
 import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanRadar } from "../types/plan";
 
+/** Texto de `PlanningPanel.tsx` (para afirmar lo que ya no contiene). */
+async function readPlanningSource(): Promise<string> {
+  const fsName = "node:fs";
+  const fs = await import(/* @vite-ignore */ fsName) as { readFileSync(path: string, encoding: string): string };
+  const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+  return fs.readFileSync(`${cwd}/src/components/PlanningPanel.tsx`, "utf8");
+}
+const planningSource = await readPlanningSource();
+
 const OVERRIDES = { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null };
 const PARAMS: PlanRadar["params"] = {
   modelId: "groundprobe-ssr-fx", modelName: "GroundProbe SSR-FX", overrides: OVERRIDES, scan: null,
@@ -303,31 +312,28 @@ describe("PlanningPanel en la pestaña Plan: «Sugerir ubicación»", () => {
     expect(scroll.mock.contexts[0]).toBe(document.querySelector('[data-section="suggest"]'));
   });
 
-  it("si el encabezado queda bajo el pie fijo, corrige el desplazamiento de la barra para dejarlo a la vista", () => {
+  it("C5: el foco llega al encabezado de «Sugerir» en el cuadro siguiente, sin desplazar otra vez", () => {
     seedWithRadar();
     const toggle = suggestHost();
-    const aside = document.createElement("aside");
-    const tabs = document.createElement("div");
-    tabs.className = "sidebar-tabs";
-    const footer = document.createElement("div");
-    footer.className = "sidebar-footer";
-    aside.append(tabs, toggle.parentElement!, footer);
-    document.body.append(aside);
-    let scrollTop = 100;
-    Object.defineProperty(aside, "scrollTop", { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
-    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) as DOMRect;
-    vi.spyOn(tabs, "getBoundingClientRect").mockReturnValue(rect(0, 36));
-    vi.spyOn(footer, "getBoundingClientRect").mockReturnValue(rect(600, 768));
-    vi.spyOn(toggle, "getBoundingClientRect").mockReturnValue(rect(640, 674));
+    const focus = vi.spyOn(toggle, "focus");
     HTMLElement.prototype.scrollIntoView = vi.fn();
     const frames: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
     render(<PlanningPanel />);
-    fireEvent.click(panel().getByRole("button", { name: /^Equipo 1\b/u }));
-    fireEvent.click(panel().getByRole("button", { name: "Sugerir ubicación" }));
+    const origin = panel().getByRole("button", { name: /^Equipo 1\b/u });
+    fireEvent.click(origin);
+    const opener = panel().getByRole("button", { name: "Sugerir ubicación" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(focus).not.toHaveBeenCalled();
     frames.forEach((frame) => frame(0));
-    expect(scrollTop).toBe(100 + 674 - 600);
-    aside.remove();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(toggle).toHaveFocus();
+  });
+
+  it("C5: el desplazamiento del propio panel ya no corrige el pie (lo hace la barra con el foco)", () => {
+    expect(planningSource).not.toContain("revealBelowStickyBars");
   });
 
   it("si el store rechaza la preparación, no cambia de pestaña ni abre la sección", () => {

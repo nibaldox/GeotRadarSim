@@ -38,6 +38,8 @@ import "./styles/sidebarTabs.css";
 
 /** Default sidebar width of the compact console (drag range stays 260–500 px). */
 const DEFAULT_SIDEBAR_WIDTH = 300;
+/** Holgura (px) que se deja entre un control con foco y la fila de pestañas o el pie fijos. */
+const FOCUS_MARGIN_PX = 4;
 
 /** Pestañas de la barra lateral, en el orden en que se muestran. */
 const SIDEBAR_TABS: ReadonlyArray<{ id: SidebarTab; label: string }> = [
@@ -78,6 +80,9 @@ function App() {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scrollByTab = useRef<Record<SidebarTab, number>>({ analisis: 0, plan: 0 });
   const shownTab = useRef<SidebarTab>(sidebarTab);
+  const tabRowRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const pointerFocus = useRef(false);
 
   // Sync theme with Document Body
   useEffect(() => {
@@ -97,6 +102,23 @@ function App() {
 
   const handleSidebarScroll = useCallback((e: React.UIEvent<HTMLElement>) => {
     scrollByTab.current[shownTab.current] = e.currentTarget.scrollTop;
+  }, []);
+
+  // El foco de teclado no queda bajo la fila de pestañas ni bajo el pie: son fijos y el navegador, que cuenta toda la
+  // barra como área visible, no desplaza un control que solo está tapado por ellos. El clic de ratón no se toca.
+  const handleSidebarFocus = useCallback((e: React.FocusEvent<HTMLElement>) => {
+    const byPointer = pointerFocus.current;
+    pointerFocus.current = false;
+    const aside = sidebarRef.current;
+    const tabRow = tabRowRef.current;
+    const footer = footerRef.current;
+    const target = e.target;
+    if (byPointer || !aside || !tabRow || !footer || tabRow.contains(target) || footer.contains(target)) return;
+    const box = target.getBoundingClientRect();
+    const top = tabRow.getBoundingClientRect().bottom + FOCUS_MARGIN_PX;
+    const bottom = footer.getBoundingClientRect().top - FOCUS_MARGIN_PX;
+    if (box.top < top) aside.scrollTop -= top - box.top;
+    else if (box.bottom > bottom) aside.scrollTop += Math.min(box.bottom - bottom, box.top - top);
   }, []);
 
   // Teclado del tablist: ←/→ con vuelta, Inicio/Fin; el foco sigue a la pestaña elegida
@@ -236,6 +258,9 @@ function App() {
         <aside 
           ref={sidebarRef}
           onScroll={handleSidebarScroll}
+          onFocus={handleSidebarFocus}
+          onMouseDown={() => { pointerFocus.current = true; }}
+          onMouseUp={() => { pointerFocus.current = false; }}
           className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}
           style={{
             width: isSidebarOpen ? `${sidebarWidth}px` : '0px',
@@ -280,7 +305,7 @@ function App() {
           </div>
 
           {/* Pestañas: fijas arriba del área que se desplaza */}
-          <div className="sidebar-tabs" role="tablist" aria-label="Consola">
+          <div className="sidebar-tabs" role="tablist" aria-label="Consola" ref={tabRowRef}>
             {SIDEBAR_TABS.map((item, index) => (
               <button
                 key={item.id}
@@ -445,7 +470,7 @@ function App() {
           )}
 
           {/* Pie fijo: exportación en «Análisis»; en «Plan», la ranura que llena el panel del plan */}
-          <div className="sidebar-footer">
+          <div className="sidebar-footer" ref={footerRef}>
             <div className="sidebar-footer-analisis" hidden={sidebarTab !== "analisis"}>
               <ExportPanel />
             </div>

@@ -314,3 +314,87 @@ describe("App: punto de «Plan»", () => {
     expect(tabPlan().querySelector(".sidebar-tab-dot")).toBeNull();
   });
 });
+
+/** C1 (FIX-REVIEW): el foco de teclado nunca queda bajo la fila de pestañas ni bajo el pie fijos. */
+describe("App: el foco no queda bajo las barras fijas", () => {
+  const TABS_BOTTOM = 36;
+  const FOOTER_TOP = 600;
+  const MARGIN = 4;
+  const boxes = new Map<Element, { top: number; bottom: number }>();
+
+  function useLayout(container: HTMLElement): void {
+    boxes.clear();
+    boxes.set(container.querySelector(".sidebar-tabs")!, { top: 0, bottom: TABS_BOTTOM });
+    boxes.set(container.querySelector(".sidebar-footer")!, { top: FOOTER_TOP, bottom: 768 });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const { top, bottom } = boxes.get(this) ?? { top: 0, bottom: 0 };
+      return { top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) };
+    });
+  }
+
+  function focusAt(button: HTMLElement, top: number, bottom: number, scrollTop: number, aside: HTMLElement): number {
+    aside.scrollTop = scrollTop;
+    boxes.set(button, { top, bottom });
+    act(() => { button.focus(); });
+    return aside.scrollTop;
+  }
+
+  afterEach(() => { vi.restoreAllMocks(); boxes.clear(); });
+
+  it("un control parcialmente bajo el pie se sube hasta quedar entero a la vista, con 4 px de holgura", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    expect(focusAt(button, 570, 604, 100, sidebar(container))).toBe(100 + (604 - (FOOTER_TOP - MARGIN)));
+  });
+
+  it("un control entero bajo el pie también se sube (el navegador lo da por visible dentro de la barra)", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    expect(focusAt(button, 640, 674, 100, sidebar(container))).toBe(100 + (674 - (FOOTER_TOP - MARGIN)));
+  });
+
+  it("un control bajo la fila de pestañas se baja hasta quedar entero a la vista", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    expect(focusAt(button, 10, 44, 100, sidebar(container))).toBe(100 - (TABS_BOTTOM + MARGIN - 10));
+  });
+
+  it("un control que ya está entre las dos barras no mueve el desplazamiento", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    expect(focusAt(button, 120, 150, 100, sidebar(container))).toBe(100);
+  });
+
+  it("sirve igual en la pestaña «Plan»", () => {
+    useSidebarTabStore.setState({ tab: "plan" });
+    const { container } = render(<App />);
+    useLayout(container);
+    const button = screen.getByRole("button", { name: "Plan de ejemplo" });
+    expect(focusAt(button, 590, 620, 50, sidebar(container))).toBe(50 + (620 - (FOOTER_TOP - MARGIN)));
+  });
+
+  it("el foco dentro de las propias barras fijas no desplaza nada", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    expect(focusAt(tabAnalisis(), 0, 36, 100, sidebar(container))).toBe(100);
+    const exportButton = footerAnalisis(container).querySelector("button")!;
+    expect(focusAt(exportButton, 700, 730, 100, sidebar(container))).toBe(100);
+  });
+
+  it("un clic de ratón no desplaza la barra (solo el foco de teclado)", () => {
+    const { container } = render(<App />);
+    useLayout(container);
+    const aside = sidebar(container);
+    aside.scrollTop = 100;
+    const button = screen.getByRole("button", { name: "Terreno sintético" });
+    boxes.set(button, { top: 590, bottom: 620 });
+    fireEvent.mouseDown(button);
+    act(() => { button.focus(); });
+    fireEvent.mouseUp(button);
+    expect(aside.scrollTop).toBe(100);
+  });
+});
