@@ -42,6 +42,7 @@ const panel = () => within(section());
 const active = (): Element | null => document.activeElement;
 const button = (name: string): HTMLElement => screen.getByRole("button", { name });
 const planHead = (): Element | null => section().querySelector(".plan-head");
+const periodRow = (name: string): HTMLElement => panel().getByRole("button", { name: new RegExp(`^${name}`, "u") });
 
 function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
   const grid = Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => 100));
@@ -113,7 +114,7 @@ describe("M2 · «Descartar huella»: el foco vuelve al confirmar", () => {
     usePlanStore.setState({ plan: { ...plan, periods }, pendingTerrains });
   });
 
-  it("Enter sobre «Descartar huella»: el bloque se desmonta y el foco va al encabezado, no a <body>", async () => {
+  it("Enter sobre «Descartar huella» con el detalle cerrado: el foco va a la fila del período", async () => {
     const user = userEvent.setup();
     discardForReal.mockClear();
     seedPending();
@@ -125,7 +126,49 @@ describe("M2 · «Descartar huella»: el foco vuelve al confirmar", () => {
     expect(discardForReal).toHaveBeenCalledWith("P1");
     expect(panel().queryByRole("button", { name: "Usar otro terreno" })).toBeNull();
     expect(active()).not.toBe(document.body);
-    expect(active()).toBe(planHead());
+    expect(active()).toBe(periodRow("Período 1"));
+    expect(active()).not.toBe(planHead());
+    await user.tab();
+    expect(active()).not.toBe(document.body);
+  });
+
+  it("con el detalle del período abierto, el foco va al primer botón habilitado de su bloque de terreno", async () => {
+    const user = userEvent.setup();
+    discardForReal.mockClear();
+    seedPending();
+    usePlanStore.setState({ discardPendingTerrain: discardForReal });
+    renderPanel();
+    await user.click(periodRow("Período 1"));
+    await user.click(panel().getByRole("button", { name: "Usar otro terreno" }));
+    expect(active()).toBe(panel().getByRole("button", { name: "Descartar huella" }));
+    await user.keyboard("{Enter}");
+    expect(discardForReal).toHaveBeenCalledWith("P1");
+    const block = section().querySelector<HTMLElement>('[data-period-terrain="P1"]')!;
+    expect(block).not.toBeNull();
+    expect(active()).toBe(within(block).getByRole("button", { name: "Cargar STL / DXF" }));
+    expect(active()).not.toBe(planHead());
+  });
+
+  it("sin botones habilitados en el bloque de terreno, el foco va al primer botón habilitado del detalle", async () => {
+    const user = userEvent.setup();
+    discardForReal.mockClear();
+    seedPending();
+    usePlanStore.setState({ discardPendingTerrain: discardForReal });
+    renderPanel();
+    await user.click(periodRow("Período 1"));
+    await user.click(panel().getByRole("button", { name: "Usar otro terreno" }));
+    // Con una carga en curso, «Cargar STL / DXF» y «Ver en el visor» están deshabilitados.
+    act(() => usePlanStore.setState({ terrainLoading: "P2" as PlanPeriodId }));
+    await user.keyboard("{Enter}");
+    const block = section().querySelector<HTMLElement>('[data-period-terrain="P1"]')!;
+    expect(within(block).queryAllByRole("button").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    const detail = section().querySelector<HTMLElement>('[data-period-detail="P1"]')!;
+    const target = active() as HTMLButtonElement;
+    expect(detail.contains(target)).toBe(true);
+    expect(block.contains(target)).toBe(false);
+    expect(target.tagName).toBe("BUTTON");
+    expect(target.disabled).toBe(false);
+    expect(active()).not.toBe(planHead());
   });
 
   it("si el descarte se rechaza y el período sigue pendiente, el foco vuelve a «Usar otro terreno»", async () => {

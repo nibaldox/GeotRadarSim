@@ -19,6 +19,18 @@ export function isShown(element: HTMLElement | null): boolean {
   return !hasLayout || element.getClientRects().length > 0;
 }
 
+/** Respaldo del foco: un selector o varios, en orden de preferencia (el primero que exista recibe el foco). */
+export type FocusFallback = string | readonly string[];
+
+function focusFirstFound(fallback: FocusFallback): void {
+  for (const selector of typeof fallback === "string" ? [fallback] : fallback) {
+    const target = document.querySelector<HTMLElement>(selector);
+    if (!target) continue;
+    target.focus();
+    return;
+  }
+}
+
 /** ¿El foco quedó perdido? En `body`, ausente o en un nodo que ya no está en el documento. */
 function focusLost(): boolean {
   const focused = document.activeElement;
@@ -57,11 +69,13 @@ export function useConfirmKeys(
  * Devuelve el foco al botón que abrió la confirmación cuando esta se cierra (la función devuelta marca el cierre, ya
  * sea por cancelar o por confirmar). Si ese botón está deshabilitado porque `busy` (una carga en curso), el foco espera
  * a que `busy` termine; si entonces ya no existe o sigue deshabilitado, va al encabezado del panel del plan (o a
- * `fallbackSelector`). Si el componente se desmonta al cerrar, el foco va directo al respaldo. Solo actúa si el foco
- * quedó perdido (en `body` o en un nodo desconectado): nunca se lo quita a otro control.
+ * `fallbackSelector`, o al primero que exista de una lista). Si el componente se desmonta al cerrar, el foco va directo
+ * al respaldo. Solo actúa si el foco quedó perdido (en `body` o en un nodo desconectado): nunca se lo quita a otro
+ * control.
  */
 export function useReturnFocus(
-  open: boolean, openerRef: RefObject<HTMLElement | null>, busy = false, fallbackSelector = SECTION_HEADER,
+  open: boolean, openerRef: RefObject<HTMLElement | null>, busy = false,
+  fallbackSelector: FocusFallback = SECTION_HEADER,
 ): () => void {
   const returning = useRef(false);
   const wasOpen = useRef(false);
@@ -73,7 +87,7 @@ export function useReturnFocus(
   useEffect(() => () => {
     if (!returning.current) return;
     returning.current = false;
-    if (focusLost()) document.querySelector<HTMLElement>(fallback.current)?.focus();
+    if (focusLost()) focusFirstFound(fallback.current);
   }, []);
   useEffect(() => {
     if (open) {
@@ -90,7 +104,8 @@ export function useReturnFocus(
     if (!focusLost()) return;
     const opener = openerRef.current;
     const usable = opener !== null && opener.isConnected && !(opener as HTMLButtonElement).disabled;
-    (usable ? opener : document.querySelector<HTMLElement>(fallbackSelector))?.focus();
+    if (usable) opener?.focus();
+    else focusFirstFound(fallbackSelector);
   }, [open, busy, openerRef, fallbackSelector]);
   return useCallback(() => { returning.current = true; }, []);
 }

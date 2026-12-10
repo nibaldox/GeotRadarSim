@@ -8,7 +8,7 @@
  * (`planPeriodViews`, `planPeriodUnion`): si una cifra no está vigente se muestra «Sin calcular» o «—», nunca una
  * cifra vieja. El id interno del equipo (R#), el de los períodos y los nombres de archivo no aparecen en pantalla.
  */
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { PlanExportError, preparePlanReport } from "../report/planReportAction";
@@ -227,6 +227,20 @@ function summaryText(plan: Plan | null, terrains: ReadonlyMap<PlanPeriodId, Plan
 }
 
 // ---- Período que espera su terreno guardado ----
+/**
+ * Adonde vuelve el foco al descartar la huella (el bloque «Usar otro terreno» se desmonta): lo más cercano al período,
+ * en orden: primer botón habilitado de su bloque de terreno, primero de su detalle, su fila y, al final, el encabezado.
+ */
+function periodFocusFallback(periodId: PlanPeriodId): readonly string[] {
+  const id = periodId.replace(/["\\]/g, "\\$&");
+  return [
+    `[data-period-terrain="${id}"] button:not(:disabled)`,
+    `[data-period-detail="${id}"] button:not(:disabled)`,
+    `[data-period-row="${id}"]`,
+    SECTION_HEADER,
+  ];
+}
+
 /** «Usar otro terreno»: salida del período pendiente, con confirmación en línea (sin `confirm()` nativo). */
 function PendingTerrain({ period }: { period: PlanPeriod }) {
   const secure = hasSecureContext();
@@ -234,7 +248,8 @@ function PendingTerrain({ period }: { period: PlanPeriod }) {
   const loading = usePlanStore((s) => s.terrainLoading !== null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const markReturn = useReturnFocus(asking, openerRef, loading);
+  const fallback = useMemo(() => periodFocusFallback(period.id), [period.id]);
+  const markReturn = useReturnFocus(asking, openerRef, loading, fallback);
   const cancel = useCallback(() => {
     markReturn();
     setAsking(false);
@@ -412,7 +427,7 @@ function PeriodTerrain({ period, terrain }: { period: PlanPeriod; terrain: PlanP
       <div className="plan-detail-line">
         <span className="plan-terrain">{terrainText(terrain, ref)}</span>
       </div>
-      <div className="plan-detail-actions field-row">
+      <div className="plan-detail-actions field-row" data-period-terrain={period.id}>
         <input
           ref={fileRef}
           type="file"
@@ -487,7 +502,7 @@ function PeriodDetail({ plan, period, terrains, onClose, onMessage }: PeriodDeta
     store().removePeriod(period.id);
   };
   return (
-    <div className="plan-detail">
+    <div className="plan-detail" data-period-detail={period.id}>
       <div className="plan-detail-pair field-row">
         <DraftField label="Nombre" value={period.name} onCommit={(text) => store().renamePeriod(period.id, text)} />
         <label className="plan-field">
@@ -539,7 +554,8 @@ function PeriodRow({ plan, period, terrains, waiting, open, onSelect, onClose, o
     : counts ? `${counts.operational} operativos · ${counts.relocate} por reubicar` : "Sin terreno";
   return (
     <div className="plan-item">
-      <button type="button" className="plan-row plan-period-row" aria-expanded={open} onClick={() => onSelect(period)}>
+      <button type="button" className="plan-row plan-period-row" aria-expanded={open} data-period-row={period.id}
+        onClick={() => onSelect(period)}>
         <span className="plan-dot" data-tone={tone} aria-hidden="true" />
         <span className="plan-name" title={period.name}>{period.name}</span>{" "}
         {period.date && <><span className="plan-date">{fmtShortDate(period.date)}</span>{" "}</>}

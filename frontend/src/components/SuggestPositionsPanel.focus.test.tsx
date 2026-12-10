@@ -159,4 +159,27 @@ describe("M2 · «Continuar» de «Sugerir ubicación»: foco y teclado", () => 
     expect(runs).toBe(0);
     expect(active()).toBe(calculate());
   });
+
+  it("si «Calcular sugerencia» queda deshabilitada, el foco va al encabezado de «Sugerir ubicación»", async () => {
+    const user = await readyWithConfirmation();
+    act(() => useAnalysisStore.setState({ selectedRadarId: null }));
+    expect(screen.getByRole("alertdialog", { name: "Confirmar la sugerencia" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calculate()).toBeDisabled();
+    expect(runs).toBe(0);
+    const header = document.querySelector<HTMLElement>(SUGGEST_HEADER)!;
+    expect(header).not.toBeNull();
+    expect(active()).not.toBe(document.body);
+    expect(active()).toBe(header);
+  });
+
+  it("el mismo respaldo vale al cancelar con el botón «Cancelar»", async () => {
+    const user = await readyWithConfirmation();
+    act(() => useAnalysisStore.setState({ selectedRadarId: null }));
+    await user.tab();
+    expect(active()).toBe(screen.getByRole("button", { name: "Cancelar" }));
+    await user.keyboard("{Enter}");
+    expect(active()).toBe(document.querySelector<HTMLElement>(SUGGEST_HEADER));
+  });
 });
