@@ -1,0 +1,556 @@
+/*
+ * Gráfico «Cobertura por período» (DESIGN §3): columnas con barras desde 0, cifra sobre la barra, nombres debajo y un
+ * pie de una línea. Tokens de tema de index.css y compact.css (ambos temas); texto ≥ 10,5 px; sin colores fijos.
+ *
+ * Etiquetas sin recortes: la raíz es un contenedor de tamaño en línea y el TSX deja `data-count` (períodos),
+ * `data-fig` y `data-name` (cubo del texto más ancho, en px estimados). Las reglas `@container` del final muestran
+ * todas las cifras / todos los nombres solo si caben enteros: n·B + (n−1)·3 px para cifras y n·(B + 4) + (n−1)·3 px
+ * para nombres. Si no caben, no hay cifras y los nombres se reducen al primero (a la izquierda) y al último (a la
+ * derecha), cada uno en su mitad de la fila. Esa tabla se genera por cantidad de períodos y cubo hasta 472 px (cuerpo
+ * de una consola de 500 px); `PlanCoverageChart.test.tsx` comprueba que las reglas coinciden con esas fórmulas.
+ */
+
+.plan-cov {
+  /* Relleno neutro de las barras: ≥ 3:1 contra el fondo de la barra lateral en cada tema. */
+  --cov-fill: color-mix(in srgb, var(--text-secondary) 62%, transparent);
+  --cov-fill-hover: color-mix(in srgb, var(--text-secondary) 80%, transparent);
+  container-type: inline-size;
+  min-width: 0;
+  font-family: var(--font-family);
+  color: var(--text-primary);
+}
+.theme-light .plan-cov {
+  --cov-fill: color-mix(in srgb, var(--text-secondary) 90%, transparent);
+  --cov-fill-hover: var(--text-secondary);
+}
+
+.plan-cov-chart {
+  display: flex;
+  gap: 3px;
+  height: 85px;
+  border-bottom: 1px solid var(--border-color);
+}
+.plan-cov-cell { flex: 1 1 0; min-width: 0; display: flex; }
+.plan-cov-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.plan-cov-col:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.plan-cov-col:disabled { cursor: not-allowed; }
+
+/* Cifra: oculta por omisión; las reglas @container la muestran si cabe entera en su columna. */
+.plan-cov-fig {
+  display: none;
+  flex: none;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.plan-cov-bar {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 28px;
+  height: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--cov-fill);
+}
+.plan-cov-col:hover:not(:disabled) .plan-cov-bar { background: var(--cov-fill-hover); }
+.plan-cov-col[aria-pressed="true"] .plan-cov-bar { background: var(--accent-color); }
+/* Sin calcular: contorno discontinuo de alto fijo bajo. */
+.plan-cov-bar[data-empty="true"] {
+  height: 10px;
+  border: 1px dashed var(--text-secondary);
+  background: transparent;
+}
+.plan-cov-col[aria-pressed="true"] .plan-cov-bar[data-empty="true"] {
+  border-color: var(--accent-color);
+  background: transparent;
+}
+
+/* Nombres: por omisión solo el primero y el último, cada uno en su mitad de la fila. */
+.plan-cov-names { display: flex; gap: 3px; margin-top: 3px; }
+.plan-cov-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  color: var(--text-primary);
+}
+.plan-cov-name.is-only,
+.plan-cov-name.is-first { padding-right: 2px; text-align: left; }
+.plan-cov-name.is-last { padding-left: 2px; text-align: right; }
+.plan-cov-name.is-mid { display: none; }
+.plan-cov-name.is-viewed { font-weight: 600; }
+
+.plan-cov-foot {
+  min-height: 16px;
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+.plan-cov .plan-confirm { margin-top: 4px; }
+
+/* Alto de cada barra en px (0–56; el TSX redondea alto = pct / máx × 56). */
+.plan-cov-bar[data-h="0"] { height: 0px; }
+.plan-cov-bar[data-h="1"] { height: 1px; }
+.plan-cov-bar[data-h="2"] { height: 2px; }
+.plan-cov-bar[data-h="3"] { height: 3px; }
+.plan-cov-bar[data-h="4"] { height: 4px; }
+.plan-cov-bar[data-h="5"] { height: 5px; }
+.plan-cov-bar[data-h="6"] { height: 6px; }
+.plan-cov-bar[data-h="7"] { height: 7px; }
+.plan-cov-bar[data-h="8"] { height: 8px; }
+.plan-cov-bar[data-h="9"] { height: 9px; }
+.plan-cov-bar[data-h="10"] { height: 10px; }
+.plan-cov-bar[data-h="11"] { height: 11px; }
+.plan-cov-bar[data-h="12"] { height: 12px; }
+.plan-cov-bar[data-h="13"] { height: 13px; }
+.plan-cov-bar[data-h="14"] { height: 14px; }
+.plan-cov-bar[data-h="15"] { height: 15px; }
+.plan-cov-bar[data-h="16"] { height: 16px; }
+.plan-cov-bar[data-h="17"] { height: 17px; }
+.plan-cov-bar[data-h="18"] { height: 18px; }
+.plan-cov-bar[data-h="19"] { height: 19px; }
+.plan-cov-bar[data-h="20"] { height: 20px; }
+.plan-cov-bar[data-h="21"] { height: 21px; }
+.plan-cov-bar[data-h="22"] { height: 22px; }
+.plan-cov-bar[data-h="23"] { height: 23px; }
+.plan-cov-bar[data-h="24"] { height: 24px; }
+.plan-cov-bar[data-h="25"] { height: 25px; }
+.plan-cov-bar[data-h="26"] { height: 26px; }
+.plan-cov-bar[data-h="27"] { height: 27px; }
+.plan-cov-bar[data-h="28"] { height: 28px; }
+.plan-cov-bar[data-h="29"] { height: 29px; }
+.plan-cov-bar[data-h="30"] { height: 30px; }
+.plan-cov-bar[data-h="31"] { height: 31px; }
+.plan-cov-bar[data-h="32"] { height: 32px; }
+.plan-cov-bar[data-h="33"] { height: 33px; }
+.plan-cov-bar[data-h="34"] { height: 34px; }
+.plan-cov-bar[data-h="35"] { height: 35px; }
+.plan-cov-bar[data-h="36"] { height: 36px; }
+.plan-cov-bar[data-h="37"] { height: 37px; }
+.plan-cov-bar[data-h="38"] { height: 38px; }
+.plan-cov-bar[data-h="39"] { height: 39px; }
+.plan-cov-bar[data-h="40"] { height: 40px; }
+.plan-cov-bar[data-h="41"] { height: 41px; }
+.plan-cov-bar[data-h="42"] { height: 42px; }
+.plan-cov-bar[data-h="43"] { height: 43px; }
+.plan-cov-bar[data-h="44"] { height: 44px; }
+.plan-cov-bar[data-h="45"] { height: 45px; }
+.plan-cov-bar[data-h="46"] { height: 46px; }
+.plan-cov-bar[data-h="47"] { height: 47px; }
+.plan-cov-bar[data-h="48"] { height: 48px; }
+.plan-cov-bar[data-h="49"] { height: 49px; }
+.plan-cov-bar[data-h="50"] { height: 50px; }
+.plan-cov-bar[data-h="51"] { height: 51px; }
+.plan-cov-bar[data-h="52"] { height: 52px; }
+.plan-cov-bar[data-h="53"] { height: 53px; }
+.plan-cov-bar[data-h="54"] { height: 54px; }
+.plan-cov-bar[data-h="55"] { height: 55px; }
+.plan-cov-bar[data-h="56"] { height: 56px; }
+
+/* Cifras: se muestran si n columnas de B px caben en el ancho del contenedor. */
+@container (min-width: 18px) {
+  .plan-cov[data-count="1"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 26px) {
+  .plan-cov[data-count="1"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 34px) {
+  .plan-cov[data-count="1"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 39px) {
+  .plan-cov[data-count="2"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 55px) {
+  .plan-cov[data-count="2"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 71px) {
+  .plan-cov[data-count="2"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 60px) {
+  .plan-cov[data-count="3"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 84px) {
+  .plan-cov[data-count="3"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 108px) {
+  .plan-cov[data-count="3"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 81px) {
+  .plan-cov[data-count="4"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 113px) {
+  .plan-cov[data-count="4"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 145px) {
+  .plan-cov[data-count="4"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 102px) {
+  .plan-cov[data-count="5"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 142px) {
+  .plan-cov[data-count="5"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 182px) {
+  .plan-cov[data-count="5"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 123px) {
+  .plan-cov[data-count="6"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 171px) {
+  .plan-cov[data-count="6"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 219px) {
+  .plan-cov[data-count="6"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 144px) {
+  .plan-cov[data-count="7"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 200px) {
+  .plan-cov[data-count="7"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 256px) {
+  .plan-cov[data-count="7"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 165px) {
+  .plan-cov[data-count="8"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 229px) {
+  .plan-cov[data-count="8"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 293px) {
+  .plan-cov[data-count="8"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 186px) {
+  .plan-cov[data-count="9"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 258px) {
+  .plan-cov[data-count="9"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 330px) {
+  .plan-cov[data-count="9"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 207px) {
+  .plan-cov[data-count="10"][data-fig="18"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 287px) {
+  .plan-cov[data-count="10"][data-fig="26"] .plan-cov-fig { display: block; }
+}
+@container (min-width: 367px) {
+  .plan-cov[data-count="10"][data-fig="34"] .plan-cov-fig { display: block; }
+}
+
+/* Nombres: todos bajo su barra si el más ancho cabe con su holgura en todas las columnas. */
+@container (min-width: 36px) {
+  .plan-cov[data-count="1"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 48px) {
+  .plan-cov[data-count="1"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 60px) {
+  .plan-cov[data-count="1"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 76px) {
+  .plan-cov[data-count="1"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 100px) {
+  .plan-cov[data-count="1"][data-name="96"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 132px) {
+  .plan-cov[data-count="1"][data-name="128"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 180px) {
+  .plan-cov[data-count="1"][data-name="176"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 75px) {
+  .plan-cov[data-count="2"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 99px) {
+  .plan-cov[data-count="2"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 123px) {
+  .plan-cov[data-count="2"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 155px) {
+  .plan-cov[data-count="2"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 203px) {
+  .plan-cov[data-count="2"][data-name="96"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 267px) {
+  .plan-cov[data-count="2"][data-name="128"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 363px) {
+  .plan-cov[data-count="2"][data-name="176"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 114px) {
+  .plan-cov[data-count="3"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 150px) {
+  .plan-cov[data-count="3"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 186px) {
+  .plan-cov[data-count="3"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 234px) {
+  .plan-cov[data-count="3"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 306px) {
+  .plan-cov[data-count="3"][data-name="96"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 402px) {
+  .plan-cov[data-count="3"][data-name="128"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 153px) {
+  .plan-cov[data-count="4"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 201px) {
+  .plan-cov[data-count="4"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 249px) {
+  .plan-cov[data-count="4"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 313px) {
+  .plan-cov[data-count="4"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 409px) {
+  .plan-cov[data-count="4"][data-name="96"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 192px) {
+  .plan-cov[data-count="5"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 252px) {
+  .plan-cov[data-count="5"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 312px) {
+  .plan-cov[data-count="5"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 392px) {
+  .plan-cov[data-count="5"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 231px) {
+  .plan-cov[data-count="6"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 303px) {
+  .plan-cov[data-count="6"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 375px) {
+  .plan-cov[data-count="6"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 471px) {
+  .plan-cov[data-count="6"][data-name="72"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 270px) {
+  .plan-cov[data-count="7"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 354px) {
+  .plan-cov[data-count="7"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 438px) {
+  .plan-cov[data-count="7"][data-name="56"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 309px) {
+  .plan-cov[data-count="8"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 405px) {
+  .plan-cov[data-count="8"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 348px) {
+  .plan-cov[data-count="9"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 456px) {
+  .plan-cov[data-count="9"][data-name="44"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
+@container (min-width: 387px) {
+  .plan-cov[data-count="10"][data-name="32"] .plan-cov-name {
+    display: block;
+    padding: 0;
+    text-align: center;
+  }
+}
