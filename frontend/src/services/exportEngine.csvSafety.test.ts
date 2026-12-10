@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachRadarModelNames, generateCSVBlob, generatePDFBlob } from "./exportEngine";
+import { generateCSVBlob, generatePDFBlob } from "./exportEngine";
 import { LOSCellState } from "../types/api";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
@@ -58,8 +58,7 @@ describe('CSV safety', () => {
   });
   it('limits long multiline PDF metadata to one presentable line', async () => {
     const long = { ...snapshot, radars: [...snapshot.radars] };
-    attachRadarModelNames(long, ['a'.repeat(200) + '\nsecond']);
-    const text = await generatePDFBlob(long, result).text();
+    const text = await generatePDFBlob(long, result, undefined, ['a'.repeat(200) + '\nsecond']).text();
     expect(text).not.toContain('a'.repeat(200));
     expect(text).not.toContain('second');
   });

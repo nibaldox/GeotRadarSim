@@ -675,12 +675,16 @@ export async function getRadar(modelId: string): Promise<RadarConfig> {
 export async function exportPDF(
   snapshot: AnalysisSnapshot,
   customResult?: LOSResponse,
-  context?: QualityExportContext
+  context?: QualityExportContext,
+  radarModelNames?: readonly (string | null)[]
 ): Promise<Blob> {
   if (!snapshot || !customResult) {
     throw new Error("No hay datos de análisis para exportar. Calcula primero la cobertura LOS.");
   }
-  return generatePDFBlob(snapshot, customResult, context);
+  // Sin nombres se conserva la llamada de tres argumentos, como en `exportCSV` con `scan`.
+  return radarModelNames === undefined
+    ? generatePDFBlob(snapshot, customResult, context)
+    : generatePDFBlob(snapshot, customResult, context, radarModelNames);
 }
 
 export async function exportCSV(

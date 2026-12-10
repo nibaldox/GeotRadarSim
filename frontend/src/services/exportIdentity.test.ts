@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 import type { ScanTimeExport } from "../utils/scanTime";
 import { cloneAnalysisSnapshot } from "./exportActions";
-import { attachRadarModelNames, generateCSVBlob, generatePDFBlob } from "./exportEngine";
+import { generateCSVBlob, generatePDFBlob } from "./exportEngine";
 
 const radar = { radarId: "groundprobe", radarModelId: "m", position: { x: 0, y: 0, z: 1 }, overrides: { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null }, scan: { timeMin: 4, overridden: false, factorySweepDeg: 360 } };
 const snap: AnalysisSnapshot = { terrainKey: { terrain_id: "t", epoch: 1 }, analysisId: null, sourceAnalysisIds: ["a3", "a1"], generation: 1, radars: [{ ...radar, identity: { number: 3, color: "#44ff88" } }, { ...radar, identity: { number: 1, color: "#ff4444" } }] };
@@ -41,8 +41,7 @@ describe("identidad en exportación", () => {
     expect(csv.indexOf("# Radar 3 Model,m3")).toBeLessThan(csv.indexOf("# Radar 1 Model,m1"));
     expect(csv).toContain("# Radar 3 Tiempo de escaneo min,7");
     expect(csv).toContain("# Radar 1 Tiempo de escaneo min,4");
-    attachRadarModelNames(clone, ["Perfil tres", "Perfil uno"]);
-    const pdf = await pdfText(generatePDFBlob(clone, result));
+    const pdf = await pdfText(generatePDFBlob(clone, result, undefined, ["Perfil tres", "Perfil uno"]));
     expect(pdf).toContain("Radar 3 \xB7 Modelo: Perfil tres");
     expect(pdf).toContain("Radar 1 \xB7 Modelo: Perfil uno");
     expect(pdf.indexOf("Radar 3 \xB7 Modelo")).toBeLessThan(pdf.indexOf("Radar 1 \xB7 Modelo"));

@@ -61,17 +61,31 @@ function formatRadarOverrides(overrides: AnalysisSnapshot["radars"][number]["ove
     .join("; ");
 }
 
-/** Nombres visibles de los perfiles de radar, capturados al hacer clic y atados al análisis exportado. */
-const radarModelNames = new WeakMap<AnalysisSnapshot, readonly (string | null)[]>();
-
-export function attachRadarModelNames(snapshot: AnalysisSnapshot, names: readonly (string | null)[]): void {
-  radarModelNames.set(snapshot, names);
+/** Nombre del perfil como lo muestra la interfaz; sin nombre, «Sin datos», nunca el id interno del modelo. */
+function radarModelLabel(names: readonly (string | null)[] | undefined, index: number): string {
+  const name = names?.[index];
+  return name ? pdfText(name) : "Sin datos";
 }
 
-/** Nombre del perfil como lo muestra la interfaz; nunca el id interno del modelo. */
-function radarModelLabel(snapshot: AnalysisSnapshot, index: number): string {
-  const name = radarModelNames.get(snapshot)?.[index];
-  return name ? pdfText(name) : "Sin datos";
+/** Etiquetas y unidades de «Ajustes» en el PDF: las mismas de los campos de `RadarControls`. */
+const PDF_OVERRIDE_LABELS = [
+  ["rangeMin", "Rango mín", " m"],
+  ["rangeMax", "Rango máx", " m"],
+  ["elMin", "Elev. mín", "°"],
+  ["elMax", "Elev. máx", "°"],
+  ["azCenter", "Azimut", "°"],
+  ["azWidth", "Apertura", "°"],
+] as const;
+
+/** «Rango mín 25 m; Azimut 90°; Apertura 120°»: mismo orden y valores que `formatRadarOverrides`. */
+function formatRadarOverridesForPdf(overrides: AnalysisSnapshot["radars"][number]["overrides"]): string {
+  return PDF_OVERRIDE_LABELS
+    .filter(([key]) => overrides[key] !== null)
+    .map(([key, label, unit]) => {
+      const value = overrides[key];
+      return Number.isFinite(value) ? `${label} ${value}${unit}` : `${label} Sin datos`;
+    })
+    .join("; ");
 }
 
 /** Mismo texto que la procedencia del informe para reunión: «malla N × M celdas de X m». */
@@ -148,7 +162,8 @@ function qualityDistributionRows(context: QualityExportContext, losResult: LOSRe
 export function generatePDFBlob(
   snapshot: AnalysisSnapshot,
   losResult: LOSResponse,
-  context?: QualityExportContext
+  context?: QualityExportContext,
+  radarModelNames?: readonly (string | null)[]
 ): Blob {
   const qualityContext = verifiedContext(context, snapshot, losResult);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -172,7 +187,7 @@ export function generatePDFBlob(
   const ids = snapshotIdentities(snapshot);
   for (const [index, radar] of snapshot.radars.entries()) {
     const prefix = ids ? `Radar ${ids[index]!.number}` : (snapshot.radars.length > 1 ? `Radar ${index + 1}` : "Radar");
-    doc.text(`${prefix} · Modelo: ${radarModelLabel(snapshot, index)}`, 14, metadataY);
+    doc.text(`${prefix} · Modelo: ${radarModelLabel(radarModelNames, index)}`, 14, metadataY);
     metadataY += 6;
     const { x, y, z } = radar.position;
     doc.text(
@@ -181,10 +196,14 @@ export function generatePDFBlob(
       metadataY
     );
     metadataY += 6;
-    const overrides = formatRadarOverrides(radar.overrides);
+    const overrides = formatRadarOverridesForPdf(radar.overrides);
     if (overrides) {
-      doc.text(`${prefix} · Ajustes: ${pdfText(overrides)}`, 14, metadataY);
-      metadataY += 6;
+      // Con los seis ajustes la línea supera el ancho útil: se parte en el espacio, nunca se recorta.
+      const lines: string[] = doc.splitTextToSize(`${prefix} · Ajustes: ${overrides}`, 182);
+      for (const line of lines) {
+        doc.text(line, 14, metadataY);
+        metadataY += 6;
+      }
     }
   }
 

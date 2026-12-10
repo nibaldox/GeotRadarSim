@@ -3,7 +3,6 @@ import { useTerrainStore } from "../store/terrainStore";
 import { useVectorStore } from "../store/vectorStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { exportPDF, exportCSV } from "./api";
-import { attachRadarModelNames } from "./exportEngine";
 import { buildQualityExportContext, metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
@@ -123,10 +122,9 @@ export async function prepareExport(format: ExportFormat): Promise<PreparedExpor
     } else {
       const qualityContext = captureQualityContext(snapshot, result);
       const exportableSnapshot = cloneAnalysisSnapshot(snapshot);
-      attachRadarModelNames(exportableSnapshot, radarModelNamesFor(snapshot));
       const scanExport = format === "csv" ? captureScanExport(snapshot, result) : undefined;
       blob = format === "pdf"
-        ? await exportPDF(exportableSnapshot, result, qualityContext ?? undefined)
+        ? await exportPDF(exportableSnapshot, result, qualityContext ?? undefined, radarModelNamesFor(snapshot))
         : await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport);
       filename = format === "pdf"
         ? analysisExportFilename("informe-tecnico", "pdf")

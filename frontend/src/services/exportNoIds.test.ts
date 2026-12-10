@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { attachRadarModelNames, generateCSVBlob, generatePDFBlob } from "./exportEngine";
+import { generateCSVBlob, generatePDFBlob } from "./exportEngine";
+import * as api from "./api";
+import { jsPDF } from "jspdf";
 import { analysisExportFilename, cloneAnalysisSnapshot, prepareExport } from "./exportActions";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useTerrainStore } from "../store/terrainStore";
@@ -13,6 +15,7 @@ const TERRAIN_ID = "sample-pit-2-import-0";
 const JOBS = ["los-job-1a2b3c", "los-job-9z8y7x"];
 const RADAR_IDS = ["radar-interno-aaa111", "radar-interno-bbb222"];
 const MODEL_IDS = ["perfil-interno-xt", "custom-perfil-zz"];
+const PROFILE_NAMES = ["Perfil de ejemplo A", "Perfil de ejemplo B"];
 const V2_HEADER = "row,col,state,incidence,projection,shadowed";
 const NO_OVERRIDES = { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null };
 
@@ -64,6 +67,12 @@ function qualityContext(snapshot: AnalysisSnapshot, losResult: LOSResponse) {
   return context!;
 }
 
+const profileConfig = (id: string, name: string): RadarConfig => ({
+  model_id: id, display_name: name, manufacturer: "Sintético", min_range_m: 10, max_range_m: 500,
+  h_beam_width_deg: 30, v_beam_width_deg: 30, elevation_min_deg: -30, elevation_max_deg: 30,
+  scan_pattern: "RAR", azimuth_range_deg: null,
+});
+
 const FORBIDDEN_IN_PDF = [
   TERRAIN_ID, "import-0", "Terrain", "Analysis", "job-", "los-job", ...RADAR_IDS, ...MODEL_IDS, "Epoch", "Generation",
   "Coverage Analysis", "Generated", "Quality Model", "Summary", "Metric", "Visible Area", "Resolution", "Shadow Zones",
@@ -79,17 +88,16 @@ describe("PDF técnico sin ids internos y en español", () => {
   ])("no imprime ids ni etiquetas en inglés %s", async (_name, pick, makeResult, withContext) => {
     const snapshot = pick();
     const losResult = makeResult();
-    attachRadarModelNames(snapshot, ["Perfil de ejemplo A", "Perfil de ejemplo B"]);
     const context = withContext ? qualityContext(snapshot, losResult) : undefined;
-    const text = await pdfLiteralText(generatePDFBlob(snapshot, losResult, context));
+    const text = await pdfLiteralText(generatePDFBlob(snapshot, losResult, context, PROFILE_NAMES));
     for (const forbidden of FORBIDDEN_IN_PDF) expect(text, forbidden).not.toContain(forbidden);
   });
 
   it("imprime las etiquetas en español y la malla del terreno", async () => {
     const snapshot = twoRadars;
     const losResult = result();
-    attachRadarModelNames(snapshot, ["Perfil de ejemplo A", "Perfil de ejemplo B"]);
-    const text = await pdfLiteralText(generatePDFBlob(snapshot, losResult, qualityContext(snapshot, losResult)));
+    const context = qualityContext(snapshot, losResult);
+    const text = await pdfLiteralText(generatePDFBlob(snapshot, losResult, context, PROFILE_NAMES));
     expect(text).toContain("Informe técnico de cobertura) Tj");
     expect(text).toMatch(/\(GeotRadarSim .{1,3} Informe técnico de cobertura\) Tj/);
     expect(text).toContain("(Generado: ");
@@ -97,7 +105,7 @@ describe("PDF técnico sin ids internos y en español", () => {
     expect(text).toContain("(Modelo de calidad: geometric-v2) Tj");
     expect(text).toContain("(Radar 3 \xB7 Modelo: Perfil de ejemplo A) Tj");
     expect(text).toContain("(Radar 3 \xB7 Posición: X=1.0  Y=2.0  Z=3.0) Tj");
-    expect(text).toContain("(Radar 3 \xB7 Ajustes: rangeMin=25; azCenter=90; azWidth=45) Tj");
+    expect(text).toContain("(Radar 3 \xB7 Ajustes: Rango m\xEDn 25 m; Azimut 90\xB0; Apertura 45\xB0) Tj");
     expect(text).toContain("(Radar 1 \xB7 Modelo: Perfil de ejemplo B) Tj");
     expect(text).toContain("(Radar 1 \xB7 Posición: X=2.0  Y=3.0  Z=4.0) Tj");
     expect(text).not.toContain("Radar 1 \xB7 Ajustes");
@@ -119,10 +127,120 @@ describe("PDF técnico sin ids internos y en español", () => {
 
   it("limita el nombre del perfil a una línea presentable", async () => {
     const snapshot: AnalysisSnapshot = { ...oneRadar, radars: [...oneRadar.radars] };
-    attachRadarModelNames(snapshot, ["a".repeat(200) + "\nsegunda"]);
-    const text = await pdfLiteralText(generatePDFBlob(snapshot, result()));
+    const names = ["a".repeat(200) + "\nsegunda"];
+    const text = await pdfLiteralText(generatePDFBlob(snapshot, result(), undefined, names));
     expect(text).not.toContain("a".repeat(200));
     expect(text).not.toContain("segunda");
+  });
+});
+
+describe("«Ajustes» del PDF en español, con las etiquetas de la interfaz", () => {
+  const withOverrides = (overrides: Record<string, number | null>): AnalysisSnapshot => ({
+    ...oneRadar,
+    radars: [{ ...oneRadar.radars[0]!, overrides: { ...NO_OVERRIDES, ...overrides } }],
+  });
+  const adjustments = async (snapshot: AnalysisSnapshot): Promise<string[]> => {
+    const text = await pdfLiteralText(generatePDFBlob(snapshot, result(), undefined, PROFILE_NAMES));
+    return [...text.matchAll(/\(Radar [^)]*Ajustes: ([^)]*)\) Tj/g)].map((match) => match[1]!);
+  };
+
+  it("usa «Rango mín/máx», «Elev. mín/máx», «Azimut» y «Apertura» con su unidad, en el orden de siempre", async () => {
+    const all = withOverrides({ rangeMin: 25, rangeMax: 500, elMin: -10, elMax: 30, azCenter: 90, azWidth: 120 });
+    const text = await pdfLiteralText(generatePDFBlob(all, result(), undefined, PROFILE_NAMES));
+    // La línea puede partirse en el ancho útil: se unen los fragmentos consecutivos con un espacio.
+    const joined = text.replace(/\) Tj\s+(?:[^(]*?)\(/g, " ");
+    const full = "Ajustes: Rango m\xEDn 25 m; Rango m\xE1x 500 m; Elev. m\xEDn -10\xB0; Elev. m\xE1x 30\xB0; ";
+    expect(joined).toContain(full + "Azimut 90\xB0; Apertura 120\xB0");
+  });
+
+  it("parte la línea de ajustes en el ancho útil de la página en lugar de salirse", async () => {
+    const all = withOverrides({
+      rangeMin: 1234.5678, rangeMax: 98765.4321, elMin: -12.3456, elMax: 45.6789, azCenter: 359.9999, azWidth: 123.4567,
+    });
+    const text = await pdfLiteralText(generatePDFBlob(all, result(), undefined, PROFILE_NAMES));
+    const ruler = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    ruler.setFontSize(10);
+    const widths = [...text.matchAll(/\(([^)]*)\) Tj/g)].map((match) => ruler.getTextWidth(match[1]!));
+    expect(Math.max(...widths)).toBeLessThanOrEqual(182);
+    expect(text.match(/Ajustes:/g)).toHaveLength(1);
+    expect(text.replace(/\) Tj\s+(?:[^(]*?)\(/g, " ")).toContain("Apertura 123.4567\xB0");
+  });
+
+  it("omite los ajustes sin valor y no imprime la fila si no hay ninguno", async () => {
+    const some = await adjustments(withOverrides({ azWidth: 45, rangeMax: 800 }));
+    expect(some).toEqual(["Rango m\xE1x 800 m; Apertura 45\xB0"]);
+    expect(await adjustments(withOverrides({}))).toEqual([]);
+  });
+
+  it("un valor no finito se imprime como «Sin datos» con su etiqueta", async () => {
+    expect(await adjustments(withOverrides({ azCenter: Number.NaN }))).toEqual(["Azimut Sin datos"]);
+  });
+
+  it("el PDF no imprime los nombres de clave en inglés", async () => {
+    const all = withOverrides({ rangeMin: 25, rangeMax: 500, elMin: -10, elMax: 30, azCenter: 90, azWidth: 120 });
+    const text = await pdfLiteralText(generatePDFBlob(all, result(), undefined, PROFILE_NAMES));
+    for (const key of ["rangeMin", "rangeMax", "elMin", "elMax", "azCenter", "azWidth"]) {
+      expect(text, key).not.toContain(key);
+    }
+  });
+
+  it("el CSV conserva «# Radar n Overrides» con las claves originales", async () => {
+    const all = withOverrides({ rangeMin: 25, rangeMax: 500, elMin: -10, elMax: 30, azCenter: 90, azWidth: 120 });
+    const csv = await generateCSVBlob(all, result()).text();
+    expect(csv).toContain("# Radar Overrides,rangeMin=25; rangeMax=500; elMin=-10; elMax=30; azCenter=90; azWidth=120");
+  });
+});
+
+describe("nombres de perfil por parámetro explícito", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("sin el cuarto parámetro, la línea de modelo dice «Sin datos» y nunca el id", async () => {
+    const text = await pdfLiteralText(generatePDFBlob(twoRadars, result()));
+    expect(text).toContain("(Radar 3 \xB7 Modelo: Sin datos) Tj");
+    expect(text).toContain("(Radar 1 \xB7 Modelo: Sin datos) Tj");
+    for (const id of MODEL_IDS) expect(text).not.toContain(id);
+  });
+
+  it("un nombre nulo (perfil que ya no existe) se imprime como «Sin datos»", async () => {
+    const text = await pdfLiteralText(generatePDFBlob(twoRadars, result(), undefined, ["Perfil de ejemplo A", null]));
+    expect(text).toContain("(Radar 3 \xB7 Modelo: Perfil de ejemplo A) Tj");
+    expect(text).toContain("(Radar 1 \xB7 Modelo: Sin datos) Tj");
+  });
+
+  it("clonar el análisis después de elegir los nombres no los pierde", async () => {
+    const copy: AnalysisSnapshot = { ...twoRadars, radars: twoRadars.radars.map((radar) => ({ ...radar })) };
+    const text = await pdfLiteralText(generatePDFBlob(copy, result(), undefined, PROFILE_NAMES));
+    expect(text).toContain("(Radar 3 \xB7 Modelo: Perfil de ejemplo A) Tj");
+  });
+
+  it("api.exportPDF reenvía los nombres de perfil al motor", async () => {
+    const blob = await api.exportPDF(oneRadar, result(), undefined, ["Perfil reenviado"]);
+    const text = await pdfLiteralText(blob);
+    expect(text).toContain("(Radar \xB7 Modelo: Perfil reenviado) Tj");
+  });
+
+  it("api.exportPDF sin nombres imprime «Sin datos»", async () => {
+    const text = await pdfLiteralText(await api.exportPDF(oneRadar, result()));
+    expect(text).toContain("(Radar \xB7 Modelo: Sin datos) Tj");
+  });
+
+  it("prepareExport entrega a exportPDF los nombres del catálogo en el orden del análisis", async () => {
+    useAnalysisStore.setState({
+      losResult: result(), activeSnapshot: twoRadars, terrainKey: twoRadars.terrainKey, terrainTransitioning: false,
+      radars: [
+        profileConfig(MODEL_IDS[1]!, "Perfil de ejemplo B"),
+        profileConfig(MODEL_IDS[0]!, "Perfil de ejemplo A"),
+      ],
+    });
+    useTerrainStore.setState({
+      metadata: { terrain_id: TERRAIN_ID, bounds: { min_x: 0, min_y: 0, min_z: 0, max_x: 1, max_y: 1, max_z: 1 },
+        resolution: 2, grid_rows: 2, grid_cols: 3 },
+      grid: [[0, 0, 0], [0, NaN, 0]], terrainKey: twoRadars.terrainKey,
+    });
+    const exporter = vi.spyOn(api, "exportPDF");
+    await prepareExport("pdf");
+    expect(exporter).toHaveBeenCalledOnce();
+    expect(exporter.mock.calls[0]![3]).toEqual(["Perfil de ejemplo A", "Perfil de ejemplo B"]);
   });
 });
 
@@ -170,19 +288,13 @@ describe("CSV sin las líneas de ids", () => {
 });
 
 describe("nombres de archivo de los exportes del análisis", () => {
-  const profile = (id: string, name: string): RadarConfig => ({
-    model_id: id, display_name: name, manufacturer: "Sintético", min_range_m: 10, max_range_m: 500,
-    h_beam_width_deg: 30, v_beam_width_deg: 30, elevation_min_deg: -30, elevation_max_deg: 30,
-    scan_pattern: "RAR", azimuth_range_deg: null,
-  });
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 22, 9, 5));
     const losResult = result();
     useAnalysisStore.setState({
       losResult, activeSnapshot: oneRadar, terrainKey: oneRadar.terrainKey, terrainTransitioning: false,
-      radars: [profile(MODEL_IDS[0]!, "Perfil de ejemplo A")],
+      radars: [profileConfig(MODEL_IDS[0]!, "Perfil de ejemplo A")],
     });
     useTerrainStore.setState({
       metadata: { terrain_id: TERRAIN_ID, bounds: { min_x: 0, min_y: 0, min_z: 0, max_x: 1, max_y: 1, max_z: 1 },
