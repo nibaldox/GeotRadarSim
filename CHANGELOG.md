@@ -22,7 +22,7 @@ have a version tag yet.
   meeting report and in the CSV.
 - **Stable identity for each analysis.** An analysis keeps its name and colour (**R 3**, for example) in the history, the
   viewer, **Resultados**, the report and the CSV.
-- **Radar plan by pit periods.** In **Planificación** (planning), compare up to 10 topographies of the same pit:
+- **Radar plan by pit periods.** In the **Plan** tab, compare up to 10 topographies of the same pit:
   - for each radar and period, the plan says whether the position is still usable and flags positions that get mined,
     covered by fill or left without data;
   - an example plan («Plan de ejemplo») with 9 periods, from «Actual» to «Año 5», on synthetic topographies with benches
@@ -31,6 +31,8 @@ have a version tag yet.
   - **Analizar en el visor** (analyse in the viewer) runs the normal analysis for the radars of the period you are viewing;
   - the «Plan de monitoreo» (monitoring plan) PDF with a Gantt chart by location, a CSV of the plan and an editable JSON
     plan you can save.
+- **Coverage by period chart.** The **Plan** tab includes **Cobertura por período** (coverage by period): one bar per
+  period with the network's useful coverage. Click a bar to show that period in the viewer.
 - **A fourth bundled radar profile.** Like the others, its values are editable defaults, not validated specifications.
 - **«Terreno con huecos» notice.** If the terrain has nodes without data inside its contour, the **Terreno** section
   says how many (and what percentage). They show dark in the viewer and stay out of the analysis. Nodes without data
@@ -41,6 +43,10 @@ have a version tag yet.
 
 ### Changed
 
+- **The plan has its own tab.** The plan moved from a collapsible section at the end of the console to a **Plan** tab
+  next to **Análisis**. The footer follows the tab, so **Calcular todos**, **PDF del plan** and **CSV del plan** are
+  always in view. Keyboard focus no longer ends up hidden under the fixed bars, Escape no longer cancels a confirmation
+  you cannot see, and the contrast of the inactive tab and of the plan's alerts improved.
 - **Terrain files up to 400 MB** (before, 256 MB).
 - **New STL importer.** An STL is now turned into the grid by rasterizing its triangles: every facet is used (before, files
   with more than 500,000 facets were sampled) and no elevations are extrapolated outside the file's footprint. The upload

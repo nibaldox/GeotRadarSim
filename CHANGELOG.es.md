@@ -22,7 +22,7 @@ etiqueta de versión.
   **Resultados**, en el informe para reunión y en el CSV.
 - **Identidad estable de cada análisis.** Un análisis conserva su nombre y su color (por ejemplo **R 3**) en el historial,
   el visor, **Resultados**, el informe y el CSV.
-- **Plan de radares por períodos del rajo.** En **Planificación** puedes comparar hasta 10 topografías del mismo rajo:
+- **Plan de radares por períodos del rajo.** En la pestaña **Plan** puedes comparar hasta 10 topografías del mismo rajo:
   - para cada radar y período, el plan dice si la posición sigue siendo útil y marca las posiciones que se minan, quedan
     cubiertas por relleno o sin datos;
   - un plan de ejemplo («Plan de ejemplo») de 9 períodos, de «Actual» a «Año 5», sobre topografías sintéticas con bancos y
@@ -31,6 +31,8 @@ etiqueta de versión.
   - **Analizar en el visor** corre el análisis normal de los radares del período que estás viendo;
   - el PDF «Plan de monitoreo» con una carta Gantt por ubicación, un CSV del plan y un plan JSON editable que puedes
     guardar.
+- **Gráfico de cobertura por período.** La pestaña **Plan** incluye **Cobertura por período**: una barra por período con
+  la cobertura útil de la red. Un clic en una barra muestra ese período en el visor.
 - **Un cuarto perfil de radar incluido.** Como los demás, sus valores son editables y no son especificaciones validadas.
 - **Aviso «Terreno con huecos».** Si el terreno tiene nodos sin dato dentro de su contorno, la sección **Terreno** dice
   cuántos son (y qué porcentaje). Se ven oscuros en el visor y quedan fuera del análisis. Los nodos sin dato fuera del
@@ -40,6 +42,10 @@ etiqueta de versión.
 
 ### Cambiado
 
+- **El plan tiene su propia pestaña.** El plan pasó de una sección plegable al final de la consola a una pestaña
+  **Plan**, junto a **Análisis**. El pie cambia según la pestaña, así que **Calcular todos**, **PDF del plan** y **CSV
+  del plan** siempre quedan a la vista. El foco del teclado ya no queda oculto bajo las barras fijas, Escape ya no
+  cancela una confirmación que no se ve, y mejoró el contraste de la pestaña inactiva y de las alertas del plan.
 - **Archivos de terreno de hasta 400 MB** (antes, 256 MB).
 - **Nuevo importador de STL.** Un STL ahora se convierte en grilla rasterizando sus triángulos: se usan todas las facetas
   (antes, los archivos con más de 500 000 facetas se muestreaban) y no se extrapola ninguna cota fuera de la huella del
