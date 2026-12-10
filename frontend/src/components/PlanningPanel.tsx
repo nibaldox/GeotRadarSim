@@ -31,7 +31,8 @@ import type {
 } from "../types/plan";
 import { planRadarStatus } from "../utils/planCalc";
 import { PlanAnalyzeInViewer, relationText, usePlanViewerRelations } from "./PlanAnalyzeInViewer";
-import { SECTION_HEADER, ViewConfirm, useConfirmKeys, useReturnFocus, useViewPeriodRequest } from "./PlanPeriodBar";
+import { SECTION_HEADER, useConfirmKeys, useReturnFocus } from "./confirmFocus";
+import { ViewConfirm, useViewPeriodRequest } from "./PlanPeriodBar";
 import { PlanCoverageChart, planCoverageSummary } from "./PlanCoverageChart";
 import { Section } from "./ui/Section";
 import { SidebarFooterSlotContext } from "./ui/sidebarFooterSlot";

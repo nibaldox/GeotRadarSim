@@ -17,7 +17,7 @@ import {
 } from "../services/planViewerAnalysis";
 import type { PlanViewerPreflight, PlanViewerRelation } from "../services/planViewerAnalysis";
 import { cancelPlanAutoCoverage, clearPlanAutoCoverageError } from "../services/planAutoCoverage";
-import { useConfirmKeys, useReturnFocus } from "./PlanPeriodBar";
+import { useConfirmKeys, useReturnFocus } from "./confirmFocus";
 import "./PlanAnalyzeInViewer.css";
 
 const TEXT = {
