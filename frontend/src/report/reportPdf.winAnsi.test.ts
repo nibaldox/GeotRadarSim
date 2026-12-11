@@ -102,6 +102,14 @@ describe("Q1 · informe para reunión en WinAnsi", () => {
     expect(strip(drawn)).toBe(strip(equivalent));
   });
 
+  it("los párrafos del anexo se parten con el ancho del texto que se dibuja", async () => {
+    const withModel = (qualityModel: string): ReportModel => ({ ...reportFixture1(), qualityModel });
+    const drawn = await latin1(generateManagementReportPdf(withModel("≥".repeat(120)), { render: raster }));
+    const equivalent = await latin1(generateManagementReportPdf(withModel(">=".repeat(120)), { render: raster }));
+    const strip = (raw: string): string => raw.replace(/\/CreationDate \([^)]*\)/, "").replace(/\/ID \[[^\]]*\]/, "");
+    expect(strip(drawn)).toBe(strip(equivalent));
+  });
+
   it("el control ASCII conserva los bytes de antes (sin fecha de creación ni identificador)", async () => {
     // Mediodía UTC: el mismo día civil en cualquier zona horaria.
     const model: ReportModel = { ...reportFixture3(), createdAtIso: "2026-01-01T12:00:00.000Z" };
