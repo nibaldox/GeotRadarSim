@@ -1,7 +1,7 @@
 /**
  * Q1 · el informe para reunión escribe todo texto variable en WinAnsi (la tipografía estándar de jsPDF): un nombre de
  * perfil con CJK, emoji, «≥» o «→» no deja operadores de texto fuera de WinAnsi, igual que el PDF técnico y el del plan.
- * El control ASCII conserva los bytes de antes. Solo datos sintéticos.
+ * El control ASCII vive en `reportPdf.winAnsiControl.test.ts`. Solo datos sintéticos.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportFixture1, reportFixture3 } from "./fixtures";
@@ -10,8 +10,6 @@ import type { ReportModel, ReportRaster } from "./types";
 
 const NAME = "Radar 测试 📡 ≥ → pared";
 const NAME_ASCII = "Radar ?? ? >= -> pared";
-// SHA-256 del PDF (sin fecha de creación ni identificador) de reportFixture3 con datos ASCII, medido antes de Q1.
-const CONTROL_SHA256 = "c8a1852583d5226c2f9d9c3eba414f28d369554085fbf0aa6fe5b929a94875fe";
 
 const raster = (): ReportRaster => ({
   width: 4, height: 3, rgba: new Uint8ClampedArray(48).fill(190),
@@ -108,16 +106,5 @@ describe("Q1 · informe para reunión en WinAnsi", () => {
     const equivalent = await latin1(generateManagementReportPdf(withModel(">=".repeat(120)), { render: raster }));
     const strip = (raw: string): string => raw.replace(/\/CreationDate \([^)]*\)/, "").replace(/\/ID \[[^\]]*\]/, "");
     expect(strip(drawn)).toBe(strip(equivalent));
-  });
-
-  it("el control ASCII conserva los bytes de antes (sin fecha de creación ni identificador)", async () => {
-    // Mediodía UTC: el mismo día civil en cualquier zona horaria.
-    const model: ReportModel = { ...reportFixture3(), createdAtIso: "2026-01-01T12:00:00.000Z" };
-    const raw = await latin1(generateManagementReportPdf(model, { render: raster }));
-    const stripped = raw.replace(/\/CreationDate \([^)]*\)/, "").replace(/\/ID \[[^\]]*\]/, "");
-    const bytes = Uint8Array.from(stripped, (char) => char.charCodeAt(0));
-    const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
-    const hex = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    expect(hex).toBe(CONTROL_SHA256);
   });
 });
