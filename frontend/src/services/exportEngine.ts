@@ -160,6 +160,22 @@ function qualityDistributionRows(context: QualityExportContext, losResult: LOSRe
   ];
 }
 
+/** Margen inferior y relleno por defecto de jspdf-autotable (40 pt y 5 pt), en las unidades del documento. */
+const autoTableMarginMm = (doc: jsPDF): number => 40 / doc.internal.scaleFactor;
+const autoTablePaddingMm = (doc: jsPDF): number => 5 / doc.internal.scaleFactor;
+const ZONE_TABLE_FONT_PT = 9;
+const ZONE_TABLE_MIN_ROWS = 3;
+const ZONE_TITLE_TO_TABLE_MM = 14;
+const ZONE_NEW_PAGE_TOP_MM = 10;
+
+/** Q3 · ¿caben el título, la cabecera y hasta tres filas de «Zonas de sombra» a partir de `top`, antes del margen? */
+function shadowSectionFits(doc: jsPDF, top: number, zones: number): boolean {
+  const rowMm = ZONE_TABLE_FONT_PT * doc.getLineHeightFactor() / doc.internal.scaleFactor + 2 * autoTablePaddingMm(doc);
+  const rows = 1 + Math.min(zones, ZONE_TABLE_MIN_ROWS);
+  const limit = doc.internal.pageSize.getHeight() - autoTableMarginMm(doc);
+  return top + ZONE_TITLE_TO_TABLE_MM + rows * rowMm <= limit;
+}
+
 export function generatePDFBlob(
   snapshot: AnalysisSnapshot,
   losResult: LOSResponse,
@@ -256,12 +272,17 @@ export function generatePDFBlob(
   });
 
   if (losResult.shadow_zones.length > 0) {
-    const afterSummary = (doc as any).lastAutoTable?.finalY ?? 100;
+    let zonesTop = (doc as any).lastAutoTable?.finalY ?? 100;
+    // Q3 · el título y la cabecera no quedan al pie sin filas: sin sitio para tres filas, la sección va a otra página.
+    if (!shadowSectionFits(doc, zonesTop, losResult.shadow_zones.length)) {
+      doc.addPage();
+      zonesTop = ZONE_NEW_PAGE_TOP_MM;
+    }
     doc.setFontSize(12);
     doc.setTextColor(30, 40, 80);
-    doc.text("Zonas de sombra", 14, afterSummary + 10);
+    doc.text("Zonas de sombra", 14, zonesTop + 10);
     autoTable(doc, {
-      startY: afterSummary + 14,
+      startY: zonesTop + 14,
       head: [["Zona", "Celdas"]],
       body: losResult.shadow_zones.map((zone) => [String(zone.zone_id), String(zone.cell_count)]),
       styles: { fontSize: 9 },

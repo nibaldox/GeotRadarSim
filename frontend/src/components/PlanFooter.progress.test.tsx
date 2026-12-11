@@ -24,6 +24,7 @@ const running = (periodId: string | null, done: number, total: number): PlanEval
 const section = (): HTMLElement => document.querySelector('[data-section="planning"]') as HTMLElement;
 const panel = () => within(section());
 const footText = (): string => document.querySelector(".plan-progress-text")?.textContent ?? "(sin pie)";
+const footTitle = (): string | null => document.querySelector(".plan-progress-text")?.getAttribute("title") ?? null;
 
 function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
   const grid = Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => 100));
@@ -129,5 +130,46 @@ describe("R3 · pie del plan con la cola", () => {
     expect(footText()).toBe("(sin pie)");
     setEvaluation(running("P2", 0, 0));
     expect(footText()).toBe("Calculando la cifra de «Período 2»…");
+  });
+});
+
+describe("Q4 · el texto completo del pie va en el title", () => {
+  const LONG_NAME = "Pared norte fase 2: banco 3140 con rampa y botadero oriente!";
+
+  it("el nombre del período, recortado con «…» por el CSS, se lee completo en el title", () => {
+    seed();
+    usePlanStore.getState().renamePeriod("P2", LONG_NAME);
+    renderPanel();
+    setEvaluation(running("P2", 0, 0));
+    expect(footText()).toBe(`Calculando la cifra de «${LONG_NAME}»…`);
+    expect(footTitle()).toBe(footText());
+  });
+
+  it("el title sigue al texto al pasar de un período al siguiente de la cola", () => {
+    seed();
+    renderPanel();
+    setEvaluation(running("P2", 0, 0));
+    expect(footTitle()).toBe("Calculando la cifra de «Período 2»…");
+    setEvaluation(running("P3", 0, 2));
+    expect(footTitle()).toBe("Calculando la cifra de «Período 3»…");
+  });
+
+  it("con un lote de «Calcular todos», el title lleva «Calculando período i de n…»", () => {
+    seed();
+    renderPanel();
+    fireEvent.click(panel().getByRole("button", { name: "Calcular todos" }));
+    setEvaluation(running("P1", 0, 3));
+    expect(footTitle()).toBe("Calculando período 1 de 3…");
+    setEvaluation(running("P2", 1, 3));
+    expect(footTitle()).toBe("Calculando período 2 de 3…");
+  });
+
+  it("sin período, el title es «Calculando la cifra…» y desaparece con el pie", () => {
+    seed();
+    renderPanel();
+    setEvaluation(running(null, 0, 0));
+    expect(footTitle()).toBe("Calculando la cifra…");
+    setEvaluation(IDLE);
+    expect(footTitle()).toBeNull();
   });
 });

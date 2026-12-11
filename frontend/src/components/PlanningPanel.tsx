@@ -872,7 +872,7 @@ function PlanFooter({ plan, setMessage }: { plan: Plan; setMessage: (message: st
     <div className="plan-footer">
       {running && (
         <div className="plan-progress" role="status" aria-live="polite">
-          <span className="plan-progress-text">{progress}</span>
+          <span className="plan-progress-text" title={progress}>{progress}</span>
           <button type="button" className="btn-compact" onClick={() => usePlanStore.getState().cancelEvaluation()}>
             Cancelar
           </button>
