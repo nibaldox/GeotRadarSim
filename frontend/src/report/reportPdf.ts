@@ -5,6 +5,7 @@ import { formatQualityThreshold, metricLabel } from "../utils/qualityMetrics";
 import { formatRadarScan, formatScanDuration, formatScanSummary } from "../utils/scanTime";
 import { REPORT_COVER_SLOT } from "./reportCover3d";
 import { zlibSync } from "fflate";
+import { fitText } from "./pdfFit";
 import { winAnsiText } from "./winAnsi";
 import type { ReportCoverImage, ReportMapTarget, ReportModel, ReportRaster } from "./types";
 
@@ -46,6 +47,14 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     doc.setFontSize(size);
     doc.setTextColor(color);
     doc.text(winAnsiText(s), x, y);
+  };
+  // Q6 · texto variable: baja de tamaño hasta `min` y luego se recorta con «…» para no pasar el margen derecho.
+  const fitted = (
+    s: string, x: number, y: number, size: number, color: string, style: "normal" | "bold", min: number,
+    maxW = W - M - x,
+  ) => {
+    const fit = fitText(doc, s, size, maxW, style, min);
+    text(fit.text, x, y, fit.size, color, style);
   };
   const cells = (rows: string[][]): string[][] => rows.map((row) => row.map(winAnsiText));
   const heading = (s: string) => { text(s, M, 19, 19, "#1f2a44", "bold"); doc.setDrawColor("#cbd2dd"); doc.line(M, 23, W - M, 23); };
@@ -101,7 +110,7 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     const c = opts.cover, ratio = Math.min(slot.width / c.width, slot.height / c.height), w = c.width * ratio, h = c.height * ratio;
     doc.addImage(c.bytes, c.format, slot.x + (slot.width - w) / 2, slot.y + (slot.height - h) / 2, w, h);
   } else map(target, slot.x, slot.y, slot.width, slot.height - 3);
-  text(model.title, M, 137, 22, "#1f2a44", "bold"); doc.setDrawColor("#406b98"); doc.setLineWidth(.6); doc.line(M, 141, 75, 141);
+  fitted(model.title, M, 137, 22, "#1f2a44", "bold", 14, W - 2 * M); doc.setDrawColor("#406b98"); doc.setLineWidth(.6); doc.line(M, 141, 75, 141);
   text(`${date(model.createdAtIso)} · ${model.radars.length} ${model.radars.length === 1 ? "radar" : "radares"}${model.aoi ? ` · Área a monitorear: ${ha(model.aoi.areaM2)}` : ""}`, M, 149, 10, "#6b7280");
   const figures = [[pct(metrics.usefulPct), "Cobertura útil"], [pct(metrics.visiblePct), "Visibilidad"], [ha(metrics.usefulAreaM2), "Área útil"], ...(metrics.aoi ? [[pct(metrics.aoi.usefulPct), "Cobertura útil del área"]] : [])];
   figures.forEach(([v, label], i) => { const x = M + i * 68; text(v!, x, 168, 18, "#1f2a44", "bold"); text(label!, x, 176, 9, "#6b7280"); });
@@ -116,21 +125,21 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
   for (const radar of model.radars) {
     doc.addPage(); heading(radar.label); const r = map({ kind: "radar", index: radar.index }, M, 30, 180, 153);
     const scopeText = model.scan.scope === "aoi" ? "dentro del área a monitorear" : "todo lo visible";
-    let y = 36; const line = (label: string, value: string) => { text(label, 200, y, 8, "#6b7280"); text(value, 200, y + 5, 10, "#1f2a44", "bold"); y += 14; };
+    let y = 36; const line = (label: string, value: string) => { fitted(label, 200, y, 8, "#6b7280", "normal", 8); fitted(value, 200, y + 5, 10, "#1f2a44", "bold", 8); y += 14; };
     line("Modelo", radar.modelName ?? "Sin datos"); line("Visibilidad", pct(radar.metrics.visiblePct)); line("Cobertura útil", pct(radar.metrics.usefulPct)); line("Área útil", ha(radar.metrics.usefulAreaM2)); line("Cobertura útil del área", pct(radar.metrics.aoi?.usefulPct)); line("Tiempo de escaneo", radar.scan.timeMin !== null && radar.scan.factorySweepDeg !== null ? `${formatScanDuration(radar.scan.timeMin * 60)} por barrido de ${num(radar.scan.factorySweepDeg, 0)}°` : "Sin datos"); line(`Escaneo de la pared (${scopeText})`, formatRadarScan(radar.scan) + (radar.scan.status === "ok" ? ` (arco de ${num(radar.scan.arcDeg, 1)}°)` : "")); line("Coordenadas", `E ${num(radar.position.x,1)}  N ${num(radar.position.y,1)}  Cota ${num(radar.position.z,1)} m`);
-    if (!model.union && model.aoi) { text(`Área a monitorear: ${ha(model.aoi.areaM2)}`, 200, y, 8); y += 7; }
-    text("Colores del mapa", 200, y, 9, "#1f2a44", "bold"); y += 5; for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 2.5, 3, 3, "F"); text(item.label, 205, y, 8); y += 5; }
+    if (!model.union && model.aoi) { fitted(`Área a monitorear: ${ha(model.aoi.areaM2)}`, 200, y, 8, "#343c49", "normal", 8); y += 7; }
+    text("Colores del mapa", 200, y, 9, "#1f2a44", "bold"); y += 5; for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 2.5, 3, 3, "F"); fitted(item.label, 205, y, 8, "#343c49", "normal", 8); y += 5; }
   }
   if (model.union) {
     doc.addPage(); heading("Cobertura consolidada"); const r = map({ kind: "union" }, M, 30, 180, 153); let y = 36;
     text("Unión", 200, y, 10, "#1f2a44", "bold"); y += 6;
     const unionItems = [["Visibilidad", pct(model.union.metrics.visiblePct)], ["Cobertura útil", pct(model.union.metrics.usefulPct)], ["Área útil", ha(model.union.metrics.usefulAreaM2)], ["Visible por 2 o más radares", ha(model.union.overlapAreaM2)], ["Cobertura útil del área", pct(model.union.metrics.aoi?.usefulPct)], ...(model.aoi ? [["Área a monitorear", ha(model.aoi.areaM2)]] : []), ["Escaneo de la red", formatScanSummary({ ...model.scan, radars: model.radars.map(r => r.scan) })]];
-    const pair = (label: string, value: string, x: number, top: number) => { text(label, x, top, 8, "#6b7280"); text(value, x, top + 4, 11, "#1f2a44", "bold"); };
+    const pair = (label: string, value: string, x: number, top: number) => { fitted(label, x, top, 8, "#6b7280", "normal", 8); fitted(value, x, top + 4, 11, "#1f2a44", "bold", 8); };
     unionItems.forEach(([label, value], i) => pair(label!, value!, 200 + (i % 2) * 44, y + Math.floor(i / 2) * 11));
     y += Math.ceil(unionItems.length / 2) * 11 + 4; text("Por radar", 200, y, 10, "#1f2a44", "bold"); y += 6;
     model.radars.forEach((radar, i) => pair(`Visible solo por ${radar.label}`, ha(radar.exclusiveAreaM2), 200 + (i % 2) * 44, y + Math.floor(i / 2) * 11));
     y += Math.ceil(model.radars.length / 2) * 11 + 4;
-    for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 3, 4, 4, "F"); text(item.label, 206, y, 8); y += 5; }
+    for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 3, 4, 4, "F"); fitted(item.label, 206, y, 8, "#343c49", "normal", 8); y += 5; }
 
   }
   const unionCounts = unionQualityCounts(model);
@@ -139,9 +148,9 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     const u = model.union.metrics, cellArea = model.terrain.resolution ** 2;
     const threshold = (v: number) => formatQualityThreshold(v).replace(".", ",");
     doc.addPage(); heading("Calidad consolidada"); const r = map({ kind: "unionQuality" }, M, 30, 180, 153); let y = 36;
-    const pair = (label: string, value: string, x: number, top: number) => { text(label, x, top, 8, "#6b7280"); text(value, x, top + 4, 11, "#1f2a44", "bold"); };
-    text("Métrica", 200, y, 8, "#6b7280"); text(metricLabel(model.metric), 200, y + 5, 10, "#1f2a44", "bold");
-    text(`Media desde ${threshold(model.policy.mediumMin)} · alta desde ${threshold(model.policy.highMin)}`, 200, y + 10, 9); y += 17;
+    const pair = (label: string, value: string, x: number, top: number) => { fitted(label, x, top, 8, "#6b7280", "normal", 8); fitted(value, x, top + 4, 11, "#1f2a44", "bold", 8); };
+    text("Métrica", 200, y, 8, "#6b7280"); fitted(metricLabel(model.metric), 200, y + 5, 10, "#1f2a44", "bold", 8);
+    fitted(`Media desde ${threshold(model.policy.mediumMin)} · alta desde ${threshold(model.policy.highMin)}`, 200, y + 10, 9, "#343c49", "normal", 8); y += 17;
     const items = [["Cobertura útil", pct(u.usefulPct)], ["Área útil", ha(u.usefulAreaM2)], ...(u.aoi ? [["Cobertura útil del área", pct(u.aoi.usefulPct)]] : [])];
     items.forEach(([label, value], i) => pair(label!, value!, 200 + (i % 2) * 44, y + Math.floor(i / 2) * 11));
     y += Math.ceil(items.length / 2) * 11 + 4;
@@ -150,8 +159,8 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     const distribution = [bands?.low, bands?.medium, bands?.high, bands?.noIndex];
     const cells = [unionCounts.low, unionCounts.medium, unionCounts.high, unionCounts.noIndex];
     r.legend.forEach((item, i) => {
-      doc.setFillColor(item.color); doc.rect(200, y - 3, 4, 4, "F"); text(item.label, 206, y, 8);
-      text(`${pct(distribution[i])} · ${ha(cells[i]! * cellArea)}`, 206, y + 4.5, 10, "#1f2a44", "bold"); y += 11;
+      doc.setFillColor(item.color); doc.rect(200, y - 3, 4, 4, "F"); fitted(item.label, 206, y, 8, "#343c49", "normal", 8);
+      fitted(`${pct(distribution[i])} · ${ha(cells[i]! * cellArea)}`, 206, y + 4.5, 10, "#1f2a44", "bold", 8); y += 11;
     });
   }
   doc.addPage(); heading("Anexo · Cómo leer el informe");
