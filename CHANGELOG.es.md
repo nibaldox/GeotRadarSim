@@ -46,6 +46,14 @@ etiqueta de versión.
   **Plan**, junto a **Análisis**. El pie cambia según la pestaña, así que **Calcular todos**, **PDF del plan** y **CSV
   del plan** siempre quedan a la vista. El foco del teclado ya no queda oculto bajo las barras fijas, Escape ya no
   cancela una confirmación que no se ve, y mejoró el contraste de la pestaña inactiva y de las alertas del plan.
+- **La cifra del período se guarda al verlo.** En la pestaña **Plan**, ver un período calcula su cobertura útil y guarda
+  la cifra. Ver o seleccionar un período mientras corre «Calcular todos» ya no cancela la corrida, y el pie nombra el
+  período que se está calculando.
+- **PDF técnico en español, sin códigos internos, y exportes con fecha en el nombre.** El «PDF técnico» ya no imprime
+  los ids del terreno, del análisis ni del radar, ni la época o la generación, y muestra el modelo de cada radar con el
+  nombre del perfil que ves en la aplicación. Los tres exportes del pie de **Análisis** se nombran con la fecha y la hora
+  local: `informe-tecnico-…`, `datos-cobertura-…` y `vista-terreno-…`. El CSV ya no lleva las líneas con ids; sus
+  columnas son las mismas. Tus cifras no cambian.
 - **Archivos de terreno de hasta 400 MB** (antes, 256 MB).
 - **Nuevo importador de STL.** Un STL ahora se convierte en grilla rasterizando sus triángulos: se usan todas las facetas
   (antes, los archivos con más de 500 000 facetas se muestreaban) y no se extrapola ninguna cota fuera de la huella del
@@ -63,6 +71,16 @@ etiqueta de versión.
   nunca daban un «visible» falso.
 - En un plan, un período podía rechazar un STL válido con «el archivo no es un STL o DXF válido» cuando el terreno no cabía
   a la resolución de importación. Ahora el mensaje dice cuántas celdas necesita el terreno y cuál es el máximo.
+- El foco del teclado ya no cae a la página al confirmar «Descartar huella», «Analizar», «Abrir» o «Continuar» (en
+  «Sugerir ubicación»), ni al ocultar o mostrar la consola. El botón «Mostrar panel» ahora tiene anillo de foco.
+- En el detalle de un equipo del plan, «Cambio desde la instalación» ahora se lee en «pp» (puntos porcentuales), como en
+  el PDF del plan, y no en «pts».
+- Los nombres con caracteres no latinos (por ejemplo chino o emoji) ya no salen como basura en el PDF técnico ni en el
+  informe para reunión. Los caracteres que la tipografía del PDF no puede dibujar salen como «?».
+- Los textos largos quedan dentro del margen del informe para reunión: el nombre largo de un perfil o el título del
+  informe baja de tamaño y, si aun así no cabe, termina en «…».
+- Las tablas del PDF técnico ya no dejan su título solo al pie de una página: «Zonas de sombra» y «Resumen» pasan a la
+  página siguiente junto con su cabecera y sus primeras filas.
 
 ### Seguridad
 

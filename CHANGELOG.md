@@ -47,6 +47,14 @@ have a version tag yet.
   next to **Análisis**. The footer follows the tab, so **Calcular todos**, **PDF del plan** and **CSV del plan** are
   always in view. Keyboard focus no longer ends up hidden under the fixed bars, Escape no longer cancels a confirmation
   you cannot see, and the contrast of the inactive tab and of the plan's alerts improved.
+- **A period's figure is kept when you view it.** In the **Plan** tab, viewing a period calculates its useful coverage
+  and keeps the figure. Viewing or selecting a period while «Calcular todos» is running no longer cancels the run, and
+  the footer names the period being calculated.
+- **Technical PDF in Spanish, without internal codes, and exports named with the date.** The «PDF técnico» no longer
+  prints terrain, analysis or radar ids, nor the epoch or generation, and shows each radar's model by the profile name
+  you see in the app. The three exports of the **Análisis** footer are named with the local date and time:
+  `informe-tecnico-…`, `datos-cobertura-…` and `vista-terreno-…`. The CSV no longer carries the lines with ids; its
+  columns are the same. Your figures do not change.
 - **Terrain files up to 400 MB** (before, 256 MB).
 - **New STL importer.** An STL is now turned into the grid by rasterizing its triangles: every facet is used (before, files
   with more than 500,000 facets were sampled) and no elevations are extrapolated outside the file's footprint. The upload
@@ -63,6 +71,17 @@ have a version tag yet.
   away coverage and useful area; they never produced a false «visible».
 - In a plan, a period could reject a valid STL with «el archivo no es un STL o DXF válido» when the terrain did not fit at
   the import resolution. The message now says how many cells the terrain needs and what the maximum is.
+- Keyboard focus no longer drops to the page after confirming «Descartar huella» (discard footprint), «Analizar»,
+  «Abrir» or «Continuar» (in «Sugerir ubicación»), nor after hiding or showing the console. The «Mostrar panel» button
+  now shows a focus ring.
+- In the detail of a team in the plan, «Cambio desde la instalación» (change since installation) now reads in «pp»
+  (percentage points), as in the plan PDF, instead of «pts».
+- Names with non-Latin characters (for example Chinese, or emoji) no longer print as garbage in the technical PDF and in
+  the meeting report. Characters the PDF font cannot draw show as «?».
+- Long texts stay inside the margin of the meeting report: a long profile name or report title shrinks and, if it still
+  does not fit, ends in «…».
+- Tables in the technical PDF no longer leave their title alone at the foot of a page: «Zonas de sombra» and «Resumen»
+  move to the next page together with their header and first rows.
 
 ### Security
 
