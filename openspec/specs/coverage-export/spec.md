@@ -65,8 +65,8 @@ Column headers and per-cell values are a stable contract: the data header MUST N
 
 - GIVEN a completed analysis
 - WHEN the CSV is exported
-- THEN the file MUST NOT contain the lines `# Terrain ID`, `# Analysis ID(s)` or `# Radar n ID`, nor a terrain,
-  analysis or radar identifier
+- THEN the file MUST NOT contain the lines `# Terrain ID`, `# Analysis ID(s)` or `# Radar n ID`, nor a terrain or
+  analysis identifier; `# Radar n Model` keeps the radar profile id (catalog id)
 - AND every other `#` line, the data header and the cell values remain as before
 
 #### Scenario: CSV with no analysis data

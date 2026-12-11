@@ -56,7 +56,7 @@ Profiles are stored only in this browser's local storage (up to 20); nothing is 
 
 Custom profiles also accept a scan time in minutes; profiles saved before this field existed load with 4 min.
 
-Names and manufacturers must contain at least one letter or digit and cannot include control, invisible-formatting or line-separator characters. The PDF report uses a Latin-1 font, so characters outside that range (for example, many non-Latin scripts, emoji or symbols) print in the PDF as an ASCII equivalent ("≥" as ">=") or as "?", even though they display unchanged in the app.
+Names and manufacturers must contain at least one letter or digit and cannot include control, invisible-formatting or line-separator characters. The three PDFs (the technical report, the meeting report and the plan PDF) use a Latin-1 font, so characters outside that range (for example, many non-Latin scripts, emoji or symbols) print in them as an ASCII equivalent ("≥" as ">=") or as "?", even though they display unchanged in the app.
 
 ---
 
@@ -250,7 +250,7 @@ While a period is pending, its states show **Sin terreno** and its figures are n
 | **CSV** (`datos-cobertura-YYYY-MM-DD-HHMM.csv`) | Per-cell `row,col,state,incidence,projection,shadowed` values (geometric-v2; legacy results keep `row,col,state,quality,shadowed`) plus analysis metadata and the quality-report header |
 | **PNG** (`vista-terreno-YYYY-MM-DD-HHMM.png`) | Screenshot of the current 3D canvas |
 
-File names carry the local date and time of the export. Neither the PDF nor the CSV prints internal codes: no terrain id, no analysis ids and no radar ids. The PDF shows the radar profile by the name the interface shows; the CSV keeps its `# Radar n Model` line (the profile identifier), the terrain epoch and the analysis generation, and the column headers and per-cell values are unchanged.
+File names carry the local date and time of the export. Neither the PDF nor the CSV prints a terrain id, analysis ids or internal radar ids. The PDF shows the radar profile by the name the interface shows; the CSV keeps its `# Radar n Model` line (the radar profile id, from the catalog or the custom profile), the terrain epoch and the analysis generation, and the column headers and per-cell values are unchanged.
 
 The export controls (in the footer of the **Análisis** tab) are enabled when a compatible active analysis is available. A CSV quality value is a geometric display score, not a signal measurement.
 

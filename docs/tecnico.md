@@ -261,15 +261,16 @@ el análisis activo compatible.
   la misma política de clasificación y procedencia que el resumen en pantalla: umbrales marcados como provisionales
   (sin precisión certificada), la precisión de clasificación Float32, la métrica y el modelo de calidad
   `geometric-v2`. El nombre de archivo lleva la fecha y la hora locales de la exportación.
-  - Ninguno de los dos imprime códigos internos: ni el id del terreno, ni los ids de los análisis, ni los ids de los
-    radares. El PDF está en español: indica el tamaño de la malla del terreno («Terreno: malla N × M celdas»; la
+  - Ninguno de los dos imprime el id del terreno, los ids de los análisis ni los ids internos de los radares. El PDF
+    está en español: indica el tamaño de la malla del terreno («Terreno: malla N × M celdas»; la
     resolución sale una sola vez, en la fila «Resolución» de «Resumen») y, por radar, el nombre del perfil tal como lo
     muestra la interfaz, la posición y los ajustes. Sus tablas son «Concepto» / «Valor» («Cobertura útil y calidad», en
     resultados geometric-v2), «Indicador» / «Valor» («Resumen») y «Zona» / «Celdas». Todo texto variable pasa por
     `winAnsiText` (`report/winAnsi.ts`): un carácter fuera de WinAnsi sale con su equivalente ASCII («≥» → «>=») o
-    como «?». El CSV conserva el resto de sus líneas `#` (incluidas la época del
-    terreno, la generación del análisis y `# Radar n Model`), así como las cabeceras de columnas y los valores por
-    celda, que no cambian.
+    como «?»; el «Informe para reunión» y el PDF del plan siguen la misma regla. El CSV conserva el resto de sus
+    líneas `#` (incluidas la época del terreno, la generación del análisis y `# Radar n Model`, que lleva el id del
+    perfil del radar, del catálogo o personalizado), así como las cabeceras de columnas y los valores por celda, que
+    no cambian.
   - En resultados geometric-v2, las columnas por celda del CSV son `row,col,state,incidence,projection,shadowed` (los
     resultados antiguos mantienen `row,col,state,quality,shadowed`). `incidence` y `projection` se escriben solo para
     celdas `VISIBLE` con índice medido, como tokens Float32 de ida y vuelta (el decimal más corto que vuelve al mismo
