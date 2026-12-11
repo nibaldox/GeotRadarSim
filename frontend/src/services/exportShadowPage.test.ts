@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { generatePDFBlob } from "./exportEngine";
+import { buildQualityExportContext } from "../utils/qualityReport";
 import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
 type Overrides = AnalysisSnapshot["radars"][number]["overrides"];
@@ -123,5 +124,86 @@ describe("Q3 · «Zonas de sombra» no queda huérfana", () => {
     expect(section.title.page).toBe(0);
     expect(section.rows[section.rows.length - 1]!.page).toBeGreaterThan(0);
     expect(placed.filter((item) => item.text === "Celdas")).toHaveLength(section.pages);
+  });
+});
+
+/** El contexto de calidad que manda la aplicación: añade la tabla «Cobertura útil y calidad» antes de «Resumen». */
+function withQuality(variants: readonly Overrides[], zones: number): Blob {
+  const snap = snapshot(variants);
+  const losResult = result(zones);
+  const context = buildQualityExportContext({
+    snapshot: snap, losResult, metric: "INCIDENCE", policy: { mediumMin: 0.3, highMin: 0.7 },
+    terrainGrid: [[0, 0, 0], [0, NaN, 0]],
+    terrainMetadata: { terrain_id: snap.terrainKey.terrain_id, resolution: 2, grid_rows: 2, grid_cols: 3 },
+    terrainKey: snap.terrainKey,
+  });
+  expect(context).not.toBeNull();
+  return generatePDFBlob(snap, losResult, context!, variants.map(() => "P"));
+}
+
+interface SummarySection { title: Placed; head: Placed; rows: Placed[] }
+
+/** «Resumen»: el título es el único «Resumen» de 12 pt; la cabecera y las filas son las que le siguen, de 10 pt. */
+function summarySection(placed: readonly Placed[]): SummarySection {
+  const titleIndex = placed.findIndex((item) => item.text === "Resumen" && item.size === "12");
+  expect(titleIndex, "título «Resumen»").toBeGreaterThanOrEqual(0);
+  const after = placed.slice(titleIndex);
+  const head = after.find((item) => item.text === "Indicador" && item.size === "10");
+  expect(head, "cabecera «Indicador»").toBeDefined();
+  const labels = [
+    "Visibilidad \\(candidatos\\)", "Completitud", "\u00C1rea visible", "Resoluci\u00F3n", "Zonas de sombra",
+  ];
+  const rows = labels.map((label) => {
+    const row = after.find((item) => item.text === label && item.size === "10");
+    expect(row, `fila «${label}»`).toBeDefined();
+    return row!;
+  });
+  return { title: placed[titleIndex]!, head: head!, rows };
+}
+
+describe("Q7 · «Resumen» no queda huérfano", () => {
+  it.each(CONFIGS)("%s · título, cabecera y las tres primeras filas comparten página", async (_name, variants) => {
+    const placed = await placedText(withQuality(variants, 30));
+    const section = summarySection(placed);
+    expect(section.head.page).toBe(section.title.page);
+    for (const row of section.rows.slice(0, 3)) expect(row.page).toBe(section.title.page);
+    expect(section.head.y).toBeLessThan(section.title.y);
+  });
+
+  it.each([
+    ["dos sin ajustes y dos con ajustes largos (el caso de la re-QA)", [NONE, NONE, LONG, LONG]],
+    ["los mismos y un quinto sin ajustes", [NONE, NONE, LONG, LONG, NONE]],
+  ] as const)("%s: «Resumen» completo va a la página nueva, arriba", async (_name, variants) => {
+    const placed = await placedText(withQuality(variants, 30));
+    const section = summarySection(placed);
+    expect(section.title.page).toBe(1);
+    expect(section.head.page).toBe(1);
+    expect(section.rows[0]!.page).toBe(1);
+    // Arriba de la página nueva, a la altura del título del documento.
+    expect(section.title.y).toBeGreaterThan(700);
+  });
+
+  it("ninguna combinación de hasta cinco radares (sin, con, largos) deja el título o la cabecera solos", async () => {
+    const kinds: readonly (readonly [string, Overrides])[] = [["sin", NONE], ["con", NORMAL], ["largos", LONG]];
+    const combos = (count: number): (readonly (readonly [string, Overrides])[])[] =>
+      count === 0 ? [[]] : combos(count - 1).flatMap((rest) => kinds.map((kind) => [...rest, kind] as const));
+    const orphans: string[] = [];
+    for (const count of [1, 2, 3, 4, 5]) {
+      for (const combo of combos(count)) {
+        const variants = combo.map(([, overrides]) => overrides);
+        const placed = await placedText(withQuality(variants, 30));
+        const section = summarySection(placed);
+        const together = section.head.page === section.title.page && section.rows[0]!.page === section.title.page;
+        if (!together) orphans.push(combo.map(([name]) => name).join(" + "));
+      }
+    }
+    expect(orphans).toEqual([]);
+  });
+
+  it("con espacio de sobra «Resumen» sigue en la primera página (sin página en blanco)", async () => {
+    const placed = await placedText(withQuality([NONE], 0));
+    const section = summarySection(placed);
+    expect(section.title.page).toBe(0);
+    expect(new Set(placed.map((item) => item.page)).size).toBe(1);
   });
 });

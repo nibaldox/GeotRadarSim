@@ -163,17 +163,24 @@ function qualityDistributionRows(context: QualityExportContext, losResult: LOSRe
 /** Margen inferior y relleno por defecto de jspdf-autotable (40 pt y 5 pt), en las unidades del documento. */
 const autoTableMarginMm = (doc: jsPDF): number => 40 / doc.internal.scaleFactor;
 const autoTablePaddingMm = (doc: jsPDF): number => 5 / doc.internal.scaleFactor;
+const TABLE_FONT_PT = 10;
 const ZONE_TABLE_FONT_PT = 9;
-const ZONE_TABLE_MIN_ROWS = 3;
+const SECTION_MIN_ROWS = 3;
 const ZONE_TITLE_TO_TABLE_MM = 14;
 const ZONE_NEW_PAGE_TOP_MM = 10;
+const SUMMARY_TITLE_TO_TABLE_MM = 4;
+const SUMMARY_ROWS = 5;
+const SUMMARY_NEW_PAGE_TITLE_MM = 20;
 
-/** Q3 · ¿caben el título, la cabecera y hasta tres filas de «Zonas de sombra» a partir de `top`, antes del margen? */
-function shadowSectionFits(doc: jsPDF, top: number, zones: number): boolean {
-  const rowMm = ZONE_TABLE_FONT_PT * doc.getLineHeightFactor() / doc.internal.scaleFactor + 2 * autoTablePaddingMm(doc);
-  const rows = 1 + Math.min(zones, ZONE_TABLE_MIN_ROWS);
+/**
+ * Q3 y Q7 · ¿caben la cabecera y hasta tres filas (o todas, si son menos) de una tabla cuyo título está `top` mm más
+ * arriba que la tabla (`titleToTableMm`), antes del margen inferior de `autoTable`? `rows` cuenta las filas de datos.
+ */
+function sectionFits(doc: jsPDF, top: number, titleToTableMm: number, rows: number, fontPt = TABLE_FONT_PT): boolean {
+  const rowMm = fontPt * doc.getLineHeightFactor() / doc.internal.scaleFactor + 2 * autoTablePaddingMm(doc);
+  const needed = 1 + Math.min(rows, SECTION_MIN_ROWS);
   const limit = doc.internal.pageSize.getHeight() - autoTableMarginMm(doc);
-  return top + ZONE_TITLE_TO_TABLE_MM + rows * rowMm <= limit;
+  return top + titleToTableMm + needed * rowMm <= limit;
 }
 
 export function generatePDFBlob(
@@ -247,10 +254,15 @@ export function generatePDFBlob(
     sectionY = ((doc as any).lastAutoTable?.finalY ?? sectionY + 40) + 10;
   }
 
+  // Q7 · «Resumen» no queda con el título o la cabecera solos al pie: sin sitio para tres filas, va a otra página.
+  if (!sectionFits(doc, sectionY, SUMMARY_TITLE_TO_TABLE_MM, SUMMARY_ROWS)) {
+    doc.addPage();
+    sectionY = SUMMARY_NEW_PAGE_TITLE_MM;
+  }
   doc.setFontSize(12);
   doc.setTextColor(30, 40, 80);
   doc.text("Resumen", 14, sectionY);
-  const summaryStartY = sectionY + 4;
+  const summaryStartY = sectionY + SUMMARY_TITLE_TO_TABLE_MM;
 
 
   const visibleArea = Number.isFinite(losResult.visible_area_m2)
@@ -274,7 +286,7 @@ export function generatePDFBlob(
   if (losResult.shadow_zones.length > 0) {
     let zonesTop = (doc as any).lastAutoTable?.finalY ?? 100;
     // Q3 · el título y la cabecera no quedan al pie sin filas: sin sitio para tres filas, la sección va a otra página.
-    if (!shadowSectionFits(doc, zonesTop, losResult.shadow_zones.length)) {
+    if (!sectionFits(doc, zonesTop, ZONE_TITLE_TO_TABLE_MM, losResult.shadow_zones.length, ZONE_TABLE_FONT_PT)) {
       doc.addPage();
       zonesTop = ZONE_NEW_PAGE_TOP_MM;
     }
