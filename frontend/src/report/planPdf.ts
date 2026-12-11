@@ -13,6 +13,7 @@ import type {
 } from "./planGantt";
 import { formatPlanCoord, formatPlanHa, formatPlanPct, formatPlanPoints } from "./planReport";
 import type { ReportMapTarget, ReportModel, ReportRaster } from "./types";
+import { fitText } from "./pdfFit";
 import { winAnsiText } from "./winAnsi";
 
 export { winAnsiText } from "./winAnsi";
@@ -122,32 +123,6 @@ function textWidth(doc: jsPDF, s: string, size: number, style: Style = "normal")
   doc.setFont("helvetica", style);
   doc.setFontSize(size);
   return doc.getTextWidth(winAnsiText(s));
-}
-
-const ELLIPSIS = "…";
-
-/**
- * Texto que cabe en `maxW`: el mayor tamaño (nunca bajo `min` ≥ 8 pt) con el que entra; si ni a `min` entra, se recorta
- * con «…» (que está en WinAnsi). El ancho se mide con el texto ya pasado por `winAnsiText`, igual que lo que se dibuja,
- * y el corte se hace por puntos de código del texto en NFC, para que un símbolo que se dibuja con dos caracteres («≥»
- * sale «>=») no quede partido por la mitad. `width` mide el texto; por omisión, `textWidth`.
- */
-function fitText(
-  doc: jsPDF, s: string, size: number, maxW: number, style: Style = "normal", min = 11, width = textWidth,
-): { size: number; text: string } {
-  let current = size;
-  while (current > min && width(doc, s, current, style) > maxW) current -= 1;
-  if (width(doc, s, current, style) <= maxW) return { size: current, text: s };
-  const chars = [...s.normalize("NFC")];
-  const clipped = (n: number): string => `${chars.slice(0, n).join("").trimEnd()}${ELLIPSIS}`;
-  let low = 0;
-  let high = chars.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (width(doc, clipped(mid), current, style) <= maxW) low = mid;
-    else high = mid - 1;
-  }
-  return { size: current, text: clipped(low) };
 }
 
 function drawHeading(doc: jsPDF, s: string): void {
