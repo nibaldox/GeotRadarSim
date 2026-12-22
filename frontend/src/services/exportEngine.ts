@@ -18,9 +18,28 @@ import { metricLabel } from "../utils/qualityMetrics";
 import { validateQualityExportContext } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
 import type { ScanTimeExport } from "../utils/scanTime";
+import { worstInterferenceLevel } from "../utils/interference";
+import type { InterferenceAssessment, InterferencePair } from "../utils/interference";
+import { interferenceLevelCsv, interferenceReasonText } from "../utils/interferenceText";
 
 export class ScanExportContextError extends Error {
   constructor() { super("El contexto de escaneo no corresponde al análisis."); this.name = "ScanExportContextError"; }
+}
+
+/** Contexto del riesgo de interferencia capturado en el clic: lo escribe `captureInterferenceExport`. */
+export interface InterferenceExport {
+  readonly generation: number;
+  readonly sourceAnalysisIds: readonly string[];
+  readonly assessment: InterferenceAssessment;
+  /** Etiqueta de cada radar, en el orden de `snapshot.radars`. */
+  readonly labels: readonly string[];
+}
+
+export class InterferenceExportContextError extends Error {
+  constructor() {
+    super("El contexto de interferencia no corresponde al análisis.");
+    this.name = "InterferenceExportContextError";
+  }
 }
 
 export function csvText(value: string): string {
@@ -305,12 +324,84 @@ export function generatePDFBlob(
   return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
 }
 
+const NO_DATA = "Sin datos";
+/** El CSV lleva el área compartida en hectáreas con 4 decimales: una celda pequeña no debe verse como 0. */
+const SHARED_HECTARES_DIGITS = 4;
+const SQUARE_METERS_PER_HECTARE = 10_000;
+
+function interferenceMatches(interference: InterferenceExport, snapshot: AnalysisSnapshot): boolean {
+  const count = snapshot.radars.length;
+  const sameIds = interference.sourceAnalysisIds.length === snapshot.sourceAnalysisIds.length &&
+    interference.sourceAnalysisIds.every((id, index) => id === snapshot.sourceAnalysisIds[index]);
+  const pairsInRange = interference.assessment.pairs.every((pair) =>
+    Number.isInteger(pair.a) && Number.isInteger(pair.b) && pair.a >= 0 && pair.a < pair.b && pair.b < count);
+  return interference.generation === snapshot.generation && sameIds && interference.labels.length === count &&
+    pairsInRange;
+}
+
+function yesNoCell(value: boolean | null): string {
+  if (value === null) return NO_DATA;
+  return value ? "sí" : "no";
+}
+
+function distanceCell(meters: number | null): string {
+  return meters !== null && Number.isFinite(meters) ? meters.toFixed(1) : NO_DATA;
+}
+
+function sharedHectaresCell(areaM2: number | null): string {
+  if (areaM2 === null || !Number.isFinite(areaM2)) return NO_DATA;
+  return (areaM2 / SQUARE_METERS_PER_HECTARE).toFixed(SHARED_HECTARES_DIGITS);
+}
+
+/** Las columnas geométricas solo existen cuando el par llegó a trazar el rayo entre las antenas. */
+function geometryCells(pair: InterferencePair): string[] {
+  const reason = pair.reason;
+  if (reason.kind !== "geometria") return [NO_DATA, NO_DATA, NO_DATA, NO_DATA];
+  return [
+    yesNoCell(reason.lineOfSight), yesNoCell(reason.aPointsAtB), yesNoCell(reason.bPointsAtA),
+    sharedHectaresCell(reason.sharedAreaM2),
+  ];
+}
+
+function interferencePairRow(pair: InterferencePair, position: number, labels: readonly string[]): string {
+  const labelA = labels[pair.a] ?? NO_DATA;
+  const labelB = labels[pair.b] ?? NO_DATA;
+  const cells = [
+    "# Interferencia par", String(position), csvText(labelA), csvText(labelB),
+    csvText(interferenceLevelCsv(pair.level)), distanceCell(pair.distanceM),
+    csvText(pair.bandA ?? NO_DATA), csvText(pair.bandB ?? NO_DATA), ...geometryCells(pair),
+    csvText(interferenceReasonText(pair, labelA, labelB, ".")),
+  ];
+  return cells.join(",");
+}
+
+const INTERFERENCE_COLUMNS = [
+  "# Interferencia columnas", "n", "radar A", "radar B", "nivel", "distancia m", "banda A", "banda B",
+  "línea de vista", "A apunta a B", "B apunta a A", "pared compartida ha", "motivo",
+].join(",");
+
+/** Filas del riesgo de interferencia por par: todos los pares, sin truncar. */
+function interferenceRows(interference: InterferenceExport): string[] {
+  const { assessment, labels } = interference;
+  const worst = worstInterferenceLevel(assessment.pairs);
+  return [
+    "# Riesgo de interferencia,estimación geométrica; sin potencia ni probabilidad",
+    `# Interferencia pares evaluados,${assessment.pairs.length}`,
+    `# Interferencia pares omitidos por misma posición,${assessment.omittedSamePosition}`,
+    `# Interferencia peor nivel,${worst === null ? NO_DATA : csvText(interferenceLevelCsv(worst))}`,
+    INTERFERENCE_COLUMNS,
+    ...assessment.pairs.map((pair, index) => interferencePairRow(pair, index + 1, labels)),
+  ];
+}
+
 export function generateCSVBlob(
   snapshot: AnalysisSnapshot,
   losResult: LOSResponse,
   context?: QualityExportContext,
   scan?: ScanTimeExport,
+  interference?: InterferenceExport,
 ): Blob {
+  if (interference && !interferenceMatches(interference, snapshot)) throw new InterferenceExportContextError();
   if (scan && (scan.generation !== snapshot.generation || scan.sourceAnalysisIds.length !== snapshot.sourceAnalysisIds.length || scan.sourceAnalysisIds.some((id, i) => id !== snapshot.sourceAnalysisIds[i]) || scan.summary.radars.length !== snapshot.radars.length)) throw new ScanExportContextError();
   const qualityContext = verifiedContext(context, snapshot, losResult);
   const rows: string[] = [];
@@ -345,6 +436,7 @@ export function generateCSVBlob(
       rows.push(`# Escaneo de la red s,${s.status === "no-visible" ? "Sin celdas visibles" : s.status === "ok" && s.networkSeconds !== null && Number.isFinite(s.networkSeconds) ? s.networkSeconds.toFixed(1) : "Sin datos"}`);
     }
   }
+  if (interference && snapshot.radars.length >= 2) rows.push(...interferenceRows(interference));
   rows.push(`# Visibilidad (candidatos) %,${formatPercentValue(losResult.coverage_pct)}`);
   rows.push(`# Completitud %,${formatPercentValue(losResult.completeness_pct)}`);
   rows.push(`# Visible Area m2,${formatFinite(losResult.visible_area_m2, 2)}`);

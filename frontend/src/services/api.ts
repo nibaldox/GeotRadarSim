@@ -49,6 +49,7 @@ import terrainWorkerUrl from "../workers/terrainWorker.ts?worker&url";
 import losWorkerUrl from "../workers/losWorker.ts?worker&url";
 import vectorWorkerUrl from "../workers/vectorWorker.ts?worker&url";
 import { generatePDFBlob, generateCSVBlob } from "./exportEngine";
+import type { InterferenceExport } from "./exportEngine";
 import type { LOSResponse } from "../types/api";
 import type { QualityExportContext } from "../utils/qualityReport";
 import {
@@ -712,10 +713,13 @@ export async function exportCSV(
   customResult?: LOSResponse,
   context?: QualityExportContext,
   scan?: import("../utils/scanTime").ScanTimeExport,
+  interference?: InterferenceExport,
 ): Promise<Blob> {
   if (!snapshot || !customResult) {
     throw new Error("No hay datos de análisis para exportar. Calcula primero la cobertura LOS.");
   }
+  // Solo se reenvía lo definido: la aridad de las llamadas actuales no cambia (E6).
+  if (interference !== undefined) return generateCSVBlob(snapshot, customResult, context, scan, interference);
   return scan === undefined ? generateCSVBlob(snapshot, customResult, context) : generateCSVBlob(snapshot, customResult, context, scan);
 }
 
