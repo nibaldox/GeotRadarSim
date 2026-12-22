@@ -37,15 +37,18 @@ function interferencePairText(labels: readonly string[], pair: InterferencePair)
   return `${first} – ${second}: ${interferenceLevelLabel(pair.level)} · ${formatInterferenceDistance(pair.distanceM)}`;
 }
 
-/** El resumen de los pares que no se imprimen, contados por nivel; solo las categorías no nulas. */
-function interferenceSummaryText(omitted: readonly InterferencePair[], printed: number): string {
+/**
+ * Las categorías del resumen de los pares que no se imprimen, contadas por nivel (solo las no nulas). La primera lleva
+ * el encabezado «y N pares más:»; el resto, solo «cantidad nombre». El resumen se parte solo entre categorías.
+ */
+function interferenceSummaryParts(omitted: readonly InterferencePair[], printed: number): string[] {
   const parts = INTERFERENCE_SUMMARY_ORDER
     .map((level) => ({ level, count: omitted.filter((pair) => pair.level === level).length }))
     .filter(({ count }) => count > 0)
     .map(({ level, count }) => interferenceCountText(level, count));
   const word = omitted.length === 1 ? "par" : "pares";
   const lead = printed > 0 ? `y ${omitted.length} ${word} más` : `${omitted.length} ${word}`;
-  return `${lead}: ${parts.join(", ")}`;
+  return parts.map((part, index) => (index === 0 ? `${lead}: ${part}` : part));
 }
 
 const date = (iso: string) => new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
@@ -98,6 +101,31 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     doc.setFontSize(8);
     return doc.splitTextToSize(winAnsiText(s), W - M - INTERFERENCE_X) as string[];
   };
+  const textWidth = (line: string): number => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    return doc.getTextWidth(winAnsiText(line));
+  };
+  // Ajusta las categorías del resumen al ancho de la columna cortando solo después de una coma entre categorías: un
+  // nombre de nivel nunca queda partido. Si todo cabe en un renglón sale igual que con `splitTextToSize`.
+  const wrappedParts = (parts: readonly string[]): string[] => {
+    const maxWidth = W - M - INTERFERENCE_X;
+    const lines: string[] = [];
+    let current = "";
+    parts.forEach((part, index) => {
+      const piece = index < parts.length - 1 ? `${part},` : part;
+      const candidate = current === "" ? piece : `${current} ${piece}`;
+      if (current === "" || textWidth(candidate) <= maxWidth) {
+        current = candidate;
+        return;
+      }
+      lines.push(current);
+      current = piece;
+    });
+    if (current !== "") lines.push(current);
+    // Una categoría sola más ancha que la columna no existe con estos textos; si ocurriera, se parte como siempre.
+    return lines.flatMap((line) => (textWidth(line) > maxWidth ? wrapped(line) : [line]));
+  };
   // Los pares que quepan, y lo que no cabe se cuenta por nivel en el resumen: nada se omite sin contarse. Si ni un
   // par más el resumen caben bajo la leyenda, no se dibuja nada a medias (nunca baja de 8 pt ni agrega páginas).
   const interferenceBlock = (block: ReportInterference, top: number): void => {
@@ -106,7 +134,7 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     const capacity = (from: number): number =>
       Math.max(0, Math.floor((INTERFERENCE_LIMIT_Y - from) / INTERFERENCE_LINE_MM) + 1);
     const summaryLines = (printed: number): string[] =>
-      printed === pairs.length ? [] : wrapped(interferenceSummaryText(pairs.slice(printed), printed));
+      printed === pairs.length ? [] : wrappedParts(interferenceSummaryParts(pairs.slice(printed), printed));
     // El mayor número de pares impresos con el que aún cabe el resumen en `lines` líneas; -1 si no cabe ninguno.
     const plan = (lines: number): number => {
       for (let printed = pairs.length; printed >= 0; printed--) {

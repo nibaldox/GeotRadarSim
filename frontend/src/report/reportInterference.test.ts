@@ -45,7 +45,9 @@ import type { AnalysisRadarBeam, AnalysisSnapshot, LOSResponse } from "../types/
 import { mergeResults, useAnalysisStore } from "../store/analysisStore";
 import type { DeployedRadar } from "../store/analysisStore";
 import { assessInterference } from "../utils/interference";
-import type { InterferenceAssessment, InterferenceLevel, InterferenceRadarInput } from "../utils/interference";
+import type {
+  InterferenceAssessment, InterferenceLevel, InterferencePair, InterferenceRadarInput,
+} from "../utils/interference";
 import { formatInterferenceDistance, interferenceLevelCsv, interferenceLevelLabel } from "../utils/interferenceText";
 import { generateCSVBlob } from "../services/exportEngine";
 import { reportFixture1, reportFixture2, reportFixture3 } from "./fixtures";
@@ -527,5 +529,72 @@ describe("buildReportModel", () => {
     const first = buildReportModel(modelInputs(2, true), { now: new Date(0) });
     const second = buildReportModel(modelInputs(2, true), { now: new Date(0) });
     expect(second.interference).toEqual(first.interference);
+  });
+});
+
+// ─── E14: el resumen se parte solo entre categorías ───────────────────────────────────────────────────────────
+
+describe("E14: el resumen del bloque no parte el nombre de un nivel", () => {
+  /** 26 pares con 3 impresos (alto, alto, medio) y 23 contados: 1 medio, 1 bajo, 20 sin riesgo y 1 sin datos. */
+  function worstCase(): ReportModel {
+    const model = modelWith(8, true);
+    const template = model.interference!.assessment.pairs;
+    const levels: InterferenceLevel[] = [
+      "alto", "alto", "medio", "medio", "bajo",
+      ...Array.from({ length: 20 }, (): InterferenceLevel => "sin-riesgo"),
+      "sin-datos",
+    ];
+    const pairs = levels.map((level, index) => ({ ...template[index]!, level }));
+    const assessment = { pairs, omittedSamePosition: 2 };
+    return { ...model, interference: { ...model.interference!, assessment } };
+  }
+
+  /** Los renglones del resumen: lo que queda bajo el último par impreso (la nota va encima de los pares). */
+  function summaryOf(block: Block): Drawn[] {
+    const lastPair = Math.max(...block.pairLines.map((item) => item.y));
+    return block.tail.filter((item) => item.y > lastPair);
+  }
+
+  it("peor caso: 8 radares, con área, 2 pares en la misma posición y cuatro categorías", () => {
+    const block = blockOf(renderPdf(worstCase()));
+    expectBlockFits(block);
+    expect(block.pairLines.length).toBe(3);
+    expect(summaryOf(block).map((item) => item.text)).toEqual([
+      "y 23 pares más: 1 de riesgo medio, 1 de riesgo bajo,",
+      "20 sin riesgo identificado, 1 sin datos",
+    ]);
+    for (const item of block.tail) expect(item.size).toBeGreaterThanOrEqual(8);
+  });
+
+  it("cada renglón del resumen contiene categorías enteras, separadas por comas", () => {
+    const block = blockOf(renderPdf(worstCase()));
+    const category = /^\d+ (de riesgo (alto|medio|bajo)|sin riesgo identificado|sin datos)$/;
+    for (const item of summaryOf(block)) {
+      const body = item.text.replace(/^y \d+ pares más: /, "").replace(/,$/, "");
+      for (const part of body.split(", ")) expect(part).toMatch(category);
+    }
+  });
+
+  it("si el resumen cabe en un renglón, queda como antes: una sola línea sin coma al final", () => {
+    const model = worstCase();
+    const pairs = model.interference!.assessment.pairs.map((pair, index): InterferencePair => (
+      { ...pair, level: index < 6 ? "alto" : "sin-riesgo" }
+    ));
+    const assessment = { pairs, omittedSamePosition: 0 };
+    const block = blockOf(renderPdf({ ...model, interference: { ...model.interference!, assessment } }));
+    const omitted = pairs.length - block.pairLines.length;
+    const summary = summaryOf(block);
+    expect(summary).toHaveLength(1);
+    expect(summary[0]!.text).toBe(`y ${omitted} pares más: ${omitted} sin riesgo identificado`);
+  });
+
+  it("ningún renglón pasa el margen derecho", () => {
+    const block = blockOf(renderPdf(worstCase()));
+    for (const item of block.all) expect(item.x + item.width).toBeLessThanOrEqual(RIGHT_EDGE_MM);
+  });
+
+  it("el peor caso sigue en 13 páginas", async () => {
+    const raw = await pdfString(generateManagementReportPdf(worstCase()));
+    expect(raw).toContain("/Count 13");
   });
 });

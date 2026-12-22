@@ -327,6 +327,8 @@ export function generatePDFBlob(
 const NO_DATA = "Sin datos";
 /** El CSV lleva el área compartida en hectáreas con 4 decimales: una celda pequeña no debe verse como 0. */
 const SHARED_HECTARES_DIGITS = 4;
+/** Una celda de 0,5 m (0,25 m² = 0,000025 ha) daría 0.0000 con 4 decimales: ahí el CSV usa 6. */
+const SMALL_SHARED_HECTARES_DIGITS = 6;
 const SQUARE_METERS_PER_HECTARE = 10_000;
 
 function interferenceMatches(interference: InterferenceExport, snapshot: AnalysisSnapshot): boolean {
@@ -350,7 +352,10 @@ function distanceCell(meters: number | null): string {
 
 function sharedHectaresCell(areaM2: number | null): string {
   if (areaM2 === null || !Number.isFinite(areaM2)) return NO_DATA;
-  return (areaM2 / SQUARE_METERS_PER_HECTARE).toFixed(SHARED_HECTARES_DIGITS);
+  const hectares = areaM2 / SQUARE_METERS_PER_HECTARE;
+  const text = hectares.toFixed(SHARED_HECTARES_DIGITS);
+  // Solo un área positiva que con 4 decimales se vería como cero; el área exactamente 0 sigue siendo 0.0000.
+  return areaM2 > 0 && Number(text) === 0 ? hectares.toFixed(SMALL_SHARED_HECTARES_DIGITS) : text;
 }
 
 /** Las columnas geométricas solo existen cuando el par llegó a trazar el rayo entre las antenas. */

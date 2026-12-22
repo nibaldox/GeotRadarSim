@@ -1178,3 +1178,48 @@ describe("E12: leyenda de la línea de interferencia en el visor", () => {
     expect(legendLevels).toEqual(drawnLevels);
   });
 });
+
+// ─── G5: con 2 o más seleccionadas, cada radar usa su propio LOS individual ─────────────────────────────────────
+
+describe("Resultados: cada seleccionada aporta su propio LOS a la pared compartida", () => {
+  /** Estados de celda con solo las columnas [from, to] visibles; el resto, fuera de alcance. */
+  function visibleColumns(from: number, to: number): LOSResponse {
+    const base = losResult();
+    const states = new Uint8Array(SIDE * SIDE).fill(LOSCellState.OUT_OF_RANGE);
+    for (let rowIndex = 0; rowIndex < SIDE; rowIndex++) {
+      for (let col = from; col <= to; col++) states[rowIndex * SIDE + col] = LOSCellState.VISIBLE;
+    }
+    return { ...base, cell_states: states };
+  }
+
+  function setupWithResults(columns: Array<[number, number]>): void {
+    const specs: EntrySpec[] = [{ n: 2, x: 20, y: 20 }, { n: 1, x: 60, y: 20 }];
+    const history = specs.map((spec, index) => ({ ...makeEntry(spec), result: visibleColumns(...columns[index]!) }));
+    useTerrainStore.setState({
+      terrainKey: KEY,
+      grid: ridgeGrid(),
+      metadata: { terrain_id: "t", bounds: BOUNDS, resolution: RES, grid_rows: SIDE, grid_cols: SIDE },
+      loading: false,
+    });
+    useAnalysisStore.setState({ terrainKey: KEY, history, terrainTransitioning: false });
+    expect(useAnalysisStore.getState().setHistorySelection([flagged(2), flagged(1)])).toBe(true);
+  }
+
+  it("celdas visibles disjuntas y una cresta de por medio: «Sin riesgo identificado», sin pared en común", () => {
+    setupWithResults([[0, 9], [30, 39]]);
+    render(<QualityDashboard />);
+    expect(headline()).toContain("Sin riesgo identificado");
+    expect(within(row()!).getByTestId("results-interference-reason")).toHaveTextContent(
+      "hay terreno entre las antenas y no ven pared en común",
+    );
+  });
+
+  it("control: con celdas visibles en común el mismo mundo da «Riesgo bajo» con las hectáreas", () => {
+    setupWithResults([[0, 9], [0, 9]]);
+    render(<QualityDashboard />);
+    expect(headline()).toContain("Riesgo bajo");
+    expect(within(row()!).getByTestId("results-interference-reason")).toHaveTextContent(
+      "comparten 0.16 ha de pared visible",
+    );
+  });
+});

@@ -513,3 +513,119 @@ describe("exportCSV y prepareExport", () => {
     expect(pdf.mock.calls[0]!.length).toBe(4);
   });
 });
+
+// ─── Cierre de la lente gamma: E13 (hectáreas pequeñas), G2 (sentido de «apunta») y G9 (orden de filas) ────────────
+
+interface Published { snapshot: AnalysisSnapshot; result: LOSResponse; interference: InterferenceExport }
+
+function geometryPair(specs: readonly Spec[]): Published {
+  const { snapshot, result } = publish(specs);
+  return { snapshot, result, interference: captureInterferenceExport(snapshot, result)! };
+}
+
+describe("E13: hectáreas pequeñas en el CSV", () => {
+  async function hectaresFor(areaM2: number): Promise<string> {
+    const specs = SPECS.slice(0, 2);
+    const base = fixedExport(specs);
+    const pair = base.assessment.pairs[0]!;
+    if (pair.reason.kind !== "geometria") throw new Error("se esperaba geometría");
+    const sized: InterferencePair = { ...pair, reason: { ...pair.reason, sharedCells: 1, sharedAreaM2: areaM2 } };
+    const interference = { ...base, assessment: { ...base.assessment, pairs: [sized] } };
+    const { snapshot, result } = publish(specs);
+    const csv = await textOf(generateCSVBlob(snapshot, result, undefined, undefined, interference));
+    return pairRows(csv)[0]![11]!;
+  }
+
+  it("una celda de 0,5 m (0,25 m²) sale con 6 decimales: 0.000025", async () => {
+    expect(await hectaresFor(0.25)).toBe("0.000025");
+  });
+
+  it("con 1 m² o más los bytes son los de siempre (4 decimales)", async () => {
+    expect(await hectaresFor(1)).toBe("0.0001");
+    expect(await hectaresFor(10_000)).toBe("1.0000");
+    expect(await hectaresFor(32_544)).toBe("3.2544");
+  });
+
+  it("el límite: lo que con 4 decimales ya no da 0.0000 conserva los 4", async () => {
+    expect(await hectaresFor(0.5)).toBe("0.0001");
+    expect(await hectaresFor(0.4)).toBe("0.000040");
+  });
+
+  it("el área exactamente 0 sigue como 0.0000", async () => {
+    expect(await hectaresFor(0)).toBe("0.0000");
+  });
+
+  it("de punta a punta: una sola celda compartida en una malla de 0,5 m no se ve como 0", async () => {
+    const rows = 40;
+    const cols = 40;
+    const res = 0.5;
+    const ridge = Array.from({ length: rows }, () => Array.from({ length: cols }, (_, col) => (col === 20 ? 100 : 0)));
+    const states = (cells: Array<[number, number]>): Uint8Array => {
+      const out = new Uint8Array(rows * cols).fill(LOSCellState.OUT_OF_RANGE);
+      for (const [row, col] of cells) out[row * cols + col] = LOSCellState.VISIBLE;
+      return out;
+    };
+    const flat = { band: "X" as const, azimuthRangeDeg: null, elevationMinDeg: -60, elevationMaxDeg: 60 };
+    const first = {
+      key: "a-1", position: { x: 2.5, y: 10, z: 2 }, beam: flat, cellStates: states([[20, 10], [0, 5]]),
+    };
+    const second = {
+      key: "a-2", position: { x: 17.5, y: 10, z: 2 }, beam: flat, cellStates: states([[20, 10], [0, 30]]),
+    };
+    const terrain = { grid: ridge, bounds: { min_x: 0, min_y: 0 }, resolution: res };
+    const assessment = assessInterference([first, second], terrain, { kind: "all" });
+    const pair = assessment.pairs[0]!;
+    expect(pair.level).toBe("bajo");
+    expect(pair.reason.kind === "geometria" && pair.reason.sharedCells).toBe(1);
+    const { snapshot, result } = publish(SPECS.slice(0, 2));
+    const interference = { ...fixedExport(SPECS.slice(0, 2)), assessment };
+    const csv = await textOf(generateCSVBlob(snapshot, result, undefined, undefined, interference));
+    const row = pairRows(csv)[0]!;
+    expect(row[4]).toBe("bajo");
+    expect(row[11]).toBe("0.000025");
+    expect(row[12]).toContain("menos de 0.01 ha");
+  });
+});
+
+describe("G2: «A apunta a B» y «B apunta a A» en un par «medio»", () => {
+  it("el radar A (sin sector) apunta a B y B (sector hacia otro lado) no: «sí» y «no»", async () => {
+    const { snapshot, result, interference } = geometryPair([SPECS[2]!, SPECS[3]!]);
+    const row = pairRows(await textOf(generateCSVBlob(snapshot, result, undefined, undefined, interference)))[0]!;
+    expect(row[4]).toBe("medio");
+    expect(row.slice(8, 11)).toEqual(["sí", "sí", "no"]);
+    expect(row[12]).toBe("Misma banda (X); se ven entre sí y solo Radar 1 apunta a Radar 2");
+  });
+
+  it("en el otro sentido (B apunta a A y A no): «no» y «sí»", async () => {
+    const { snapshot, result, interference } = geometryPair([SPECS[3]!, SPECS[2]!]);
+    const row = pairRows(await textOf(generateCSVBlob(snapshot, result, undefined, undefined, interference)))[0]!;
+    expect(row[4]).toBe("medio");
+    expect(row.slice(8, 11)).toEqual(["sí", "no", "sí"]);
+    expect(row[12]).toBe("Misma banda (X); se ven entre sí y solo Radar 2 apunta a Radar 1");
+  });
+});
+
+describe("G9: el bloque va después de todo el resumen de escaneo", () => {
+  it("con un contexto de escaneo, el bloque queda después de «Escaneo de la red s»", async () => {
+    const specs = SPECS.slice(0, 3);
+    const { snapshot, result, interference } = geometryPair(specs);
+    const scan = {
+      generation: snapshot.generation, sourceAnalysisIds: [...snapshot.sourceAnalysisIds],
+      summary: {
+        status: "ok" as const, networkSeconds: 42, slowestIndex: 0, scope: "visible" as const,
+        radars: specs.map(() => (
+          { status: "ok" as const, timeMin: 4, factorySweepDeg: 360, arcDeg: 90, wallSeconds: 42 }
+        )),
+      },
+    };
+    const csv = await textOf(generateCSVBlob(snapshot, result, undefined, scan, interference));
+    const keys = parseCsv(csv).map((cells) => cells[0]);
+    const block = keys.indexOf("# Riesgo de interferencia");
+    expect(keys.indexOf("# Escaneo de la pared alcance")).toBeGreaterThan(-1);
+    expect(keys.indexOf("# Escaneo de la red s")).toBeGreaterThan(-1);
+    expect(block).toBeGreaterThan(keys.lastIndexOf("# Radar 3 Escaneo de la pared s"));
+    expect(block).toBeGreaterThan(keys.indexOf("# Escaneo de la pared alcance"));
+    expect(block).toBeGreaterThan(keys.indexOf("# Escaneo de la red s"));
+    expect(block).toBeLessThan(keys.indexOf("# Visibilidad (candidatos) %"));
+  });
+});
