@@ -1,6 +1,11 @@
 /** Trazador del LOS movido sin cambios desde workers/losWorker.ts; el Worker lo importa. */
-import { LOSCellState } from "../types/api";
-import { forEachIncidentTriangle, heightOnTriangle, snapGridCoordinate } from "./terrainSample";
+import { LOSCellState, type Point3D } from "../types/api";
+import {
+  forEachIncidentTriangle,
+  heightOnTriangle,
+  sampleTerrainAtCoordinates,
+  snapGridCoordinate,
+} from "./terrainSample";
 
 export const LOS_RUNTIME_CHECK_INTERVAL = 1_024;
 
@@ -183,4 +188,73 @@ export function traceTerrainRay(
   }
 
   return rayUnknown ? LOSCellState.UNKNOWN_RAY : LOSCellState.VISIBLE;
+}
+
+/** Estado del rayo entre dos antenas; los dos últimos impiden trazarlo. */
+export type AntennaRayState = "visible" | "blocked" | "holes" | "outside" | "below-ground";
+
+/** Estado de una antena frente al terreno: fuera de la malla (o sobre un hueco), bajo el suelo o utilizable. */
+export type AntennaGroundState = "ok" | "outside" | "below-ground";
+
+const NO_DEADLINE: LOSRuntimeDeadline = { check(): void {} };
+
+/**
+ * Una posición no finita, una malla vacía o irregular, una resolución no válida y un punto sobre un hueco
+ * cuentan como "outside". Con z === suelo la antena es "ok". No escribe en la malla.
+ */
+export function antennaGroundState(
+  grid: number[][],
+  bounds: { min_x: number; min_y: number },
+  resolution: number,
+  antenna: Readonly<Point3D>,
+): AntennaGroundState {
+  if (!Number.isFinite(antenna.x) || !Number.isFinite(antenna.y) || !Number.isFinite(antenna.z)) return "outside";
+  const ground = sampleTerrainAtCoordinates(grid, bounds, resolution, antenna.x, antenna.y);
+  if (ground === null) return "outside";
+  return antenna.z < ground ? "below-ground" : "ok";
+}
+
+function isTracedFirst(first: Readonly<Point3D>, second: Readonly<Point3D>): boolean {
+  if (first.x !== second.x) return first.x < second.x;
+  if (first.y !== second.y) return first.y < second.y;
+  return first.z < second.z;
+}
+
+function antennaRayStateFromTrace(state: RayTraceState): AntennaRayState {
+  if (state === LOSCellState.VISIBLE) return "visible";
+  if (state === LOSCellState.SHADOW) return "blocked";
+  return "holes";
+}
+
+/**
+ * Rayo entre dos antenas con el trazador del LOS. Siempre traza de la antena menor (x, luego y, luego z) a la
+ * mayor, así que A→B y B→A dan lo mismo. Comparaciones estrictas, sin tolerancia. No escribe en la malla.
+ */
+export function traceAntennaRay(
+  grid: number[][],
+  bounds: { min_x: number; min_y: number },
+  resolution: number,
+  a: Readonly<Point3D>,
+  b: Readonly<Point3D>,
+): AntennaRayState {
+  const groundA = antennaGroundState(grid, bounds, resolution, a);
+  const groundB = antennaGroundState(grid, bounds, resolution, b);
+  if (groundA === "outside" || groundB === "outside") return "outside";
+  if (groundA === "below-ground" || groundB === "below-ground") return "below-ground";
+  const first = isTracedFirst(b, a) ? b : a;
+  const second = first === a ? b : a;
+  const state = traceTerrainRay(
+    grid,
+    bounds.min_x,
+    bounds.min_y,
+    resolution,
+    first.x,
+    first.y,
+    first.z,
+    (second.y - bounds.min_y) / resolution,
+    (second.x - bounds.min_x) / resolution,
+    second.z,
+    NO_DEADLINE,
+  );
+  return antennaRayStateFromTrace(state);
 }
