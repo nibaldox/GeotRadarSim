@@ -65,3 +65,35 @@ The system MUST respect each radar model's range and angular limits during ray-c
 - GIVEN a radar with horizontal angular coverage θ
 - WHEN LOS analysis runs
 - THEN rays are only cast within the ±θ/2 sector relative to the radar's facing direction
+
+### Requirement: Interference Risk Between Radars
+
+The system MUST assess interference risk per radar pair as a geometric estimate — the frequency band, the straight line
+of sight between the two antennas (traced over the terrain grid with the same ray traversal as the LOS), each radar's
+effective azimuth sector and elevation limits, and the terrain wall visible to both (the `VISIBLE` cells common to
+their individual LOS results) — and MUST NOT calculate received power, interference probability or measurement error.
+The assessment MUST NOT change any coverage, quality or sensitivity figure.
+
+#### Scenario: Same band, line of sight and mutual pointing
+
+- GIVEN two analyses of the same terrain whose beams report the same band, with the antennas in line of sight and each radar's sector and elevation limits covering the other antenna
+- WHEN the pair is assessed
+- THEN the pair is labelled «Riesgo alto», with the reason and the distance between antennas
+
+#### Scenario: Same band with terrain between the antennas and a shared wall
+
+- GIVEN two analyses with the same band whose antenna-to-antenna ray is blocked by terrain, with at least one terrain cell `VISIBLE` in both individual results
+- WHEN the pair is assessed
+- THEN the pair is labelled «Riesgo bajo» and the reason states the shared visible area
+
+#### Scenario: Different bands
+
+- GIVEN two analyses with different specified bands
+- WHEN the pair is assessed
+- THEN the pair is labelled «Sin riesgo identificado», and the app MUST NOT present it as a guarantee that no interference exists
+
+#### Scenario: Missing band, legacy analysis, antenna out of the terrain or ray over holes
+
+- GIVEN a pair where a band is missing, an analysis predates this version, an antenna is outside the terrain or below it, or the line between the antennas crosses grid holes
+- WHEN the pair is assessed
+- THEN the pair is labelled «Sin datos» with the matching reason

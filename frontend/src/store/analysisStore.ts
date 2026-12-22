@@ -19,6 +19,7 @@ import {
 import { CUSTOM_RADAR_NOT_FOUND_ERROR, deleteCustomRadar, isCustomRadarId, saveCustomRadar } from "../services/customRadars";
 import type { CustomRadarInput } from "../services/customRadars";
 import type {
+  AnalysisRadarBeam,
   AnalysisRadarIdentity,
   AnalysisRadarOverrides,
   AnalysisRadarScan,
@@ -29,6 +30,7 @@ import type {
   LOSResponse,
 } from "../types/api";
 import { HISTORY_LIMIT, nextAnalysisIdentity } from "../utils/analysisIdentity";
+import { copyRadarBeam, freezeRadarBeam } from "../utils/radarBeam";
 import { freezeRadarScan, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export interface TerrainKey {
@@ -92,6 +94,8 @@ interface SingleAnalysisSnapshot {
   overrides: RadarOverrides;
   scanTimeOverride: number | null;
   scan: AnalysisRadarScan | undefined;
+  /** Haz efectivo congelado al lanzar; undefined si no se pudo calcular. */
+  beam: AnalysisRadarBeam | undefined;
 }
 
 // ─── Store interface ─────────────────────────────────────────────────────────
@@ -181,7 +185,12 @@ const clearDeployedResults = (radars: DeployedRadar[]): DeployedRadar[] =>
     return clean;
   });
 
-type SnapshotRadarInput = Omit<AnalysisRadarSnapshot, "scan" | "identity"> & { readonly scan: AnalysisRadarScan | undefined; readonly identity: AnalysisRadarIdentity | undefined };
+type SnapshotRadarInput = Omit<AnalysisRadarSnapshot, "scan" | "identity" | "beam"> & {
+  readonly scan: AnalysisRadarScan | undefined;
+  readonly identity: AnalysisRadarIdentity | undefined;
+  /** Clave requerida: ninguna publicación compila sin decidir qué haz congela. */
+  readonly beam: AnalysisRadarBeam | undefined;
+};
 
 const createAnalysisSnapshot = (
   terrainKey: TerrainKey,
@@ -197,6 +206,7 @@ const createAnalysisSnapshot = (
     overrides: Object.freeze({ ...radar.overrides }),
     ...(radar.scan ? { scan: Object.freeze({ timeMin: radar.scan.timeMin, overridden: radar.scan.overridden, factorySweepDeg: radar.scan.factorySweepDeg }) } : {}),
     ...(radar.identity ? { identity: Object.freeze({ number: radar.identity.number, color: radar.identity.color }) } : {}),
+    ...(radar.beam ? { beam: copyRadarBeam(radar.beam) } : {}),
   })));
   return Object.freeze({
     terrainKey: Object.freeze({ ...terrainKey }),
@@ -242,6 +252,31 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     if (!Object.prototype.hasOwnProperty.call(exports, "resolveRadar")) return undefined;
     const resolve = exports.resolveRadar;
     return typeof resolve === "function" ? resolve(id) ?? undefined : undefined;
+  };
+
+  /**
+   * El haz efectivo de un perfil con sus ajustes: la misma `buildEffectiveRadar` que arma el trabajo del LOS.
+   * Como `resolveScanProfile`, la resuelve por `apiModule` (muchos tests simulan `services/api` sin ese export).
+   * Si falta, lanza o un límite no es finito, queda `undefined`: nunca se rellena con otra fuente.
+   */
+  const freezeBeam = (model: RadarConfig | undefined, overrides: RadarOverrides): AnalysisRadarBeam | undefined => {
+    const exports = apiModule as unknown as Record<string, unknown>;
+    if (!model || !Object.prototype.hasOwnProperty.call(exports, "buildEffectiveRadar")) return undefined;
+    const build = exports.buildEffectiveRadar;
+    if (typeof build !== "function") return undefined;
+    try {
+      const effective = (build as typeof apiModule.buildEffectiveRadar)(model, {
+        range_min_m: overrides.rangeMin ?? undefined,
+        range_max_m: overrides.rangeMax ?? undefined,
+        el_min_deg: overrides.elMin ?? undefined,
+        el_max_deg: overrides.elMax ?? undefined,
+        az_center_deg: overrides.azCenter ?? undefined,
+        az_width_deg: overrides.azWidth ?? undefined,
+      });
+      return freezeRadarBeam(effective, model.band) ?? undefined;
+    } catch {
+      return undefined;
+    }
   };
 
   const settleLOSJob = (requestId: number, jobId: string, cancel: boolean): void => {
@@ -374,7 +409,12 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     if (selected.length === 1) return selected[0]!.snapshot!;
     const snapshots = selected.map((entry) => entry.snapshot!);
     const sourceIds = snapshots.flatMap((snapshot) => snapshot.sourceAnalysisIds);
-    const radars = snapshots.flatMap((snapshot) => snapshot.radars.map((radar) => ({ ...radar, scan: radar.scan, identity: radar.identity })));
+    const radars = snapshots.flatMap((snapshot) => snapshot.radars.map((radar) => ({
+      ...radar,
+      scan: radar.scan,
+      identity: radar.identity,
+      beam: radar.beam,
+    })));
     return createAnalysisSnapshot(snapshots[0]!.terrainKey, radars, sourceIds, generation);
   };
 
@@ -412,6 +452,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         overrides: overridesFor(initialState),
         scanTimeOverride: initialState.scanTimeOverride,
         scan: model ? freezeRadarScan(model, initialState.scanTimeOverride) ?? undefined : undefined,
+        beam: freezeBeam(model, overridesFor(initialState)),
       };
       const requestId = advanceRequestGeneration();
       if (resolve) {
@@ -484,6 +525,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                     overrides: snapshot.overrides,
                     scan: snapshot.scan,
                     identity,
+                    beam: snapshot.beam,
                   }],
                   [jobResp.job_id],
                   requestId,
@@ -925,6 +967,14 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       if (state.deployedRadars.some(r => r.scanTimeMin !== undefined && !isValidScanTimeMin(r.scanTimeMin))) { set({ error: SCAN_TIME_RANGE_ERROR, multiLoading: false }); return; }
       const deployedSnapshot = clearDeployedResults(state.deployedRadars);
       const scans = deployedSnapshot.map(r => { const model = resolveScanProfile(state, r.modelId); return model ? freezeRadarScan(model, r.scanTimeMin ?? null) ?? undefined : undefined; });
+      const beams = deployedSnapshot.map((radar) => freezeBeam(resolveScanProfile(state, radar.modelId), {
+        rangeMin: radar.rangeMin ?? null,
+        rangeMax: radar.rangeMax ?? null,
+        elMin: radar.elMin ?? null,
+        elMax: radar.elMax ?? null,
+        azCenter: radar.azCenter ?? null,
+        azWidth: radar.azWidth ?? null,
+      }));
       const requestId = advanceRequestGeneration();
       set({
         multiLoading: true,
@@ -1010,6 +1060,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           deployedSnapshot.map((radar, index) => ({
             scan: scans[index],
             identity: undefined,
+            beam: beams[index],
             radarId: radar.id,
             radarModelId: radar.modelId,
             position: radar.position,

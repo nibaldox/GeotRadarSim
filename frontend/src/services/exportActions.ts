@@ -5,13 +5,17 @@ import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { exportPDF, exportCSV } from "./api";
 import { buildQualityExportContext, metricForVisualizationMode } from "../utils/qualityReport";
 import type { QualityExportContext } from "../utils/qualityReport";
-import type { AnalysisSnapshot, LOSResponse } from "../types/api";
+import type { AnalysisSnapshot, DTMMetadata, LOSResponse } from "../types/api";
 import { useAoiStore } from "../store/aoiStore";
 import { aoiMaskForGrid } from "../utils/aoi";
 import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
 import type { ScanTimeExport } from "../utils/scanTime";
 import { validIdentity } from "../utils/analysisIdentity";
 import type { AnalysisRadarSnapshot } from "../types/api";
+import { radarLabel } from "../utils/analysisIdentity";
+import { assessInterference } from "../utils/interference";
+import type { InterferenceAssessment, InterferencePair, InterferenceRadarInput } from "../utils/interference";
+import type { InterferenceExport } from "./exportEngine";
 
 const safeIdentity = (radar: AnalysisRadarSnapshot) => {
   try { return validIdentity(radar.identity) ?? undefined; } catch { return undefined; }
@@ -96,6 +100,100 @@ export function captureScanExport(snapshot: AnalysisSnapshot, result: LOSRespons
   } catch { return fallback; }
 }
 
+type TerrainKeyLike = Readonly<{ terrain_id: string; epoch: number }>;
+
+/** Una malla vigente: la del store, con la clave del análisis y las dimensiones de sus metadatos. */
+function currentTerrainGrid(snapshot: AnalysisSnapshot): { grid: number[][]; metadata: DTMMetadata } | null {
+  const terrain = useTerrainStore.getState();
+  const { grid, metadata } = terrain;
+  if (!grid || !metadata || !sameTerrainKey(terrain.terrainKey, snapshot.terrainKey)) return null;
+  if (metadata.terrain_id !== snapshot.terrainKey.terrain_id) return null;
+  if (grid.length !== metadata.grid_rows || grid.some((row) => row.length !== metadata.grid_cols)) return null;
+  return { grid, metadata };
+}
+
+/** El resultado individual vale solo si es de esta malla: filas, columnas y resolución iguales, un estado por celda. */
+function currentCellStates(result: LOSResponse | null, metadata: DTMMetadata): Uint8Array | null {
+  if (!result || !(result.cell_states instanceof Uint8Array)) return null;
+  const sameGrid = result.grid_rows === metadata.grid_rows && result.grid_cols === metadata.grid_cols &&
+    result.resolution === metadata.resolution;
+  return sameGrid && result.cell_states.length === metadata.grid_rows * metadata.grid_cols ? result.cell_states : null;
+}
+
+/** En el historial, la entrada de ese análisis debe ser del mismo terreno y de la misma carga. */
+function historyEntryIsCurrent(id: string, key: TerrainKeyLike): boolean {
+  const analysis = useAnalysisStore.getState();
+  if (analysis.unifiedLos !== null && analysis.losResult === analysis.unifiedLos) return true;
+  const entry = analysis.history.find((candidate) =>
+    candidate.snapshot?.sourceAnalysisIds.length === 1 && candidate.snapshot.sourceAnalysisIds[0] === id);
+  return entry !== undefined && entry.terrain_id === key.terrain_id && entry.terrain_epoch === key.epoch;
+}
+
+function interferenceInputs(
+  snapshot: AnalysisSnapshot,
+  result: LOSResponse,
+  metadata: DTMMetadata,
+): InterferenceRadarInput[] {
+  const analysis = useAnalysisStore.getState();
+  const results = individualResultsFor(snapshot, {
+    losResult: result, unifiedLos: analysis.unifiedLos, history: analysis.history,
+    deployedRadars: analysis.deployedRadars,
+  });
+  return snapshot.radars.map((radar, index): InterferenceRadarInput => {
+    const key = snapshot.sourceAnalysisIds[index] ?? "";
+    const current = historyEntryIsCurrent(key, snapshot.terrainKey);
+    return {
+      key, position: radar.position, beam: radar.beam ?? null,
+      cellStates: current ? currentCellStates(results[index] ?? null, metadata) : null,
+    };
+  });
+}
+
+/** Sin terreno vigente no hay geometría: cada par queda «sin datos», nunca «sin riesgo». */
+function unavailableAssessment(snapshot: AnalysisSnapshot): InterferenceAssessment {
+  const pairs: InterferencePair[] = [];
+  let omittedSamePosition = 0;
+  snapshot.radars.forEach((first, a) => {
+    snapshot.radars.forEach((second, b) => {
+      if (b <= a) return;
+      if (first.position.x === second.position.x && first.position.y === second.position.y) {
+        omittedSamePosition++;
+        return;
+      }
+      pairs.push({
+        a, b, level: "sin-datos", reason: { kind: "sin-resultado" }, distanceM: null,
+        bandA: first.beam?.band ?? null, bandB: second.beam?.band ?? null,
+      });
+    });
+  });
+  return { pairs, omittedSamePosition };
+}
+
+/**
+ * Captura sincrónica del riesgo de interferencia sobre el snapshot original (`cloneAnalysisSnapshot` no copia `beam`).
+ * Con menos de dos radares no hay pares: `undefined`. Con terreno o resultados no vigentes los pares salen «sin datos»,
+ * el mismo criterio que `captureScanExport`.
+ */
+export function captureInterferenceExport(
+  snapshot: AnalysisSnapshot,
+  result: LOSResponse,
+): InterferenceExport | undefined {
+  if (snapshot.radars.length < 2) return undefined;
+  const labels = snapshot.radars.map((_, index) => radarLabel(snapshot, index));
+  const context = { generation: snapshot.generation, sourceAnalysisIds: [...snapshot.sourceAnalysisIds], labels };
+  try {
+    const terrain = currentTerrainGrid(snapshot);
+    if (!terrain || snapshot.sourceAnalysisIds.length !== snapshot.radars.length) {
+      return { ...context, assessment: unavailableAssessment(snapshot) };
+    }
+    const grid = { grid: terrain.grid, bounds: terrain.metadata.bounds, resolution: terrain.metadata.resolution };
+    const radars = interferenceInputs(snapshot, result, terrain.metadata);
+    return { ...context, assessment: assessInterference(radars, grid, { kind: "all" }) };
+  } catch {
+    return { ...context, assessment: unavailableAssessment(snapshot) };
+  }
+}
+
 /** Nombre de cada perfil como lo muestra la interfaz (catálogo del store); null si el perfil ya no existe. */
 function radarModelNamesFor(snapshot: AnalysisSnapshot): (string | null)[] {
   const catalog = useAnalysisStore.getState().radars;
@@ -123,9 +221,14 @@ export async function prepareExport(format: ExportFormat): Promise<PreparedExpor
       const qualityContext = captureQualityContext(snapshot, result);
       const exportableSnapshot = cloneAnalysisSnapshot(snapshot);
       const scanExport = format === "csv" ? captureScanExport(snapshot, result) : undefined;
-      blob = format === "pdf"
-        ? await exportPDF(exportableSnapshot, result, qualityContext ?? undefined, radarModelNamesFor(snapshot))
-        : await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport);
+      const interferenceExport = format === "csv" ? captureInterferenceExport(snapshot, result) : undefined;
+      if (format === "pdf") {
+        blob = await exportPDF(exportableSnapshot, result, qualityContext ?? undefined, radarModelNamesFor(snapshot));
+      } else if (interferenceExport === undefined) {
+        blob = await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport);
+      } else {
+        blob = await exportCSV(exportableSnapshot, result, qualityContext ?? undefined, scanExport, interferenceExport);
+      }
       filename = format === "pdf"
         ? analysisExportFilename("informe-tecnico", "pdf")
         : analysisExportFilename("datos-cobertura", "csv");

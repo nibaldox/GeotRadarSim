@@ -1,5 +1,6 @@
 import type { QualityPolicy } from "../utils/qualityMetrics";
 import type { RadarScanTime, ScanTimeSummary } from "../utils/scanTime";
+import type { InterferenceAssessment } from "../utils/interference";
 
 export type ReportMetric = "INCIDENCE" | "PROJECTION";
 export type ReportErrorCode =
@@ -60,6 +61,13 @@ export interface ReportTerrain {
   elevations: Float32Array;           // fila mayor; fila r → y = min_y + r·res; NaN = NODATA
 }
 
+/** Riesgo de interferencia por par (D3: todos los pares del análisis); solo existe con 2 o más radares. */
+export interface ReportInterference {
+  readonly assessment: InterferenceAssessment;
+  /** Etiqueta de cada radar, en el orden de `ReportModel.radars`. */
+  readonly labels: readonly string[];
+}
+
 export interface ReportModel {
   version: 1;
   createdAtIso: string;
@@ -73,6 +81,8 @@ export interface ReportModel {
   union: ReportUnion | null;          // null si hay un solo radar
   aoi: { vertices: readonly { x: number; y: number }[]; areaM2: number } | null;
   provenance: { generation: number; sourceAnalysisIds: readonly string[] };
+  /** Ausente con un solo radar: el informe de un radar no cambia (D16). Opcional para no tocar `planReport.ts`. */
+  interference?: ReportInterference;
 }
 
 /** Raster en planta con el norte arriba. Los textos y vectores los dibuja el PDF, no el raster. */

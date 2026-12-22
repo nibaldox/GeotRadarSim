@@ -52,6 +52,10 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 - **Sugerencia de ubicación.** «Sugerir ubicación» propone de 1 a 4 posiciones de radar y comprueba cada una con el
   cálculo completo de línea de visión.
 - **Varios radares.** Combinas análisis del historial para ver la cobertura conjunta.
+- **Riesgo de interferencia entre radares.** Un aviso «Riesgo de interferencia» por par de radares, con nivel, motivo y
+  distancia entre antenas: una estimación geométrica a partir de la banda, la línea de visión entre antenas, el sector de
+  cada radar y la pared que ambos ven. Se muestra en **Resultados**, la barra de cifras, el historial, el visor (una línea
+  por par) y en el informe para reunión y el CSV; no calcula potencia ni probabilidad.
 - **Plan de radares por períodos.** Compara hasta diez topografías del rajo y muestra, para cada radar y período, si su
   posición sigue siendo útil: marca las posiciones que se minan, quedan cubiertas por relleno o sin datos, y sugiere
   reubicaciones. Suma la cobertura útil de la red por período y genera un PDF «Plan de monitoreo» con una carta Gantt por
@@ -138,6 +142,9 @@ de las métricas, las bandas de calidad, las columnas del CSV y los límites de 
 ## Qué no es
 
 - No es un modelo RF: no considera propagación, atenuación, SNR, probabilidad de detección ni resolución del radar.
+- No es un modelo de interferencia: el aviso «Riesgo de interferencia» compara pares de radares de forma geométrica
+  (banda, línea de visión entre antenas, sector y pared compartida) y no calcula potencia recibida ni probabilidad de
+  interferencia.
 - Los perfiles de radar incluidos son valores por defecto editables, no especificaciones del fabricante.
 - Los resultados dependen de la topografía de entrada y de la resolución de la grilla.
 - Las coordenadas usan el marco propio del terreno; la aplicación no guarda datum ni zona.

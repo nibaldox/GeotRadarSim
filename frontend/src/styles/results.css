@@ -4,6 +4,18 @@
 .results-scan { font-size: 11px; min-width: 0; }
 .results-scan-scope, .results-scan-radars { white-space: normal; overflow-wrap: anywhere; }
 .results-scan-scope { color: var(--text-secondary); }
+.results-interference { font-size: 11px; min-width: 0; }
+.results-interference-head { white-space: normal; overflow-wrap: break-word; }
+.results-interference-scope { cursor: help; }
+.results-interference-reason {
+  color: var(--text-secondary);
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.results-interference-toggle { margin-top: 2px; }
+.results-interference-list { margin: 2px 0 0; padding: 0 0 0 14px; }
+.results-interference-list > li { white-space: normal; overflow-wrap: break-word; }
 .results-scan-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; }
 .results-section .quality-summary-dense {
   display: grid;

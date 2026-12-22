@@ -23,6 +23,9 @@ export interface DTMMetadata {
   grid_cols: number;
 }
 
+/** Banda de frecuencia del perfil; ausente = sin especificar (D10). */
+export type RadarBand = "X" | "Ku" | "otra";
+
 export interface RadarConfig {
   model_id: string;
   display_name: string;
@@ -37,6 +40,8 @@ export interface RadarConfig {
   azimuth_range_deg: [number, number] | null;
   /** Minutes for the factory sector; app default, never sent to the LOS Worker. */
   scan_time_min?: number;
+  /** Banda de frecuencia (D9/D10); ausente = sin especificar. Nunca se envía al Worker LOS. */
+  band?: RadarBand;
 }
 
 export interface ShadowZone {
@@ -127,6 +132,16 @@ export interface AnalysisRadarIdentity {
   readonly color: string;
 }
 
+/** Parámetros del haz congelados al lanzar el análisis; fuente única del aviso de interferencia. */
+export interface AnalysisRadarBeam {
+  /** null = sin especificar. */
+  readonly band: RadarBand | null;
+  /** Sector efectivo [inicio, fin] en grados, horario desde el norte, (−180, 180]; null = 360°. */
+  readonly azimuthRangeDeg: readonly [number, number] | null;
+  readonly elevationMinDeg: number;
+  readonly elevationMaxDeg: number;
+}
+
 export interface AnalysisRadarSnapshot {
   readonly radarId: string;
   readonly radarModelId: string;
@@ -136,6 +151,8 @@ export interface AnalysisRadarSnapshot {
   readonly scan?: AnalysisRadarScan;
   /** Ausente en snapshots legados y de la red desplegada. */
   readonly identity?: AnalysisRadarIdentity;
+  /** Ausente en snapshots legados: el aviso dice «Sin datos». */
+  readonly beam?: AnalysisRadarBeam;
 }
 
 /** Immutable provenance for an LOS result (or an explicitly merged set). */

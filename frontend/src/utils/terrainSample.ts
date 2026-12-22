@@ -1,5 +1,5 @@
-// Keep the interpolation arithmetic aligned with workers/losWorker.ts.
-type TriangleVisitor = (
+// The LOS Worker (workers/losWorker.ts) imports these primitives.
+export type TriangleVisitor = (
   row: number,
   col: number,
   topLeft: number,
@@ -9,14 +9,14 @@ type TriangleVisitor = (
   secondTriangle: boolean,
 ) => void;
 
-function snapGridCoordinate(coordinate: number): number {
+export function snapGridCoordinate(coordinate: number): number {
   const nearestInteger = Math.round(coordinate);
   const roundingTolerance = Number.EPSILON * Math.max(1, Math.abs(nearestInteger));
   return Math.abs(coordinate - nearestInteger) <= roundingTolerance ? nearestInteger : coordinate;
 }
 
 /** Visit renderable triangles incident to a point, including exact shared mesh edges. */
-function forEachIncidentTriangle(
+export function forEachIncidentTriangle(
   grid: number[][],
   rows: number,
   cols: number,
@@ -67,7 +67,7 @@ function forEachIncidentTriangle(
   return found;
 }
 
-function heightOnTriangle(
+export function heightOnTriangle(
   topLeft: number,
   topRight: number,
   bottomLeft: number,

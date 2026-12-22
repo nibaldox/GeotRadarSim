@@ -7,7 +7,8 @@ import { computeQualitySummary, metricLabel } from "../utils/qualityMetrics";
 import type { QualityMetric, QualitySummary } from "../utils/qualityMetrics";
 import { QualitySummaryView } from "./QualitySummaryView";
 import { Section } from "./ui/Section";
-import { radarMarkerColor, sameTerrain, useActiveAoiMask } from "../hooks/useGlobalQuality";
+import { entryInterference, radarMarkerColor, sameTerrain, useActiveAoiMask } from "../hooks/useGlobalQuality";
+import type { EntryInterference } from "../hooks/useGlobalQuality";
 import { useAoiStore } from "../store/aoiStore";
 import { formatRadarScan, radarScanTime, scanGridFromMetadata } from "../utils/scanTime";
 import { entryIdentity } from "../utils/analysisIdentity";
@@ -33,6 +34,7 @@ export function AnalysisHistory() {
   const policy = useQualityPolicyStore((s) => s.policy);
   const mask = useActiveAoiMask(history.some((entry) => openEntries.has(`${entry.radarId}-${entry.timestamp}`)));
   const areaKey = useAoiStore((s) => s.terrainKey);
+  const terrainTransitioning = useAnalysisStore((s) => s.terrainTransitioning);
   const metric = metricForMode(visualizationMode);
 
   // Per-entry current quality summary with terrain/epoch guards; reclassified
@@ -71,6 +73,25 @@ export function AnalysisHistory() {
     const text = formatRadarScan(radarScanTime(radar, entry.result, scanGridFromMetadata(terrainMetadata), activeMask));
     scanCache.current.set(entry.result, { deps, text });
     return text;
+  });
+
+  // Interferencia: solo para las entradas con el detalle abierto (perezoso), con caché por identidad de resultado.
+  type InterferenceSlot = { deps: readonly unknown[]; value: EntryInterference | null };
+  const interferenceCache = useRef(new WeakMap<object, InterferenceSlot>());
+  const interference = history.map((entry, idx): EntryInterference | null => {
+    if (!openEntries.has(`${entry.radarId}-${entry.timestamp}`)) return null;
+    if (!terrainGrid || !terrainMetadata || !terrainKey || terrainTransitioning) return null;
+    const deps: unknown[] = [terrainGrid, terrainMetadata, terrainKey, idx, history.length];
+    for (const other of history) {
+      deps.push(other.snapshot, other.result, other.position, other.terrain_id, other.terrain_epoch);
+    }
+    const prior = interferenceCache.current.get(entry.result);
+    const unchanged = !!prior && deps.length === prior.deps.length &&
+      deps.every((value, i) => Object.is(value, prior.deps[i]));
+    if (prior && unchanged) return prior.value;
+    const value = entryInterference(history, idx, { grid: terrainGrid, metadata: terrainMetadata, terrainKey });
+    interferenceCache.current.set(entry.result, { deps, value });
+    return value;
   });
 
   if (history.length === 0) return null;
@@ -120,6 +141,15 @@ export function AnalysisHistory() {
                 <div>E {entry.position.x.toFixed(0)} · N {entry.position.y.toFixed(0)} · Cota {entry.position.z.toFixed(0)} m</div>
                 <div>{entry.timestamp}</div>
                 <div className="history-scan">Escaneo de la pared: {scans[idx]}</div>
+                {interference[idx] && (
+                  <div
+                    className="history-interference"
+                    data-testid="history-interference"
+                    title={interference[idx]!.reason}
+                  >
+                    Interferencia: {interference[idx]!.text}
+                  </div>
+                )}
                 <QualitySummaryView compact summary={summary} metricLabel={metricLabel(metric)}
                   coveragePct={entry.coveragePct} completenessPct={entry.result.completeness_pct ?? null} />
               </div>}

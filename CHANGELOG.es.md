@@ -20,6 +20,26 @@ etiqueta de versión.
   aplicación estima cuánto tarda en escanear la pared a partir del arco de azimut visible; con varios radares que escanean
   a la vez, el más lento fija el tiempo de la red. Se ve en la barra de cifras sobre el visor, en el historial, en
   **Resultados**, en el informe para reunión y en el CSV.
+- **Riesgo de interferencia entre radares.** Con análisis del mismo terreno, la aplicación compara pares de radares y
+  muestra un aviso «Riesgo de interferencia» por par, con nivel, motivo y distancia entre antenas. Es una estimación
+  geométrica — banda de frecuencia, línea de visión entre antenas, sector de azimut y la pared del terreno que ambos
+  ven — no un cálculo de potencia ni de probabilidad:
+  - **Riesgo alto**: misma banda, las antenas se ven y cada radar apunta al otro; **Riesgo medio**: solo uno apunta;
+    **Riesgo bajo**: se ven sin apuntarse, o hay terreno entre las antenas y ambos ven parte de la misma pared;
+    **Sin riesgo identificado** (bandas distintas, o vista bloqueada sin pared en común) no garantiza la ausencia de
+    interferencia; **Sin datos** informa una banda faltante, un análisis anterior a esta versión, una antena fuera o bajo
+    el terreno, o una línea que cruza huecos.
+  - Con un análisis seleccionado, se compara contra cada otra entrada del historial del mismo terreno, seleccionada o no
+    (incluidas las posiciones publicadas por «Sugerir ubicación»); con dos o más seleccionados, solo los pares entre los
+    seleccionados.
+  - Aparece en **Resultados**, la barra de cifras, el detalle del historial, el panel de sensibilidad 3D y el visor (una
+    línea por par, con una fila en la leyenda mientras haya líneas), y en el informe para reunión y el CSV. El PDF
+    técnico y la pestaña **Plan** no lo llevan.
+  - Los cuatro perfiles incluidos llevan una banda (X o Ku) tomada de publicaciones y fichas, no especificaciones
+    validadas; los perfiles personalizados aceptan una «Banda» opcional, y los guardados antes de que existiera este
+    campo quedan sin ella.
+  - El CSV suma las filas de interferencia solo con dos o más radares; las cifras de cobertura, calidad y sensibilidad no
+    cambian.
 - **Identidad estable de cada análisis.** Un análisis conserva su nombre y su color (por ejemplo **R 3**) en el historial,
   el visor, **Resultados**, el informe y el CSV.
 - **Plan de radares por períodos del rajo.** En la pestaña **Plan** puedes comparar hasta 10 topografías del mismo rajo:

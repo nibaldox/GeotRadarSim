@@ -16,7 +16,18 @@
  */
 
 import { metricLabel } from "../utils/qualityMetrics";
-import { useGlobalQuality } from "../hooks/useGlobalQuality";
+import { useState } from "react";
+import {
+  INTERFERENCE_ANCHOR_NOTE,
+  INTERFERENCE_MODEL_NOTE,
+  INTERFERENCE_TITLE,
+  interferencePairLine,
+  interferencePairReason,
+  interferenceScopeLine,
+  interferenceWorstText,
+  useGlobalQuality,
+} from "../hooks/useGlobalQuality";
+import type { InterferenceView } from "../hooks/useGlobalQuality";
 import { formatRadarScan, formatScanDuration, formatScanSummary } from "../utils/scanTime";
 import type { RadarScanTime } from "../utils/scanTime";
 import { QualitySummaryView } from "./QualitySummaryView";
@@ -30,8 +41,80 @@ function radarDetail(radar: RadarScanTime): string {
   return `arco de ${arc}° de ${sweep}° en ${formatScanDuration(radar.timeMin === null ? null : radar.timeMin * 60)}`;
 }
 
+/** Fila «Riesgo de interferencia»: peor par, alcance, motivo y, si hay más de un par, el resto desplegable. */
+function InterferenceRow({ view }: { view: InterferenceView }) {
+  // El despliegue es de esta vista: al cambiar el snapshot (otra vista) vuelve a cerrarse.
+  const [openFor, setOpenFor] = useState<InterferenceView | null>(null);
+  const open = openFor === view;
+  const [worst, ...rest] = view.assessment.pairs;
+  const scope = interferenceScopeLine(view);
+  const scopeTitle = view.scope === "anchor" ? INTERFERENCE_ANCHOR_NOTE : scope;
+  const reason = worst ? interferencePairReason(view, worst) : null;
+  const restLabel = rest.length === 1 ? "Ver el par restante" : `Ver los ${rest.length} pares restantes`;
+  return (
+    <div className="results-interference" data-testid="results-interference">
+      {worst && reason !== null && (
+        <>
+          <div
+            className="results-interference-head"
+            data-testid="results-interference-head"
+            title={INTERFERENCE_MODEL_NOTE}
+          >
+            <strong>{INTERFERENCE_TITLE}:</strong> {interferenceWorstText(view, worst)}
+          </div>
+          <div
+            className="results-scan-scope results-interference-scope"
+            data-testid="results-interference-scope"
+            title={scopeTitle}
+          >
+            {scope}
+          </div>
+          <div className="results-interference-reason" data-testid="results-interference-reason" title={reason}>
+            {reason}
+          </div>
+          {rest.length > 0 && (
+            <button
+              type="button"
+              className="btn-compact results-interference-toggle"
+              aria-expanded={open}
+              onClick={() => setOpenFor(open ? null : view)}
+            >
+              {open ? "Ocultar" : restLabel}
+            </button>
+          )}
+          {open && (
+            <ul className="results-interference-list">
+              {rest.map((pair) => {
+                const line = interferencePairLine(view, pair);
+                const why = interferencePairReason(view, pair);
+                return <li key={`${pair.a}-${pair.b}`} title={why} aria-label={`${line}. ${why}`}>{line}</li>;
+              })}
+            </ul>
+          )}
+        </>
+      )}
+      {!worst && (
+        <>
+          <div className="results-interference-head" title={INTERFERENCE_MODEL_NOTE}>
+            <strong>{INTERFERENCE_TITLE}:</strong>
+          </div>
+          <div
+            className="results-scan-scope results-interference-scope"
+            data-testid="results-interference-scope"
+            title={scopeTitle}
+          >
+            {scope}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function QualityDashboard() {
-  const { summary, guarded, metric, visibility, completeness, scan, radarColors, radarLabels } = useGlobalQuality();
+  const {
+    summary, guarded, metric, visibility, completeness, scan, radarColors, radarLabels, interference,
+  } = useGlobalQuality();
   const hasResult = useAnalysisStore((s) => !!s.losResult);
   const scope = scan ? `${scan.scope === "aoi" ? "Arco de lo visible dentro del área a monitorear" : "Arco de todo lo visible"}${scan.radars.length >= 2 ? ` · ${scan.radars.length} radares en paralelo: cuenta el más lento` : ""}` : "";
   const slowest = scan?.slowestIndex == null ? null : scan.radars[scan.slowestIndex];
@@ -71,6 +154,7 @@ export function QualityDashboard() {
         <div className="results-scan-scope" title={scope}>{scope}</div>
         {scan.radars.length >= 2 && <div className="results-scan-radars" title={scan.radars.map((radar, i) => `${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)}`).join(" · ")}><strong>Por radar:</strong> {scan.radars.map((radar, i) => <span key={i} aria-label={`${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)}`} title={`${radarLabels[i] ?? `Radar ${i + 1}`}: ${formatRadarScan(radar)} · ${radarDetail(radar)}`}>{i > 0 && " · "}<span className="results-scan-dot" aria-hidden="true" style={{ backgroundColor: radarColors[i] }} />{formatRadarScan(radar)}</span>)}</div>}
       </div>}
+      {!guarded && hasResult && interference && <InterferenceRow view={interference} />}
       {missingProfile && (
         <div role="note" data-testid="quality-missing-profile">
           El perfil de este análisis ya no existe; los parámetros del modelo no están disponibles.

@@ -75,6 +75,34 @@ Column headers and per-cell values are a stable contract: the data header MUST N
 - WHEN the user attempts data export
 - THEN the system disables the export action with a message indicating analysis is required
 
+### Requirement: Interference Risk Rows
+
+With two or more selected radars on the same terrain, the system MUST add the interference risk to the meeting report
+and to the CSV, and MUST keep the exports of a single-radar analysis byte-for-byte unchanged. The technical PDF and the
+plan exports MUST NOT carry the interference risk.
+
+#### Scenario: CSV interference block
+
+- GIVEN two or more selected radars on the same terrain
+- WHEN the user exports the CSV
+- THEN the file gains an interference block after the scan rows and before the visibility percentage line: a
+  `# Riesgo de interferencia` comment, the evaluated pair count, the pairs omitted by same position, the worst level and
+  one row per pair with the columns `n`, `radar A`, `radar B`, `nivel`, `distancia m`, `banda A`, `banda B`,
+  `línea de vista`, `A apunta a B`, `B apunta a A`, `pared compartida ha` and `motivo`
+
+#### Scenario: Single radar keeps the same bytes
+
+- GIVEN a single selected radar
+- WHEN the user exports the CSV or the meeting report
+- THEN no interference rows or block are added and the file keeps its previous bytes
+
+#### Scenario: Meeting report block
+
+- GIVEN two or more selected radars
+- WHEN the meeting report PDF is generated
+- THEN the «Cobertura consolidada» page gains a «Riesgo de interferencia» block with one line per pair, and the pairs
+  that do not fit are counted in a summary line instead of being dropped silently
+
 ### Requirement: Export File Names
 
 The three exports of the analysis footer MUST be named with the local date and time of the export, in the same format as

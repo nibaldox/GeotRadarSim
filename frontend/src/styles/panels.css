@@ -2,6 +2,7 @@
 .panel-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .panel-fields input, .panel-fields select { box-sizing: border-box; min-width: 0; width: 100%; min-height: 28px; padding: 3px 5px; font-size: 11px; }
 .panel-muted, .panel-status { font-size: 10.5px; color: var(--text-secondary); }
+.sensitivity-interference { font-size: 11px; color: var(--text-secondary); white-space: normal; overflow-wrap: break-word; }
 .panel-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-overrides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .panel-overrides label, .panel-position label, .panel-policy-row label { display: flex; flex-direction: column; min-width: 0; gap: 2px; color: var(--text-secondary); font-size: 10px; }

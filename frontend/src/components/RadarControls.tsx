@@ -15,6 +15,8 @@ import { profileScanTimeMin } from "../utils/scanTime";
 const formatScanMinutes = (minutes: number): string => String(Number(minutes.toFixed(2)));
 import { CUSTOM_RADARS_STORAGE_KEY, isCustomRadarId } from "../services/customRadars";
 import type { CustomRadarPattern } from "../services/customRadars";
+import { isValidRadarBand } from "../utils/radarBeam";
+import type { RadarBand } from "../types/api";
 import "../styles/panels.css";
 
 interface CustomRadarDraft {
@@ -26,6 +28,8 @@ interface CustomRadarDraft {
   elMaxDeg: string;
   pattern: CustomRadarPattern;
   apertureDeg: string;
+  /** Vacío = sin especificar (se guarda como ausente). */
+  band: RadarBand | "";
   scanTimeMin: string;
 }
 
@@ -38,6 +42,7 @@ const EMPTY_DRAFT: CustomRadarDraft = {
   elMaxDeg: "30",
   pattern: "SAR360",
   apertureDeg: "120",
+  band: "",
   scanTimeMin: "4",
 };
 
@@ -143,6 +148,11 @@ export function RadarControls() {
     setCustomError(null);
   };
 
+  const updateBand = (value: string) => {
+    setDraft((current) => ({ ...current, band: isValidRadarBand(value) ? value : "" }));
+    setCustomError(null);
+  };
+
   const handleSaveCustom = () => {
     const result = addCustomRadar({
       name: draft.name,
@@ -153,6 +163,7 @@ export function RadarControls() {
       elMaxDeg: draftNumber(draft.elMaxDeg),
       pattern: draft.pattern,
       apertureDeg: draftNumber(draft.apertureDeg),
+      ...(draft.band === "" ? {} : { band: draft.band }),
       scanTimeMin: draftNumber(draft.scanTimeMin),
     });
     if (!result.ok) {
@@ -225,6 +236,18 @@ export function RadarControls() {
               <option value="RAR">Sector</option>
             </select></label>
             <label htmlFor="custom-radar-aperture">Apertura (°)<input id="custom-radar-aperture" type="number" className="select-box" value={draft.apertureDeg} onChange={(e) => updateDraft("apertureDeg", e.target.value)} disabled={draft.pattern !== "RAR" || terrainTransitioning} /></label>
+            <label htmlFor="custom-radar-band">Banda<select
+              id="custom-radar-band"
+              className="select-box"
+              value={draft.band}
+              onChange={(e) => updateBand(e.target.value)}
+              disabled={terrainTransitioning}
+            >
+              <option value="">Sin especificar</option>
+              <option value="X">X</option>
+              <option value="Ku">Ku</option>
+              <option value="otra">Otra</option>
+            </select></label>
             <label htmlFor="custom-radar-scan-time">Tiempo de escaneo (min)<input id="custom-radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" value={draft.scanTimeMin} onChange={(e) => updateDraft("scanTimeMin", e.target.value)} disabled={terrainTransitioning} /></label>
           </div>
           <div className="panel-custom-actions">
