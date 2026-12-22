@@ -177,7 +177,7 @@ Levels, as labelled in the interface:
 | **Riesgo medio** | Same band, antennas in line of sight, only one pointing at the other. |
 | **Riesgo bajo** | Same band: antennas in line of sight without pointing at each other, or terrain between the antennas and at least one shared visible cell (the reason states the shared hectares). |
 | **Sin riesgo identificado** | Different bands, or same band with terrain between the antennas and no shared visible cell. It does not guarantee the absence of interference. |
-| **Sin datos** | A band is missing, the analysis predates this version, an antenna is outside the terrain or below it, or the line between the antennas crosses grid holes. |
+| **Sin datos** | A band is missing, the analysis predates this version, an antenna is outside the terrain or below it, or the line between the antennas crosses grid holes. Two profiles that both have the band **Otra** also give **Sin datos** (it is unknown whether they coincide); **Otra** against **X** or **Ku** is a different band. |
 
 Two radars at the same exact horizontal position (X/Y, regardless of elevation) are not compared; they are counted as
 «k en la misma posición, sin comparar» in the scope line.
@@ -196,7 +196,10 @@ Surfaces:
 
 - **Resultados** shows the worst pair with the scope line and its reason; a button expands the remaining pairs.
 - The figures bar adds an **Interferencia** item with the worst level.
-- Each history entry's detail shows its worst pair against the rest of the history.
+- Each history entry's detail shows its worst pair against the rest of the history. This line always compares against the
+  whole history of the terrain, even with two or more selected analyses, whereas **Resultados**, the figures bar and the
+  3D sensitivity panel then use only the selected ones; the figures bar can read **Sin riesgo identificado** while an
+  entry's detail names a **Riesgo medio** with another entry.
 - With two or more selected analyses, the 3D sensitivity panel names the worst pair under **Calcular mapa de
   sensibilidad**.
 - The viewer draws one line per pair with risk: solid for **alto**, dashed for **medio**, dotted for **bajo**, with a
@@ -316,9 +319,10 @@ With two or more selected radars, the CSV gains an interference block after the 
 percentage line: a `# Riesgo de interferencia` comment (an estimate without power or probability), the evaluated pair
 count, the pairs omitted by same position, the worst level and one row per pair with the columns `n`, `radar A`,
 `radar B`, `nivel`, `distancia m`, `banda A`, `banda B`, `línea de vista`, `A apunta a B`, `B apunta a A`,
-`pared compartida ha` and `motivo` (the distance with one decimal and the hectares with four). The meeting report adds
-the interference block to its «Cobertura consolidada» page. With a single radar, or without a verified interference
-context, both exports keep their previous bytes.
+`pared compartida ha` and `motivo` (the distance with one decimal, whole metres in the interface; the hectares with
+four decimals, or six when a positive area would print as `0.0000`, as with a single 0.5 m cell: `0.000025`). The
+meeting report adds the interference block to its «Cobertura consolidada» page. With a single radar, or without a
+verified interference context, both exports keep their previous bytes.
 
 The footer of the **Análisis** tab holds the exports (the **Plan** tab has its own footer, described above). All of
 them use the active compatible analysis.

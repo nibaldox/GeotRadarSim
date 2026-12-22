@@ -176,7 +176,7 @@ Niveles, con el rótulo de la interfaz:
 | **Riesgo medio** | Misma banda, antenas en línea de vista y solo uno apuntando al otro. |
 | **Riesgo bajo** | Misma banda: se ven sin apuntarse, o hay terreno entre las antenas y al menos una celda visible en común (el motivo dice las hectáreas compartidas). |
 | **Sin riesgo identificado** | Bandas distintas, o misma banda con terreno entre las antenas y sin celda visible en común. No garantiza la ausencia de interferencia. |
-| **Sin datos** | Falta la banda, el análisis es anterior a esta versión, una antena está fuera del terreno o bajo él, o la línea entre las antenas cruza huecos de la grilla. |
+| **Sin datos** | Falta la banda, el análisis es anterior a esta versión, una antena está fuera del terreno o bajo él, o la línea entre las antenas cruza huecos de la grilla. Dos perfiles con la banda **Otra** también dan **Sin datos** (no se sabe si coinciden); **Otra** frente a **X** o **Ku** es una banda distinta. |
 
 Dos radares en la misma posición horizontal exacta (X/Y, sin importar la cota) no se comparan; se cuentan como
 «k en la misma posición, sin comparar» en la línea de alcance.
@@ -195,7 +195,10 @@ Dónde se ve:
 
 - **Resultados** muestra el peor par con la línea de alcance y su motivo; un botón despliega los pares restantes.
 - La barra de cifras suma un ítem **Interferencia** con el peor nivel.
-- El detalle de cada entrada del historial muestra su peor par contra el resto del historial.
+- El detalle de cada entrada del historial muestra su peor par contra el resto del historial. Esta línea compara siempre
+  contra todo el historial del terreno, aunque haya dos o más análisis seleccionados, mientras que **Resultados**, la
+  barra de cifras y el panel de sensibilidad 3D usan entonces solo los seleccionados; la barra puede decir **Sin riesgo
+  identificado** mientras el detalle de una entrada nombra un **Riesgo medio** con otra entrada.
 - Con dos o más seleccionados, el panel de sensibilidad 3D nombra el peor par bajo **Calcular mapa de sensibilidad**.
 - El visor dibuja una línea por par con riesgo: continua para **alto**, con guiones para **medio** y con puntos para
   **bajo**, con una fila **Riesgo de interferencia** en la leyenda mientras haya líneas. La línea respeta la
@@ -316,9 +319,11 @@ Con dos o más radares seleccionados, el CSV suma un bloque de interferencia des
 la línea de porcentaje de visibilidad: un comentario `# Riesgo de interferencia` (una estimación sin potencia ni
 probabilidad), la cantidad de pares evaluados, los pares omitidos por misma posición, el peor nivel y una fila por par
 con las columnas `n`, `radar A`, `radar B`, `nivel`, `distancia m`, `banda A`, `banda B`, `línea de vista`,
-`A apunta a B`, `B apunta a A`, `pared compartida ha` y `motivo` (la distancia con un decimal y las hectáreas con
-cuatro). El informe para reunión suma el bloque de interferencia en su página «Cobertura consolidada». Con un solo
-radar, o sin un contexto de interferencia verificado, los dos exportes conservan sus bytes de antes.
+`A apunta a B`, `B apunta a A`, `pared compartida ha` y `motivo` (la distancia con un decimal, en metros enteros en la
+interfaz; las hectáreas con cuatro decimales, o con seis cuando un área positiva se imprimiría como `0.0000`, como con
+una sola celda de 0,5 m: `0.000025`). El informe para reunión suma el bloque de interferencia en su página «Cobertura
+consolidada». Con un solo radar, o sin un contexto de interferencia verificado, los dos exportes conservan sus bytes
+de antes.
 
 Los exportes están al pie de la pestaña **Análisis** (la pestaña **Plan** tiene su propio pie, descrito arriba) y usan
 el análisis activo compatible.
