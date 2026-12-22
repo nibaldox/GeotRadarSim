@@ -445,6 +445,35 @@ export function releaseTerrain(terrainId: string): void {
 // Analysis endpoints
 // ────────────────────────────────────────────
 
+/** Los campos de una petición LOS que modifican el perfil del radar (los descuentos y el azimut forzado). */
+export type EffectiveRadarOverrides = Pick<
+  LOSRequest,
+  "range_min_m" | "range_max_m" | "el_min_deg" | "el_max_deg" | "az_center_deg" | "az_width_deg"
+>;
+
+/**
+ * El perfil efectivo que `runLOSAnalysis` arma a partir del perfil y de la petición: sin `scan_time_min`,
+ * con los descuentos y el azimut forzado, y validado. Una `LOSRequest` completa sirve como `req`.
+ */
+export function buildEffectiveRadar(radar: RadarConfig, req: EffectiveRadarOverrides): RadarConfig {
+  const effectiveRadar: RadarConfig = { ...radar };
+  delete effectiveRadar.scan_time_min;
+  if (req.range_min_m !== undefined) effectiveRadar.min_range_m = req.range_min_m;
+  if (req.range_max_m !== undefined) effectiveRadar.max_range_m = req.range_max_m;
+  if (req.el_min_deg !== undefined) effectiveRadar.elevation_min_deg = req.el_min_deg;
+  if (req.el_max_deg !== undefined) effectiveRadar.elevation_max_deg = req.el_max_deg;
+  validateRadarLimits(effectiveRadar);
+
+  if (req.az_center_deg !== undefined || req.az_width_deg !== undefined) {
+    const center = req.az_center_deg !== undefined ? req.az_center_deg : 0;
+    const width = req.az_width_deg !== undefined ? req.az_width_deg : radar.h_beam_width_deg;
+
+    effectiveRadar.azimuth_range_deg = normalizeAzimuthRange(center, width);
+    effectiveRadar.scan_pattern = "RAR"; // Azimuth overrides use the RAR path; null range remains full-circle.
+  }
+  return effectiveRadar;
+}
+
 export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
   const terrain = getLocalTerrain(req.terrain_id);
   if (!terrain) throw new Error("No hay terreno cargado.");
@@ -464,21 +493,7 @@ export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
   const radar = resolveRadar(req.radar_model_id);
   if (!radar) throw new Error("No se encontró el modelo de radar.");
 
-  const effectiveRadar: RadarConfig = { ...radar };
-  delete effectiveRadar.scan_time_min;
-  if (req.range_min_m !== undefined) effectiveRadar.min_range_m = req.range_min_m;
-  if (req.range_max_m !== undefined) effectiveRadar.max_range_m = req.range_max_m;
-  if (req.el_min_deg !== undefined) effectiveRadar.elevation_min_deg = req.el_min_deg;
-  if (req.el_max_deg !== undefined) effectiveRadar.elevation_max_deg = req.el_max_deg;
-  validateRadarLimits(effectiveRadar);
-
-  if (req.az_center_deg !== undefined || req.az_width_deg !== undefined) {
-    const center = req.az_center_deg !== undefined ? req.az_center_deg : 0;
-    const width = req.az_width_deg !== undefined ? req.az_width_deg : radar.h_beam_width_deg;
-
-    effectiveRadar.azimuth_range_deg = normalizeAzimuthRange(center, width);
-    effectiveRadar.scan_pattern = "RAR"; // Azimuth overrides use the RAR path; null range remains full-circle.
-  }
+  const effectiveRadar = buildEffectiveRadar(radar, req);
 
   const jobId = `los-job-${Date.now().toString(16)}-${nextLOSJobSequence++}`;
   const createdAt = new Date().toISOString();
