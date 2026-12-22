@@ -3,6 +3,8 @@ import { useVectorStore } from "../store/vectorStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { Section } from "./ui/Section";
+import { interferencePairName, interferencePairReason, useInterferenceRisk } from "../hooks/useGlobalQuality";
+import { interferenceLevelLabel } from "../utils/interferenceText";
 import "../styles/panels.css";
 
 function countObservedCells(counts: Uint16Array | null): number {
@@ -37,6 +39,10 @@ export function VectorSynthesisPanel() {
     }));
   }, [history]);
 
+  // Con 2 o más seleccionados, el peor par entre ellos (mismo cálculo que «Resultados»).
+  const interference = useInterferenceRisk();
+  const worstPair = interference && interference.scope === "all" ? interference.assessment.pairs[0] : undefined;
+
   const handleComputeSensitivity = () => {
     if (metadata?.terrain_id) {
       computeSensitivityMap(metadata.terrain_id);
@@ -63,6 +69,16 @@ export function VectorSynthesisPanel() {
             <button type="button" onClick={() => setVisualizationMode("SENSITIVITY")} className="btn-compact" aria-pressed={visualizationMode === "SENSITIVITY"}>Proyección del movimiento</button>
           </div>
           <button onClick={handleComputeSensitivity} disabled={loading} className="btn-compact primary">{loading ? "Calculando…" : "Calcular mapa de sensibilidad"}</button>
+          {interference && worstPair && (
+            <div
+              className="panel-status"
+              data-testid="sensitivity-interference"
+              title={interferencePairReason(interference, worstPair)}
+            >
+              Interferencia entre los seleccionados: {interferenceLevelLabel(worstPair.level)}{" "}
+              ({interferencePairName(interference, worstPair)})
+            </div>
+          )}
           {error && <div className="error-text panel-status">Error: {error}</div>}
           {sensitivityMap && observedCellCount > 0 && <div role="status" className="panel-status">Mapa geométrico cargado — {observedCellCount} {observedCellCount === 1 ? "celda con observación contribuyente" : "celdas con observaciones contribuyentes"}.</div>}
           {sensitivityMap && observedCellCount === 0 && <div role="status" className="panel-status">Sin datos: no hay celdas con gradiente calculable y al menos un LOS individual VISIBLE.</div>}

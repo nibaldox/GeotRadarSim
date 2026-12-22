@@ -241,11 +241,12 @@ function entryOnTerrain(entry: HistoryEntry, key: AnalysisSnapshot["terrainKey"]
   return entry.terrain_id === key.terrain_id && entry.terrain_epoch === key.epoch;
 }
 
-function historySource(entry: HistoryEntry, index: number): InterferenceSource {
+/** `prefix`: «Radar» (Resultados, visor) o «R» (como la fila del historial). */
+function historySource(entry: HistoryEntry, index: number, prefix: string): InterferenceSource {
   const radar = entry.snapshot?.radars[0];
   const identity = entryIdentity(entry);
   const key = entry.snapshot?.analysisId ?? `${entry.radarId}-${entry.timestamp}-${index}`;
-  const label = `Radar ${identity?.number ?? index + 1}`;
+  const label = `${prefix} ${identity?.number ?? index + 1}`;
   const color = identity?.color ?? radarMarkerColor(index);
   return sourceOf(key, label, color, radar?.position ?? entry.position, radar?.beam ?? null, entry.result);
 }
@@ -268,7 +269,7 @@ function anchorSources(
   history.forEach((entry, index) => {
     if (!entryOnTerrain(entry, snapshot.terrainKey)) return;
     if (anchor < 0 && isAnchorEntry(entry, snapshot, losResult)) anchor = sources.length;
-    sources.push(historySource(entry, index));
+    sources.push(historySource(entry, index, "Radar"));
   });
   if (anchor >= 0) return { sources, anchor };
   // La entrada ancla ya no está en el historial: se compara igual, desde su snapshot.
@@ -406,6 +407,48 @@ export function interferenceScopeLine(view: InterferenceView): string {
 export function interferenceHeadline(view: InterferenceView): string | null {
   const worst = view.assessment.pairs[0];
   return worst ? `${INTERFERENCE_TITLE}: ${interferenceWorstText(view, worst)}` : null;
+}
+
+/** Peor par de una entrada del historial contra las demás del mismo terreno (línea del detalle abierto). */
+export interface EntryInterference {
+  /** `Riesgo alto con R 3 (804 m)`. */
+  text: string;
+  /** Motivo del par, para `title`. */
+  reason: string;
+}
+
+export interface EntryInterferenceTerrain {
+  grid: number[][];
+  metadata: { bounds: { min_x: number; min_y: number }; resolution: number };
+  terrainKey: AnalysisSnapshot["terrainKey"];
+}
+
+export function entryInterference(
+  history: readonly HistoryEntry[],
+  index: number,
+  terrain: EntryInterferenceTerrain,
+): EntryInterference | null {
+  const sources: InterferenceSource[] = [];
+  let anchor = -1;
+  history.forEach((entry, position) => {
+    if (!entryOnTerrain(entry, terrain.terrainKey)) return;
+    if (position === index) anchor = sources.length;
+    sources.push(historySource(entry, position, "R"));
+  });
+  if (anchor < 0 || sources.length < 2) return null;
+  const bounds = { min_x: terrain.metadata.bounds.min_x, min_y: terrain.metadata.bounds.min_y };
+  const grid = { grid: terrain.grid, bounds, resolution: terrain.metadata.resolution };
+  const { pairs } = assessInterference(sources.map((source) => source.input), grid, { kind: "anchor", index: anchor });
+  const worst = pairs[0];
+  if (!worst) return null;
+  const labelA = sources[worst.a]!.label;
+  const labelB = sources[worst.b]!.label;
+  const other = worst.a === anchor ? labelB : labelA;
+  const level = interferenceLevelLabel(worst.level);
+  return {
+    text: `${level} con ${other} (${formatInterferenceDistance(worst.distanceM)})`,
+    reason: interferenceReasonText(worst, labelA, labelB, "."),
+  };
 }
 
 export function interferenceWorstLabel(view: InterferenceView): string | null {

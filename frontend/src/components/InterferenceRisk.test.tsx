@@ -1,10 +1,18 @@
 /**
  * Riesgo de interferencia en pantalla (B1): hook `useInterferenceRisk`, fila de «Resultados», ítem de la barra de
- * cifras y campo «Banda» del perfil personalizado. Una sola fuente (`useGlobalQuality`): las superficies muestran el
- * mismo nivel para el mismo estado.
+ * cifras, campo «Banda» del perfil personalizado, línea del historial, línea de la sensibilidad 3D y líneas del
+ * visor. Una sola fuente (`useGlobalQuality`): las superficies muestran el mismo nivel para el mismo estado.
+ *
+ * El visor se prueba con su propio mock de `@react-three/drei` (con `Line`): el de `TerrainViewer.test.tsx` no
+ * lo tiene y no se toca.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import * as THREE from "three";
+import { AnalysisHistory } from "./AnalysisHistory";
+import { InterferenceLines, INTERFERENCE_LINE_COLOR, LINE_STYLES, interferenceDrawables } from "./InterferenceLines";
+import { TerrainViewer, radarMarkerRadii } from "./TerrainViewer";
+import { VectorSynthesisPanel } from "./VectorSynthesisPanel";
 import { KpiBar } from "./KpiBar";
 import { QualityDashboard } from "./QualityDashboard";
 import { RadarControls } from "./RadarControls";
@@ -17,11 +25,72 @@ import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { useAoiStore } from "../store/aoiStore";
 import { DEFAULT_QUALITY_POLICY } from "../utils/qualityMetrics";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
-import { resetInterferenceCacheForTests } from "../utils/interference";
+import { assessInterference, resetInterferenceCacheForTests } from "../utils/interference";
 import { getRadarCatalog } from "../services/api";
 import { CUSTOM_RADARS_STORAGE_KEY } from "../services/customRadars";
 import { LOSCellState } from "../types/api";
 import type { AnalysisSnapshot, LOSResponse, RadarBand } from "../types/api";
+
+vi.mock("../utils/interference", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/interference")>();
+  return { ...actual, assessInterference: vi.fn(actual.assessInterference) };
+});
+
+const viewer = vi.hoisted(() => ({
+  frameCallbacks: [] as Array<(state: unknown) => void>,
+  materials: new Map<string, { dashSize: number; gapSize: number }>(),
+}));
+
+vi.mock("@react-three/fiber", async () => {
+  const React = await import("react");
+  return {
+    Canvas: ({ children }: { children: import("react").ReactNode }) => React.createElement(
+      "div",
+      { "data-testid": "webgl-canvas" },
+      React.createElement("div", { "data-testid": "terrain-scene" }, children),
+    ),
+    useThree: () => ({
+      camera: {
+        position: { set: () => undefined },
+        up: { set: () => undefined },
+        lookAt: () => undefined,
+        updateProjectionMatrix: () => undefined,
+      },
+    }),
+    useFrame: (callback: (state: unknown) => void) => { viewer.frameCallbacks.push(callback); },
+  };
+});
+
+vi.mock("@react-three/drei", async () => {
+  const React = await import("react");
+  interface LineProps {
+    name: string;
+    points: number[][];
+    color: string;
+    lineWidth: number;
+    dashed?: boolean;
+    dashSize?: number;
+    gapSize?: number;
+    depthTest?: boolean;
+  }
+  const Line = React.forwardRef<unknown, LineProps>(function LineStub(props, ref) {
+    const material = { dashSize: props.dashSize ?? 0, gapSize: props.gapSize ?? 0 };
+    viewer.materials.set(props.name, material);
+    React.useImperativeHandle(ref, () => ({ material }));
+    return React.createElement("div", {
+      "data-testid": "interference-line",
+      "data-name": props.name,
+      "data-color": props.color,
+      "data-width": String(props.lineWidth),
+      "data-dashed": String(!!props.dashed),
+      "data-dash": String(props.dashSize),
+      "data-gap": String(props.gapSize),
+      "data-depth-test": String(props.depthTest),
+      "data-points": JSON.stringify(props.points),
+    });
+  });
+  return { OrbitControls: () => null, GizmoHelper: () => null, GizmoViewport: () => null, Line };
+});
 
 const KEY = { terrain_id: "t", epoch: 1 };
 const SIDE = 40;
@@ -144,8 +213,12 @@ beforeEach(() => {
     history: [], terrainKey: null, radarPosition: null, unifiedLos: null, deployedRadars: [],
   });
   useTerrainStore.setState({ grid: null, metadata: null, terrainKey: null, loading: false });
-  useVectorStore.setState({ visualizationMode: "QUALITY" });
+  useVectorStore.setState({ visualizationMode: "QUALITY", sensitivityMap: null });
   useQualityPolicyStore.setState({ policy: { ...DEFAULT_QUALITY_POLICY } });
+  viewer.frameCallbacks.length = 0;
+  viewer.materials.clear();
+  vi.mocked(assessInterference).mockClear();
+  localStorage.removeItem("geotradar-collapse-vector");
 });
 
 describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => {
@@ -518,5 +591,349 @@ describe("RadarControls: campo «Banda» del perfil personalizado", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Cancelar" }));
     form = openForm();
     expect((within(form).getByLabelText("Banda") as HTMLSelectElement).value).toBe("");
+  });
+});
+
+/** Seis entradas con los cinco niveles frente a la 6 (ancla): alto, medio, bajo (cresta), sin riesgo y sin datos. */
+const MIXED: EntrySpec[] = [
+  { n: 6, x: 20, y: 20 },
+  { n: 5, x: 30, y: 20 },
+  { n: 7, x: 10, y: 30, sector: [-30, 30] },
+  { n: 4, x: 60, y: 20 },
+  { n: 3, x: 20, y: 60, band: "Ku" },
+  { n: 2, x: 20, y: 70, band: null },
+];
+
+const toggleOf = (label: string): HTMLElement => screen.getByText(label).closest('[role="button"]') as HTMLElement;
+const openDetail = (label: string): void => { fireEvent.click(toggleOf(label)); };
+const historyLines = (): string[] =>
+  screen.queryAllByTestId("history-interference").map((node) => node.textContent ?? "");
+
+describe("Historial: línea de interferencia", () => {
+  it("no aparece con el detalle cerrado y sí al abrirlo, con el motivo en title", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    expect(historyLines()).toEqual([]);
+    openDetail("R 3");
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 2 (20 m)"]);
+    expect(screen.getByTestId("history-interference")).toHaveAttribute(
+      "title",
+      "Misma banda (X); se ven entre sí y cada uno está en el sector del otro",
+    );
+    openDetail("R 3");
+    expect(historyLines()).toEqual([]);
+  });
+
+  it("no usa la clase de la línea de escaneo, que otros tests cuentan", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 3");
+    expect(document.querySelectorAll(".history-scan")).toHaveLength(1);
+    expect(screen.getByTestId("history-interference")).not.toHaveClass("history-scan");
+  });
+
+  it("se calcula solo para las entradas con el detalle abierto", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    expect(vi.mocked(assessInterference)).not.toHaveBeenCalled();
+    openDetail("R 2");
+    expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (20 m)"]);
+    openDetail("R 1");
+    expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(2);
+    expect(historyLines()).toHaveLength(2);
+  });
+
+  it("reutiliza el caché mientras las entradas no cambian, aunque cambie la selección", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 2");
+    expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
+    act(() => useAnalysisStore.setState({ radarPosition: { x: 5, y: 5, z: 2 } }));
+    act(() => useAnalysisStore.getState().toggleHistoryEntrySelection(2));
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (20 m)"]);
+    expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
+  });
+
+  it("recalcula cuando llega una entrada nueva", () => {
+    setup(LINE.slice(1), [flagged(2)]);
+    render(<AnalysisHistory />);
+    openDetail("R 2");
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 1 (20 m)"]);
+    act(() => {
+      const history = [makeEntry({ n: 3, x: 30, y: 20 }), ...useAnalysisStore.getState().history];
+      useAnalysisStore.setState({ history });
+    });
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (10 m)"]);
+  });
+
+  it("con una sola entrada en el historial no muestra nada", () => {
+    setup([{ n: 1, x: 20, y: 20 }], [flagged(1)]);
+    render(<AnalysisHistory />);
+    openDetail("R 1");
+    expect(historyLines()).toEqual([]);
+  });
+
+  it("no compara con entradas de otro terreno", () => {
+    setup([{ n: 2, x: 20, y: 20 }, { n: 1, x: 40, y: 20, terrain: "otro" }], [flagged(2)]);
+    render(<AnalysisHistory />);
+    openDetail("R 2");
+    expect(historyLines()).toEqual([]);
+  });
+
+  it("dice lo mismo que Resultados para el mismo par", () => {
+    setup(MIXED, [flagged(6)]);
+    render(<><QualityDashboard /><AnalysisHistory /></>);
+    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 6 – Radar 5 · 10 m");
+    openDetail("R 6");
+    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 5 (10 m)"]);
+  });
+
+  it("muestra el peor par de la entrada aunque sea con una entrada sin banda", () => {
+    setup([{ n: 2, x: 20, y: 20 }, { n: 1, x: 60, y: 20, band: null }], [flagged(2)]);
+    render(<AnalysisHistory />);
+    openDetail("R 2");
+    expect(historyLines()).toEqual(["Interferencia: Sin datos con R 1 (40 m)"]);
+    expect(screen.getByTestId("history-interference")).toHaveAttribute("title", "La banda de R 1 no está especificada");
+  });
+
+  it("se oculta durante una transición de terreno", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 3");
+    expect(historyLines()).toHaveLength(1);
+    act(() => useAnalysisStore.setState({ terrainTransitioning: true }));
+    expect(historyLines()).toEqual([]);
+  });
+});
+
+describe("Sensibilidad 3D: línea de interferencia", () => {
+  const open = (): void => {
+    localStorage.setItem("geotradar-collapse-vector", "false");
+  };
+  const line = (): HTMLElement | null => screen.queryByTestId("sensitivity-interference");
+
+  it("con 2 o más seleccionados va bajo el botón de calcular, antes y después de calcular", () => {
+    setup(LINE, [flagged(3), flagged(2)]);
+    open();
+    render(<VectorSynthesisPanel />);
+    expect(line()).toHaveTextContent("Interferencia entre los seleccionados: Riesgo alto (Radar 3 – Radar 2)");
+    const button = screen.getByRole("button", { name: "Calcular mapa de sensibilidad" });
+    expect(button.compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => useVectorStore.setState({
+      sensitivityMap: {
+        terrainKey: KEY,
+        sourceAnalysisIds: ["a3", "a2"],
+        grid_rows: 1,
+        grid_cols: 1,
+        resolution: 1,
+        flat_sensitivity_grid: new Float32Array([0.5]),
+        observer_count: new Uint16Array([2]),
+      },
+    }));
+    expect(screen.getByRole("status")).toHaveTextContent("Mapa geométrico cargado");
+    expect(line()).toHaveTextContent("Interferencia entre los seleccionados: Riesgo alto (Radar 3 – Radar 2)");
+    expect(line()).toHaveAttribute("title", "Misma banda (X); se ven entre sí y cada uno está en el sector del otro");
+  });
+
+  it("con 1 seleccionado no se muestra", () => {
+    setup(LINE, [flagged(3)]);
+    open();
+    render(<VectorSynthesisPanel />);
+    expect(screen.getByRole("button", { name: "Calcular mapa de sensibilidad" })).toBeInTheDocument();
+    expect(line()).toBeNull();
+  });
+
+  it("muestra el mismo nivel que la barra de cifras y Resultados, y solo con los pares de la selección", () => {
+    setup(MIXED, [flagged(6), flagged(3)]);
+    open();
+    render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /></>);
+    expect(kpi()).toBe("Sin riesgo identificado");
+    expect(headline()).toContain("Sin riesgo identificado");
+    expect(line()).toHaveTextContent(
+      "Interferencia entre los seleccionados: Sin riesgo identificado (Radar 6 – Radar 3)",
+    );
+  });
+
+  it("durante un LOS en vuelo no queda la línea anterior", () => {
+    setup(LINE, [flagged(3), flagged(2)]);
+    open();
+    render(<VectorSynthesisPanel />);
+    expect(line()).not.toBeNull();
+    act(() => useAnalysisStore.setState({ loading: true }));
+    expect(line()).toBeNull();
+  });
+});
+
+const drawn = (): HTMLElement[] => screen.queryAllByTestId("interference-line");
+const levelOf = (node: HTMLElement): string => /^interference-line-(\w+)-/.exec(node.dataset.name ?? "")![1]!;
+const referenceMarkers = (): Element[] => Array.from(document.querySelectorAll('mesh[name^="radar-reference-"]'));
+
+describe("Visor: líneas de interferencia", () => {
+  it("con 1 seleccionado dibuja solo alto y medio, con un trazo distinto por nivel y un solo color", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<InterferenceLines />);
+    const lines = drawn();
+    expect(lines.map(levelOf).sort()).toEqual(["alto", "medio"]);
+    const byLevel = Object.fromEntries(lines.map((node) => [levelOf(node), node]));
+    expect(byLevel.alto!.dataset).toMatchObject({ width: "3", dashed: "false", dash: "undefined", gap: "undefined" });
+    expect(byLevel.medio!.dataset).toMatchObject({ width: "2.5", dashed: "true", dash: "6", gap: "4" });
+    expect(new Set(lines.map((node) => node.dataset.color))).toEqual(new Set([INTERFERENCE_LINE_COLOR]));
+    expect(lines.every((node) => node.dataset.depthTest === "true")).toBe(true);
+    expect(lines.some((node) => /halo/i.test(node.dataset.name ?? ""))).toBe(false);
+  });
+
+  it("une las antenas con las coordenadas locales de RadarMarkers", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<InterferenceLines />);
+    const alto = drawn().find((node) => levelOf(node) === "alto")!;
+    expect(alto.dataset.name).toBe("interference-line-alto-a6-a5");
+    expect(JSON.parse(alto.dataset.points!)).toEqual([[20, 2, -20], [30, 2, -20]]);
+  });
+
+  it("no dibuja nada para «sin datos», «sin riesgo» ni «bajo» con 1 seleccionado", () => {
+    setup(MIXED.filter((spec) => [6, 4, 3, 2].includes(spec.n)), [flagged(6)], ridgeGrid());
+    const { container } = render(<InterferenceLines />);
+    expect(drawn()).toHaveLength(0);
+    expect(referenceMarkers()).toHaveLength(0);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("dibuja un marcador de referencia por extremo lejano con riesgo alto o medio, sin poste ni halo", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    const { container } = render(<InterferenceLines />);
+    const markers = referenceMarkers();
+    const names = markers.map((marker) => marker.getAttribute("name")).sort();
+    expect(names).toEqual(["radar-reference-5", "radar-reference-7"]);
+    const five = markers.find((marker) => marker.getAttribute("name") === "radar-reference-5")!;
+    expect(five).toHaveAttribute("position", "30,2,-20");
+    const radius = radarMarkerRadii(BOUNDS).core * 0.6;
+    expect(five.querySelector("sphereGeometry")).toHaveAttribute("args", `${radius},16,16`);
+    expect(five.querySelector("meshStandardMaterial")).toHaveAttribute("color", ANALYSIS_COLORS[4]);
+    const seven = markers.find((marker) => marker.getAttribute("name") === "radar-reference-7")!;
+    expect(seven.querySelector("meshStandardMaterial")).toHaveAttribute("color", ANALYSIS_COLORS[6]);
+    expect(container.querySelector("cylinderGeometry")).toBeNull();
+    expect(container.innerHTML).not.toMatch(/halo|ringgeometry|billboard|primitive/i);
+  });
+
+  it("con 2 o más seleccionados dibuja todos los pares con riesgo (también «bajo») y ningún marcador extra", () => {
+    setup(MIXED, [flagged(6), flagged(5), flagged(7), flagged(4)], ridgeGrid());
+    render(<InterferenceLines />);
+    const levels = drawn().map(levelOf);
+    expect(levels.filter((level) => level === "alto")).toHaveLength(1);
+    expect(levels.filter((level) => level === "medio")).toHaveLength(2);
+    expect(levels.filter((level) => level === "bajo")).toHaveLength(3);
+    const bajo = drawn().find((node) => levelOf(node) === "bajo")!;
+    expect(bajo.dataset).toMatchObject({ width: "2", dashed: "true", dash: "1.5", gap: "4" });
+    expect(new Set(drawn().map((node) => node.dataset.color))).toEqual(new Set([INTERFERENCE_LINE_COLOR]));
+    expect(referenceMarkers()).toHaveLength(0);
+  });
+
+  it("no dibuja nada con 1 sola entrada en el historial ni con pares «sin datos»", () => {
+    setup([{ n: 1, x: 20, y: 20 }], [flagged(1)]);
+    render(<InterferenceLines />);
+    expect(drawn()).toHaveLength(0);
+  });
+
+  it("no queda ninguna línea durante un LOS en vuelo ni en una transición de terreno", () => {
+    setup(LINE, [flagged(3)]);
+    render(<InterferenceLines />);
+    expect(drawn().length).toBeGreaterThan(0);
+    act(() => useAnalysisStore.setState({ loading: true }));
+    expect(drawn()).toHaveLength(0);
+    act(() => useAnalysisStore.setState({ loading: false, terrainTransitioning: true }));
+    expect(drawn()).toHaveLength(0);
+  });
+
+  it("ubicar el radar en otro punto no mueve ni agrega líneas", () => {
+    setup(LINE, [flagged(3)]);
+    render(<InterferenceLines />);
+    const before = drawn().map((node) => node.outerHTML);
+    act(() => useAnalysisStore.setState({ radarPosition: { x: 70, y: 70, z: 2 } }));
+    expect(drawn().map((node) => node.outerHTML)).toEqual(before);
+  });
+
+  it("el guion y el hueco se mantienen en píxeles: crecen con la distancia de la cámara", () => {
+    setup(MIXED, [flagged(6), flagged(5), flagged(7), flagged(4)], ridgeGrid());
+    render(<InterferenceLines />);
+    const camera = new THREE.PerspectiveCamera(50);
+    const apply = (z: number): void => {
+      camera.position.set(0, 0, z);
+      for (const callback of viewer.frameCallbacks) callback({ camera, size: { height: 1000 } });
+    };
+    const names = drawn().map((node) => node.dataset.name!);
+    const medio = names.find((name) => name.includes("-medio-"))!;
+    const bajo = names.find((name) => name.includes("-bajo-"))!;
+    const alto = names.find((name) => name.includes("-alto-"))!;
+    apply(1000);
+    const near = { ...viewer.materials.get(medio)! };
+    expect(near.dashSize / near.gapSize).toBeCloseTo(6 / 4, 6);
+    const dotted = viewer.materials.get(bajo)!;
+    expect(dotted.dashSize / dotted.gapSize).toBeCloseTo(1.5 / 4, 6);
+    apply(2000);
+    const far = viewer.materials.get(medio)!;
+    expect(far.dashSize / near.dashSize).toBeGreaterThan(1.9);
+    expect(far.dashSize / near.dashSize).toBeLessThan(2.1);
+    expect(viewer.materials.get(alto)!.dashSize).toBe(0);
+  });
+
+  it("la tabla de trazos y el color cumplen el diseño", () => {
+    expect(LINE_STYLES).toEqual({
+      alto: { widthPx: 3, dashPx: null, gapPx: null },
+      medio: { widthPx: 2.5, dashPx: 6, gapPx: 4 },
+      bajo: { widthPx: 2, dashPx: 1.5, gapPx: 4 },
+    });
+    expect(INTERFERENCE_LINE_COLOR).toMatch(/^#[0-9a-f]{6}$/);
+    expect(ANALYSIS_COLORS).not.toContain(INTERFERENCE_LINE_COLOR);
+  });
+
+  it("interferenceDrawables ignora posiciones no finitas", () => {
+    setup(LINE, [flagged(3)]);
+    const view = renderHook(() => useInterferenceRisk()).result.current!;
+    const broken = { ...view, positions: view.positions.map((p, i) => (i === 1 ? { x: Number.NaN, y: 0, z: 0 } : p)) };
+    expect(interferenceDrawables(broken).lines.map((line) => line.name)).toEqual(["interference-line-alto-a3-a1"]);
+  });
+
+  it("queda montado en TerrainViewer junto a los marcadores", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<TerrainViewer />);
+    const scene = screen.getByTestId("terrain-scene");
+    expect(scene.querySelector('group[name="interference-lines"]')).not.toBeNull();
+    expect(scene.querySelectorAll('[data-testid="interference-line"]')).toHaveLength(2);
+    expect(scene.querySelectorAll('mesh[name^="radar-reference-"]')).toHaveLength(2);
+    expect(scene.querySelectorAll('group[name^="radar-snapshot-"]')).toHaveLength(1);
+  });
+});
+
+describe("Las cuatro superficies muestran el mismo nivel para el mismo estado", () => {
+  it.each([
+    ["alto", LINE.slice(0, 2), "Riesgo alto"],
+    ["medio", [{ n: 3, x: 20, y: 20, sector: [-30, 30] }, { n: 2, x: 40, y: 20 }] as EntrySpec[], "Riesgo medio"],
+  ] as const)("nivel %s", (level, specs, label) => {
+    setup([...specs], [flagged(3), flagged(2)]);
+    localStorage.setItem("geotradar-collapse-vector", "false");
+    render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
+    expect(kpi()).toBe(label);
+    expect(headline()).toContain(`${label} ·`);
+    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent(`: ${label} (`);
+    expect(drawn().map(levelOf)).toEqual([level]);
+  });
+
+  it("nivel bajo: Resultados, barra, sensibilidad y visor coinciden", () => {
+    setup([{ n: 3, x: 20, y: 20 }, { n: 2, x: 60, y: 20 }], [flagged(3), flagged(2)], ridgeGrid());
+    localStorage.setItem("geotradar-collapse-vector", "false");
+    render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
+    expect(kpi()).toBe("Riesgo bajo");
+    expect(headline()).toContain("Riesgo bajo ·");
+    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent(": Riesgo bajo (");
+    expect(drawn().map(levelOf)).toEqual(["bajo"]);
+  });
+
+  it("«sin datos» y «sin riesgo» se dicen en texto y no se dibujan", () => {
+    setup([{ n: 3, x: 20, y: 20 }, { n: 2, x: 40, y: 20, band: "Ku" }], [flagged(3), flagged(2)]);
+    localStorage.setItem("geotradar-collapse-vector", "false");
+    render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
+    expect(kpi()).toBe("Sin riesgo identificado");
+    expect(drawn()).toHaveLength(0);
   });
 });
