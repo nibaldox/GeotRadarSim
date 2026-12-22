@@ -1,4 +1,4 @@
-// Keep the interpolation arithmetic aligned with workers/losWorker.ts.
+// The LOS Worker (workers/losWorker.ts) imports these primitives.
 export type TriangleVisitor = (
   row: number,
   col: number,

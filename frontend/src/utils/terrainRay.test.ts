@@ -92,20 +92,45 @@ function randomAntenna(terrain: TestTerrain, random: () => number, heightAbove: 
   return ground === null ? null : { x, y, z: ground + heightAbove };
 }
 
-/** Oráculo de D21: muestreo uniforme denso (0,02 celdas) del segmento, con el muestreador de utils. */
-function oracle(terrain: TestTerrain, a: Point3D, b: Point3D): OracleResult {
+/** Parámetros t ∈ [0, 1] en que el segmento cruza las líneas x = k, y = k y x + y = k de la malla. */
+function exactCrossingParameters(terrain: TestTerrain, a: Point3D, b: Point3D): number[] {
+  const startX = (a.x - terrain.bounds.min_x) / terrain.resolution;
+  const startY = (a.y - terrain.bounds.min_y) / terrain.resolution;
+  const deltaX = (b.x - terrain.bounds.min_x) / terrain.resolution - startX;
+  const deltaY = (b.y - terrain.bounds.min_y) / terrain.resolution - startY;
+  const families: [number, number][] = [[startX, deltaX], [startY, deltaY], [startX + startY, deltaX + deltaY]];
+  const parameters: number[] = [];
+  for (const [start, delta] of families) {
+    if (delta === 0) continue;
+    const low = Math.min(start, start + delta);
+    const high = Math.max(start, start + delta);
+    for (let line = Math.ceil(low); line <= Math.floor(high); line++) {
+      const t = (line - start) / delta;
+      if (t >= 0 && t <= 1) parameters.push(t);
+    }
+  }
+  return parameters;
+}
+
+/**
+ * Oráculo de D21: muestreo uniforme denso (0,02 celdas) del segmento con el muestreador de utils, más el margen
+ * en los cruces exactos con x = k, y = k y x + y = k. El margen terreno − rayo es lineal entre cruces, así que su
+ * máximo está en un cruce: el muestreo denso solo no ve un bloqueo de filo más corto que su paso.
+ */
+function oracle(terrain: TestTerrain, a: Point3D, b: Point3D, withCrossings = true): OracleResult {
   const cells = Math.hypot(b.x - a.x, b.y - a.y) / terrain.resolution;
   const steps = Math.max(2, Math.ceil(cells / 0.02));
+  const parameters = withCrossings ? exactCrossingParameters(terrain, a, b) : [];
+  for (let i = 0; i <= steps; i++) parameters.push(i / steps);
   let margin = -Infinity;
   let holes = 0;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
+  for (const t of parameters) {
     const ground = groundAt(terrain, a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
     if (ground === null) {
       holes++;
       continue;
     }
-    margin = Math.max(margin, ground - (a.z + t * (b.z - a.z)));
+    margin = Math.max(margin, ground - (t === 1 ? b.z : a.z + t * (b.z - a.z)));
   }
   const state = margin > 0 ? "blocked" : holes > 0 ? "holes" : "visible";
   return { state, margin, holes };
@@ -203,6 +228,24 @@ describe("traceAntennaRay frente al oráculo de muestreo denso (D21)", () => {
     expect(trace(terrain, low, far)).toBe("blocked");
   });
 
+  it("ve un bloqueo de filo de 0,31 mm que el muestreo denso solo no ve (alfa-2)", () => {
+    const bounds: Bounds = { min_x: -1234.5, min_y: -6789.25 };
+    const terrain = buildTerrains(0.1, bounds)[1]!;
+    expect(terrain.name).toBe("cresta");
+    const a: Point3D = { x: -1233.9405552928988, y: -6788.30982592735, z: 0.310424465123424 };
+    const b: Point3D = { x: -1233.6326353944467, y: -6787.680854717144, z: 0.5639156237826001 };
+    const denseOnly = oracle(terrain, a, b, false);
+    expect(denseOnly.state).toBe("visible");
+    const exact = oracle(terrain, a, b);
+    expect(exact.state).toBe("blocked");
+    expect(exact.margin).toBeGreaterThan(3.1e-4);
+    expect(exact.margin).toBeLessThan(3.2e-4);
+    expect(trace(terrain, a, b)).toBe("blocked");
+    const tally = newTally();
+    compareWithOracle(terrain, a, b, "filo de 0,31 mm", tally);
+    expect([tally.agree, tally.grazing, tally.hard]).toEqual([1, 0, []]);
+  });
+
   it("coincide en el rajo sintético (caso de humo, antenas a +2 m)", async () => {
     const fsName = "node:fs";
     const fs = (await import(/* @vite-ignore */ fsName)) as { readFileSync(path: string): Uint8Array };
@@ -266,25 +309,26 @@ describe("traceAntennaRay: simetría y orden canónico (D21.1)", () => {
     expect(compared).toBeGreaterThan(1000);
   });
 
-  it("traza siempre desde la antena menor por x, luego y, luego z", () => {
+  it("es igual al trazador crudo desde la antena canónica (x, luego y, luego z), pedido en cualquier orden", () => {
     const terrain = buildTerrains(1, { min_x: 0, min_y: 0 })[1]!;
+    // Cada par va escrito con la antena canónica primero; el tercero tiene el menor por x como mayor por y.
     const pairs: [Point3D, Point3D][] = [
       [{ x: 3.5, y: 4.5, z: 30 }, { x: 15.5, y: 9.25, z: 12 }],
       [{ x: 8.5, y: 4.5, z: 12 }, { x: 8.5, y: 12.5, z: 30 }],
-      [{ x: 8.5, y: 4.5, z: 30 }, { x: 8.5, y: 4.5 + 6, z: 12 }],
+      [{ x: 2, y: 12, z: 9 }, { x: 8, y: 4, z: 9 }],
       [{ x: 2.25, y: 6, z: 9 }, { x: 15, y: 6, z: 9 }],
+      [{ x: 2, y: 12, z: 30 }, { x: 8, y: 4, z: 7 }],
+      [{ x: 6.5, y: 3, z: 8 }, { x: 6.5, y: 3.25, z: 30 }],
     ];
-    for (const [first, second] of pairs) {
-      const lower = first.x < second.x || (first.x === second.x && first.y < second.y) ? first : second;
-      const upper = lower === first ? second : first;
+    for (const [canonical, other] of pairs) {
       const raw = traceTerrainRay(
         terrain.grid, terrain.bounds.min_x, terrain.bounds.min_y, terrain.resolution,
-        lower.x, lower.y, lower.z, (upper.y - terrain.bounds.min_y) / terrain.resolution,
-        (upper.x - terrain.bounds.min_x) / terrain.resolution, upper.z, NO_DEADLINE,
+        canonical.x, canonical.y, canonical.z, (other.y - terrain.bounds.min_y) / terrain.resolution,
+        (other.x - terrain.bounds.min_x) / terrain.resolution, other.z, NO_DEADLINE,
       );
       const expected = raw === LOSCellState.VISIBLE ? "visible" : raw === LOSCellState.SHADOW ? "blocked" : "holes";
-      expect(trace(terrain, first, second)).toBe(expected);
-      expect(trace(terrain, second, first)).toBe(expected);
+      expect(trace(terrain, canonical, other)).toBe(expected);
+      expect(trace(terrain, other, canonical)).toBe(expected);
     }
   });
 

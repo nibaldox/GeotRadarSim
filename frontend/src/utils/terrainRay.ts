@@ -1,4 +1,4 @@
-/** Trazador del LOS movido sin cambios desde workers/losWorker.ts; el Worker lo importa. */
+/** Este archivo contiene el trazador que usa el Worker del LOS (movido sin cambios) y el rayo entre antenas. */
 import { LOSCellState, type Point3D } from "../types/api";
 import {
   forEachIncidentTriangle,

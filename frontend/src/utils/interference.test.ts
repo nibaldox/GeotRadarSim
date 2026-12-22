@@ -578,24 +578,44 @@ describe("assessInterference: simetría, alcance y entradas", () => {
     expect([Array.from(first.cellStates!), Array.from(second.cellStates!)]).toEqual(before);
   });
 
-  it("caso de humo: 8 radares en una malla con huecos, 28 pares, todos coherentes con el trazador", () => {
-    const grid = buildGrid((row, col) => (row >= 9 && row <= 11 && col >= 19 && col <= 21 ? Number.NaN : row * 0.1));
+  it("caso de humo: 8 radares con muro y hueco, 28 pares, con conteos literales por nivel y por motivo", () => {
+    const grid = buildGrid((row, col) => {
+      if (row >= 9 && row <= 11 && col >= 19 && col <= 21) return Number.NaN;
+      return col === 14 ? 50 : row * 0.1;
+    });
     const terrain = terrainOf(grid);
-    const radars: InterferenceRadarInput[] = [];
-    for (let index = 0; index < 8; index++) {
-      const band: RadarBand = index % 2 === 0 ? "X" : "Ku";
-      const position = at(4 + index * 4, 6 + ((index * 7) % 25));
-      radars.push(radar(`r${index}`, position, beam(band, null), states(0, 400 + index)));
-    }
-    const { pairs } = assessInterference(radars, terrain, { kind: "all" });
+    const northOnly = [-90, 90] as const;
+    const scene: [RadarBand, number, number, readonly [number, number] | null][] = [
+      ["X", 4, 6, null], ["Ku", 16, 10, northOnly], ["X", 12, 20, null], ["Ku", 10, 27, northOnly],
+      ["X", 20, 9, null], ["Ku", 28, 10, northOnly], ["X", 24, 23, null], ["Ku", 32, 30, northOnly],
+    ];
+    const radars = scene.map(([band, gx, gy, sector], index) => {
+      return radar(`r${index}`, at(gx, gy), beam(band, sector), states(0, 400 + index));
+    });
+    const { pairs, omittedSamePosition } = assessInterference(radars, terrain, { kind: "all" });
     expect(pairs).toHaveLength(28);
+    expect(omittedSamePosition).toBe(0);
+    const byLevel: Record<string, number> = {};
+    const byReason: Record<string, number> = {};
     for (const pair of pairs) {
-      const positionA = radars[pair.a]!.position;
-      const positionB = radars[pair.b]!.position;
-      const ray = traceAntennaRay(terrain.grid, terrain.bounds, terrain.resolution, positionA, positionB);
+      byLevel[pair.level] = (byLevel[pair.level] ?? 0) + 1;
+      byReason[pair.reason.kind] = (byReason[pair.reason.kind] ?? 0) + 1;
+    }
+    // Escena leída a mano: X–X (0,2) alto; (0,6) y (2,6) cruzan el muro: bajo; (0,4), (2,4) y (4,6) tocan la antena
+    // sobre el hueco: fuera. Ku–Ku (1,7) y (5,7): medio; (1,3), (3,5) y (3,7) cruzan el muro: bajo; (1,5) cruza el
+    // hueco: huecos. Las 16 combinaciones X–Ku: bandas distintas.
+    expect(byLevel).toEqual({ alto: 1, medio: 2, bajo: 5, "sin-datos": 4, "sin-riesgo": 16 });
+    expect(byReason).toEqual({ geometria: 8, "fuera-del-terreno": 3, huecos: 1, "bandas-distintas": 16 });
+    const outside = pairs.filter((pair) => pair.reason.kind === "fuera-del-terreno");
+    expect(outside.map((pair) => [pair.a, pair.b, (pair.reason as { which: string }).which])).toEqual([
+      [0, 4, "b"], [2, 4, "b"], [4, 6, "a"],
+    ]);
+    expect(pairs.filter((pair) => pair.reason.kind === "huecos").map((pair) => [pair.a, pair.b])).toEqual([[1, 5]]);
+    for (const pair of pairs) {
+      const ray = traceAntennaRay(terrain.grid, terrain.bounds, terrain.resolution,
+        radars[pair.a]!.position, radars[pair.b]!.position);
       if (pair.bandA !== pair.bandB) expect(pair.level).toBe("sin-riesgo");
       else if (ray === "outside") expect(pair.reason.kind).toBe("fuera-del-terreno");
-      else if (ray === "below-ground") expect(pair.reason.kind).toBe("bajo-el-terreno");
       else if (ray === "holes") expect(pair.reason.kind).toBe("huecos");
       else expect(geometry(pair).lineOfSight).toBe(ray === "visible");
     }
@@ -840,6 +860,92 @@ describe("haz o banda no válidos: sin datos, nunca un nivel falso (revisión de
     expect(both.reason).toEqual({ kind: "sin-parametros" });
     const reversed = onlyPair([radar("a", a, FACING_EAST), { ...legacy, key: "b", position: b }], flatTerrain());
     expect(reversed.reason).toEqual({ kind: "sin-parametros" });
+  });
+});
+
+describe("cierre de mutaciones de la revisión de A1 (beta-6)", () => {
+  const a = at(10, 10);
+  const b = at(30, 10);
+  const openX = beam("X", null);
+  const openKu = beam("Ku", null);
+
+  it("B1: una posición no finita en B gana sobre bandas distintas y sobre la falta de haz", () => {
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      const otherBand = onlyPair([radar("a", a, openX), radar("b", { ...b, y: bad }, openKu)], flatTerrain());
+      expect(otherBand.level).toBe("sin-datos");
+      expect(otherBand.reason).toEqual({ kind: "fuera-del-terreno", which: "b" });
+      const noBeam = onlyPair([radar("a", a, openX), radar("b", { ...b, z: bad }, null)], flatTerrain());
+      expect(noBeam.reason).toEqual({ kind: "fuera-del-terreno", which: "b" });
+      const noBand = onlyPair([radar("a", a, openX), radar("b", { ...b, x: bad }, beam(null, null))], flatTerrain());
+      expect(noBand.reason).toEqual({ kind: "fuera-del-terreno", which: "b" });
+    }
+  });
+
+  it("B2: posiciones finitas cuya resta desborda dan distanceM null, no Infinity", () => {
+    const far: Point3D = { x: 1e308, y: 0, z: 0 };
+    const opposite: Point3D = { x: -1e308, y: 0, z: 0 };
+    const otherBand = onlyPair([radar("a", far, openX), radar("b", opposite, openKu)], flatTerrain());
+    expect(otherBand.distanceM).toBeNull();
+    const sameBand = onlyPair([radar("a", far, openX), radar("b", opposite, openX)], flatTerrain());
+    expect(sameBand.distanceM).toBeNull();
+    expect(sameBand.reason).toEqual({ kind: "fuera-del-terreno", which: "ambos" });
+  });
+
+  it("B3: en alto y medio, una distancia nula va al final", () => {
+    const reason = { kind: "geometria", lineOfSight: true, aPointsAtB: true, bPointsAtA: true, sharedCells: null,
+      sharedAreaM2: null } as const;
+    for (const level of ["alto", "medio"] as const) {
+      const withNull: InterferencePair = { a: 0, b: 1, level, reason, distanceM: null, bandA: "X", bandB: "X" };
+      const near: InterferencePair = { a: 2, b: 3, level, reason, distanceM: 10, bandA: "X", bandB: "X" };
+      expect([withNull, near].sort(compareInterferencePairs).map((pair) => pair.distanceM)).toEqual([10, null]);
+      expect(compareInterferencePairs(withNull, near)).toBeGreaterThan(0);
+      expect(compareInterferencePairs(near, withNull)).toBeLessThan(0);
+    }
+  });
+
+  it("B4: el traslape sale del caché aunque los radares lleguen en el otro orden del arreglo", () => {
+    const terrain = wallTerrain();
+    const statesA = states(0, 300);
+    const statesB = states(100, 400);
+    const forward = onlyPair([radar("k1", a, openX, statesA), radar("k2", b, openX, statesB)], terrain);
+    expect(geometry(forward).sharedCells).toBe(200);
+    statesA.fill(SHADOW);
+    const backward = onlyPair([radar("k2", b, openX, statesB), radar("k1", a, openX, statesA)], terrain);
+    expect(geometry(backward).sharedCells).toBe(200);
+  });
+
+  it("B5: la misma malla con otro min_y no reutiliza el estado del rayo", () => {
+    const grid = buildGrid((_row, col) => (col === 20 ? 50 : 0));
+    const radars = [radar("a", a, openX, states(0, 9)), radar("b", b, openX, states(0, 9))];
+    expect(geometry(onlyPair(radars, { grid, bounds: BOUNDS, resolution: RESOLUTION })).lineOfSight).toBe(false);
+    const moved = onlyPair(radars, { grid, bounds: { min_x: BOUNDS.min_x, min_y: 5000 }, resolution: RESOLUTION });
+    expect(moved.reason).toEqual({ kind: "fuera-del-terreno", which: "ambos" });
+  });
+
+  it("B6 y B7: cambiar la cota de una sola antena no reutiliza el estado del rayo", () => {
+    const terrain = wallTerrain();
+    const cells = states(0, 9);
+    function sight(first: Point3D, second: Point3D): unknown {
+      const pair = onlyPair([radar("a", first, openX, cells), radar("b", second, openX, cells)], terrain);
+      return pair.reason.kind === "geometria" ? pair.reason.lineOfSight : pair.reason.kind;
+    }
+    expect(sight(a, b)).toBe(false);
+    expect(sight(a, { ...b, z: 200 })).toBe(true);
+    expect(sight({ ...a, z: 200 }, b)).toBe(true);
+    expect(sight(a, b)).toBe(false);
+    expect(sight({ ...a, z: -1 }, b)).toBe("bajo-el-terreno");
+    expect(sight(a, { ...b, z: -1 })).toBe("bajo-el-terreno");
+  });
+
+  it("B10: dos antenas en la misma posición infinita no se omiten: sin-datos / fuera-del-terreno", () => {
+    for (const bad of [Infinity, -Infinity]) {
+      const position: Point3D = { x: bad, y: 3, z: 5 };
+      const result = assessInterference([radar("a", position, openX), radar("b", { ...position }, openX)],
+        flatTerrain(), { kind: "all" });
+      expect(result.omittedSamePosition).toBe(0);
+      expect(result.pairs).toHaveLength(1);
+      expect(result.pairs[0]!.reason).toEqual({ kind: "fuera-del-terreno", which: "ambos" });
+    }
   });
 });
 
