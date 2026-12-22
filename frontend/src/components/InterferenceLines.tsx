@@ -156,11 +156,57 @@ function InterferenceSegment({ drawable, bounds }: { drawable: InterferenceDrawa
   );
 }
 
-export function InterferenceLines() {
+const LEVEL_ORDER: readonly DrawnLevel[] = ["alto", "medio", "bajo"];
+
+/** Niveles con al menos una línea dibujada, en orden alto → bajo. Puro: lo comparten el visor y la leyenda. */
+export function drawnLevels(drawables: InterferenceDrawables | null): DrawnLevel[] {
+  if (!drawables) return [];
+  return LEVEL_ORDER.filter((level) => drawables.lines.some((line) => line.level === level));
+}
+
+/** Qué hay dibujado ahora mismo; null si nada (misma fuente que `InterferenceLines`). */
+function useInterferenceDrawables(): InterferenceDrawables | null {
   const view = useInterferenceRisk();
+  return useMemo(() => (view ? interferenceDrawables(view) : null), [view]);
+}
+
+/** Niveles presentes para la leyenda del visor; vacío si no se dibuja ninguna línea. */
+export function useDrawnInterferenceLevels(): DrawnLevel[] {
+  const drawables = useInterferenceDrawables();
+  return useMemo(() => drawnLevels(drawables), [drawables]);
+}
+
+/** Fila de la leyenda: título y una muestra del trazo por cada nivel presente (color vía `style.color`). */
+export function InterferenceLegendRow({ levels }: { levels: readonly DrawnLevel[] }) {
+  if (levels.length === 0) return null;
+  return (
+    <div
+      className="legend-interference"
+      data-testid="legend-interference"
+      role="group"
+      aria-label="Riesgo de interferencia"
+    >
+      <div className="legend-interference-title">Riesgo de interferencia</div>
+      <div className="legend-interference-items">
+        {levels.map((level) => (
+          <div className="legend-interference-item" key={level}>
+            <span
+              className={`legend-line-sample legend-line-${level}`}
+              style={{ color: INTERFERENCE_LINE_COLOR }}
+              aria-hidden="true"
+            />
+            <span>{level}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function InterferenceLines() {
+  const drawn = useInterferenceDrawables();
   const metadata = useTerrainStore((s) => s.metadata);
-  const drawn = useMemo(() => (view ? interferenceDrawables(view) : null), [view]);
-  if (!view || !metadata || !drawn || drawn.lines.length === 0) return null;
+  if (!metadata || !drawn || drawn.lines.length === 0) return null;
   const radius = radarMarkerRadii(metadata.bounds).core * REFERENCE_RADIUS_FRACTION;
   return (
     <group name="interference-lines">

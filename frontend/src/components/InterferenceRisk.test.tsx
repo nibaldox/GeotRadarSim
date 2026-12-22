@@ -36,6 +36,8 @@ vi.mock("../utils/interference", async (importOriginal) => {
   return { ...actual, assessInterference: vi.fn(actual.assessInterference) };
 });
 
+vi.mock("./ShadowOverlay", () => ({ ShadowOverlay: () => null }));
+
 const viewer = vi.hoisted(() => ({
   frameCallbacks: [] as Array<(state: unknown) => void>,
   materials: new Map<string, { dashSize: number; gapSize: number }>(),
@@ -91,6 +93,10 @@ vi.mock("@react-three/drei", async () => {
   });
   return { OrbitControls: () => null, GizmoHelper: () => null, GizmoViewport: () => null, Line };
 });
+
+const NBSP = "\u00a0";
+/** Un nombre de radar de pantalla («Radar 3», «R 3»): su espacio es duro para que no se parta entre dos líneas. */
+const nb = (text: string): string => text.replace(/\b(Radar|R) (\d+)/g, `$1${NBSP}$2`);
 
 const KEY = { terrain_id: "t", epoch: 1 };
 const SIDE = 40;
@@ -225,7 +231,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
   it("compara la seleccionada contra las demás del historial y nombra primero el ancla", () => {
     setup(LINE, [flagged(3)]);
     render(<QualityDashboard />);
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m"));
     expect(within(row()!).getByTestId("results-interference-scope")).toHaveTextContent(
       "Frente a las otras 2 entradas del historial, seleccionadas o no",
     );
@@ -253,7 +259,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
   it("cuando el ancla es el segundo radar del par, aun así se nombra primero", () => {
     setup(LINE, [flagged(1)]);
     render(<QualityDashboard />);
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 1 – Radar 2 · 20 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 1 – Radar 2 · 20 m"));
     fireEvent.click(screen.getByRole("button", { name: "Ver el par restante" }));
     expect(within(row()!).getByLabelText(/^Radar 1 – Radar 3 · Riesgo alto · 40 m/)).toBeInTheDocument();
   });
@@ -264,7 +270,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
       { n: 2, x: 40, y: 20, sector: [-120, -60] },
     ], [flagged(3)]);
     render(<QualityDashboard />);
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo medio · Radar 3 – Radar 2 · 20 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo medio · Radar 3 – Radar 2 · 20 m"));
     expect(within(row()!).getByTestId("results-interference-reason")).toHaveTextContent(
       "Misma banda (X); se ven entre sí y solo Radar 2 apunta a Radar 3",
     );
@@ -286,7 +292,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
     ];
     setup([{ n: 10, x: 4, y: 20 }, ...others], [flagged(10)]);
     render(<QualityDashboard />);
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 10 – Radar 1 · 66 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 10 – Radar 1 · 66 m"));
     const toggle = screen.getByRole("button", { name: "Ver los 8 pares restantes" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(within(row()!).queryAllByRole("listitem")).toHaveLength(0);
@@ -296,7 +302,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
     const lines = within(row()!).getAllByRole("listitem");
     expect(lines).toHaveLength(8);
     for (const line of lines) {
-      expect(line.textContent).toMatch(/^Radar 10 – Radar \d+ · Sin riesgo identificado · \d+ m$/);
+      expect(line.textContent).toMatch(/^Radar\u00a010 – Radar\u00a0\d+ · Sin riesgo identificado · \d+ m$/);
       expect(line).toHaveAttribute("title", expect.stringMatching(/^Bandas distintas \(X y Ku\)$/));
     }
     fireEvent.click(hidden);
@@ -309,7 +315,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
     expect(within(row()!).getByTestId("results-interference-scope")).toHaveTextContent(
       "Frente a las otras 2 entradas del historial, seleccionadas o no · 1 en la misma posición, sin comparar",
     );
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 1 · 40 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 1 · 40 m"));
     expect(screen.queryByRole("button", { name: /restante/ })).not.toBeInTheDocument();
   });
 
@@ -336,7 +342,7 @@ describe("Resultados: aviso de interferencia con 1 entrada seleccionada", () => 
   it("un perfil sin banda sale «Sin datos» con su motivo, nunca «Sin riesgo»", () => {
     setup([{ n: 2, x: 20, y: 20 }, { n: 1, x: 60, y: 20, band: null }], [flagged(2)]);
     render(<QualityDashboard />);
-    expect(headline()).toBe("Riesgo de interferencia: Sin datos · Radar 2 – Radar 1 · 40 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Sin datos · Radar 2 – Radar 1 · 40 m"));
     expect(within(row()!).getByTestId("results-interference-reason")).toHaveTextContent(
       "La banda de Radar 1 no está especificada",
     );
@@ -379,7 +385,7 @@ describe("Resultados: aviso con 2 o más entradas seleccionadas", () => {
       "title",
       "Entre los 2 radares seleccionados (1 par)",
     );
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m"));
     expect(screen.queryByRole("button", { name: /restante/ })).not.toBeInTheDocument();
   });
 
@@ -615,7 +621,7 @@ describe("Historial: línea de interferencia", () => {
     render(<AnalysisHistory />);
     expect(historyLines()).toEqual([]);
     openDetail("R 3");
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 2 (20 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 2 (20 m)")]);
     expect(screen.getByTestId("history-interference")).toHaveAttribute(
       "title",
       "Misma banda (X); se ven entre sí y cada uno está en el sector del otro",
@@ -638,7 +644,7 @@ describe("Historial: línea de interferencia", () => {
     expect(vi.mocked(assessInterference)).not.toHaveBeenCalled();
     openDetail("R 2");
     expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (20 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 3 (20 m)")]);
     openDetail("R 1");
     expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(2);
     expect(historyLines()).toHaveLength(2);
@@ -651,7 +657,7 @@ describe("Historial: línea de interferencia", () => {
     expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
     act(() => useAnalysisStore.setState({ radarPosition: { x: 5, y: 5, z: 2 } }));
     act(() => useAnalysisStore.getState().toggleHistoryEntrySelection(2));
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (20 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 3 (20 m)")]);
     expect(vi.mocked(assessInterference)).toHaveBeenCalledTimes(1);
   });
 
@@ -659,12 +665,12 @@ describe("Historial: línea de interferencia", () => {
     setup(LINE.slice(1), [flagged(2)]);
     render(<AnalysisHistory />);
     openDetail("R 2");
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 1 (20 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 1 (20 m)")]);
     act(() => {
       const history = [makeEntry({ n: 3, x: 30, y: 20 }), ...useAnalysisStore.getState().history];
       useAnalysisStore.setState({ history });
     });
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 3 (10 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 3 (10 m)")]);
   });
 
   it("con una sola entrada en el historial no muestra nada", () => {
@@ -684,17 +690,20 @@ describe("Historial: línea de interferencia", () => {
   it("dice lo mismo que Resultados para el mismo par", () => {
     setup(MIXED, [flagged(6)]);
     render(<><QualityDashboard /><AnalysisHistory /></>);
-    expect(headline()).toBe("Riesgo de interferencia: Riesgo alto · Radar 6 – Radar 5 · 10 m");
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 6 – Radar 5 · 10 m"));
     openDetail("R 6");
-    expect(historyLines()).toEqual(["Interferencia: Riesgo alto con R 5 (10 m)"]);
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 5 (10 m)")]);
   });
 
   it("muestra el peor par de la entrada aunque sea con una entrada sin banda", () => {
     setup([{ n: 2, x: 20, y: 20 }, { n: 1, x: 60, y: 20, band: null }], [flagged(2)]);
     render(<AnalysisHistory />);
     openDetail("R 2");
-    expect(historyLines()).toEqual(["Interferencia: Sin datos con R 1 (40 m)"]);
-    expect(screen.getByTestId("history-interference")).toHaveAttribute("title", "La banda de R 1 no está especificada");
+    expect(historyLines()).toEqual([nb("Interferencia: Sin datos con R 1 (40 m)")]);
+    expect(screen.getByTestId("history-interference")).toHaveAttribute(
+      "title",
+      nb("La banda de R 1 no está especificada"),
+    );
   });
 
   it("se oculta durante una transición de terreno", () => {
@@ -717,7 +726,7 @@ describe("Sensibilidad 3D: línea de interferencia", () => {
     setup(LINE, [flagged(3), flagged(2)]);
     open();
     render(<VectorSynthesisPanel />);
-    expect(line()).toHaveTextContent("Interferencia entre los seleccionados: Riesgo alto (Radar 3 – Radar 2)");
+    expect(line()!.textContent).toBe(nb("Interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m"));
     const button = screen.getByRole("button", { name: "Calcular mapa de sensibilidad" });
     expect(button.compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     act(() => useVectorStore.setState({
@@ -732,7 +741,7 @@ describe("Sensibilidad 3D: línea de interferencia", () => {
       },
     }));
     expect(screen.getByRole("status")).toHaveTextContent("Mapa geométrico cargado");
-    expect(line()).toHaveTextContent("Interferencia entre los seleccionados: Riesgo alto (Radar 3 – Radar 2)");
+    expect(line()!.textContent).toBe(nb("Interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m"));
     expect(line()).toHaveAttribute("title", "Misma banda (X); se ven entre sí y cada uno está en el sector del otro");
   });
 
@@ -750,9 +759,7 @@ describe("Sensibilidad 3D: línea de interferencia", () => {
     render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /></>);
     expect(kpi()).toBe("Sin riesgo identificado");
     expect(headline()).toContain("Sin riesgo identificado");
-    expect(line()).toHaveTextContent(
-      "Interferencia entre los seleccionados: Sin riesgo identificado (Radar 6 – Radar 3)",
-    );
+    expect(line()!.textContent).toBe(nb("Interferencia: Sin riesgo identificado · Radar 6 – Radar 3 · 40 m"));
   });
 
   it("durante un LOS en vuelo no queda la línea anterior", () => {
@@ -915,7 +922,7 @@ describe("Las cuatro superficies muestran el mismo nivel para el mismo estado", 
     render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
     expect(kpi()).toBe(label);
     expect(headline()).toContain(`${label} ·`);
-    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent(`: ${label} (`);
+    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent(`Interferencia: ${label} ·`);
     expect(drawn().map(levelOf)).toEqual([level]);
   });
 
@@ -925,7 +932,7 @@ describe("Las cuatro superficies muestran el mismo nivel para el mismo estado", 
     render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
     expect(kpi()).toBe("Riesgo bajo");
     expect(headline()).toContain("Riesgo bajo ·");
-    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent(": Riesgo bajo (");
+    expect(screen.getByTestId("sensitivity-interference")).toHaveTextContent("Interferencia: Riesgo bajo ·");
     expect(drawn().map(levelOf)).toEqual(["bajo"]);
   });
 
@@ -935,5 +942,239 @@ describe("Las cuatro superficies muestran el mismo nivel para el mismo estado", 
     render(<><QualityDashboard /><KpiBar /><VectorSynthesisPanel /><InterferenceLines /></>);
     expect(kpi()).toBe("Sin riesgo identificado");
     expect(drawn()).toHaveLength(0);
+  });
+});
+
+// ─── Ajuste de claridad: textos completos (E10), nombre sin partir (E11) y leyenda de la línea (E12) ───
+
+const brokenName = /\b(Radar|R) \d/;
+/** Lee los .css (vitest no entrega el texto de los .css importados); mismo patrón que PlanCoverageChart.test. */
+async function readStyles(): Promise<Record<string, string>> {
+  const fsName = "node:fs";
+  const fs = await import(/* @vite-ignore */ fsName) as { readFileSync(path: string, encoding: string): string };
+  const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+  const read = (file: string): string => fs.readFileSync(`${cwd}/src/styles/${file}`, "utf8");
+  return { "legend.css": read("legend.css"), "panels.css": read("panels.css"), "results.css": read("results.css") };
+}
+const styles = await readStyles();
+const cssText = (file: string): string => styles[file] ?? "";
+const cssRule = (css: string, selector: string): string => {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const chunk of stripped.split("}")) {
+    const [head, body] = chunk.split("{");
+    if (body !== undefined && head!.trim() === selector) return body;
+  }
+  return "";
+};
+
+describe("E11: el nombre de un radar no se parte entre dos líneas en pantalla", () => {
+  it("Resultados: peor par, motivo y lista usan espacio duro dentro de «Radar n»", () => {
+    setup(MIXED, [flagged(6)]);
+    render(<QualityDashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver los 4 pares restantes" }));
+    const texts = [
+      within(row()!).getByTestId("results-interference-head").textContent!,
+      within(row()!).getByTestId("results-interference-reason").textContent!,
+      ...within(row()!).getAllByRole("listitem").map((item) => item.textContent!),
+    ];
+    expect(texts[0]).toBe(`Riesgo de interferencia: Riesgo alto · Radar${NBSP}6 – Radar${NBSP}5 · 10 m`);
+    expect(texts[1]).toBe(`Misma banda (X); se ven entre sí y cada uno está en el sector del otro`);
+    for (const text of texts) expect(text).not.toMatch(brokenName);
+    expect(texts.join(" ")).toContain(`Radar${NBSP}7`);
+  });
+
+  it("el motivo que nombra a un radar también lo une", () => {
+    setup([
+      { n: 3, x: 20, y: 20, sector: [-30, 30] },
+      { n: 2, x: 40, y: 20, sector: [-120, -60] },
+    ], [flagged(3)]);
+    render(<QualityDashboard />);
+    const reason = within(row()!).getByTestId("results-interference-reason");
+    expect(reason.textContent).toBe(`Misma banda (X); se ven entre sí y solo Radar${NBSP}2 apunta a Radar${NBSP}3`);
+    expect(reason.getAttribute("title")).toBe(reason.textContent);
+  });
+
+  it("Historial: «R n» queda unido", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 3");
+    const line = screen.getByTestId("history-interference");
+    expect(line.textContent).toBe(`Interferencia: Riesgo alto con R${NBSP}2 (20 m)`);
+    expect(line.getAttribute("title")).not.toMatch(brokenName);
+  });
+
+  it("Sensibilidad 3D: el par queda unido", () => {
+    setup(LINE, [flagged(3), flagged(2)]);
+    localStorage.setItem("geotradar-collapse-vector", "false");
+    render(<VectorSynthesisPanel />);
+    expect(screen.getByTestId("sensitivity-interference").textContent).not.toMatch(brokenName);
+  });
+
+  it("las etiquetas del hook (informe y CSV las componen aparte) conservan el espacio normal", () => {
+    setup(LINE, [flagged(3)]);
+    const view = renderHook(() => useInterferenceRisk()).result.current!;
+    expect(view.labels).toEqual(["Radar 3", "Radar 2", "Radar 1"]);
+  });
+});
+
+describe("E10: la línea de sensibilidad 3D se lee completa", () => {
+  const sensitivity = (): HTMLElement => screen.getByTestId("sensitivity-interference");
+  const openPanel = (): void => localStorage.setItem("geotradar-collapse-vector", "false");
+
+  it("dice «Interferencia: <nivel> · <par> · <distancia>», igual que el peor par de Resultados", () => {
+    setup(LINE, [flagged(3), flagged(2)]);
+    openPanel();
+    render(<><QualityDashboard /><VectorSynthesisPanel /></>);
+    expect(sensitivity().textContent).toBe(`Interferencia: Riesgo alto · Radar${NBSP}3 – Radar${NBSP}2 · 20 m`);
+    expect(headline()).toBe(`Riesgo de interferencia: ${sensitivity().textContent!.replace("Interferencia: ", "")}`);
+    expect(sensitivity()).toHaveAttribute(
+      "title",
+      "Misma banda (X); se ven entre sí y cada uno está en el sector del otro",
+    );
+  });
+
+  it("usa clase propia y no la de los avisos con elipsis", () => {
+    setup(LINE, [flagged(3), flagged(2)]);
+    openPanel();
+    render(<VectorSynthesisPanel />);
+    expect(sensitivity()).toHaveClass("sensitivity-interference");
+    expect(sensitivity()).not.toHaveClass("panel-status");
+  });
+
+  it("panels.css: 11 px, varias líneas, sin elipsis; `.panel-status` sigue igual para los otros avisos", () => {
+    const panels = cssText("panels.css");
+    const own = cssRule(panels, ".sensitivity-interference");
+    expect(own).toMatch(/font-size:\s*11px/);
+    expect(own).toMatch(/white-space:\s*normal/);
+    expect(own).toMatch(/overflow-wrap:\s*(break-word|anywhere)/);
+    expect(own).not.toMatch(/text-overflow|nowrap|overflow:\s*hidden/);
+    expect(cssRule(panels, ".panel-status")).toMatch(/text-overflow:\s*ellipsis/);
+    expect(cssRule(panels, ".panel-status")).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("results.css: el motivo de Resultados se ajusta a varias líneas, sin elipsis", () => {
+    const reason = cssRule(cssText("results.css"), ".results-interference-reason");
+    expect(reason).toMatch(/white-space:\s*normal/);
+    expect(reason).toMatch(/overflow-wrap:\s*(break-word|anywhere)/);
+    expect(reason).not.toMatch(/text-overflow|nowrap|overflow:\s*hidden/);
+    expect(cssRule(cssText("results.css"), ".results-interference-list > li")).not.toMatch(/nowrap|text-overflow/);
+    expect(cssRule(cssText("results.css"), ".results-interference-head")).not.toMatch(/nowrap|text-overflow/);
+  });
+
+  it("el título y el motivo siguen en `title` aunque el texto ya no se corte", () => {
+    setup(LINE, [flagged(3)]);
+    render(<QualityDashboard />);
+    const reason = within(row()!).getByTestId("results-interference-reason");
+    expect(reason).toHaveAttribute("title", reason.textContent!);
+  });
+});
+
+describe("E12: leyenda de la línea de interferencia en el visor", () => {
+  const rgbOf = (hex: string): string => {
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    return `rgb(${r}, ${g}, ${b})`;
+  };
+  const legendRow = (): HTMLElement | null => screen.queryByTestId("legend-interference");
+  const swatch = (level: string): HTMLElement | null => document.querySelector(`.legend-line-${level}`);
+  const legend = (): HTMLElement => document.querySelector(".geotechnical-hud-legend") as HTMLElement;
+
+  it("con líneas alto y medio muestra el título y solo esos dos niveles", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    const legendEl = legendRow()!;
+    expect(legendEl).toHaveTextContent("Riesgo de interferencia");
+    expect(Array.from(legendEl.querySelectorAll(".legend-interference-item")).map((node) => node.textContent))
+      .toEqual(["alto", "medio"]);
+    expect(swatch("alto")).not.toBeNull();
+    expect(swatch("medio")).not.toBeNull();
+    expect(swatch("bajo")).toBeNull();
+    expect(legend().contains(legendEl)).toBe(true);
+  });
+
+  it("con 2 o más seleccionadas incluye «bajo» cuando hay un par bajo", () => {
+    setup(MIXED, [flagged(6), flagged(5), flagged(7), flagged(4)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    expect(Array.from(legendRow()!.querySelectorAll(".legend-interference-item")).map((node) => node.textContent))
+      .toEqual(["alto", "medio", "bajo"]);
+  });
+
+  it("la muestra usa el color exportado y la clase de su trazo; el trazo sale de LINE_STYLES", () => {
+    setup(MIXED, [flagged(6), flagged(5), flagged(7), flagged(4)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    for (const level of ["alto", "medio", "bajo"] as const) {
+      expect(swatch(level)!.style.color).toBe(rgbOf(INTERFERENCE_LINE_COLOR));
+    }
+    const css = cssText("legend.css");
+    for (const level of ["alto", "medio", "bajo"] as const) {
+      const rule = cssRule(css, `.compact-legend .legend-line-sample.legend-line-${level}`);
+      const style = LINE_STYLES[level];
+      expect(rule).toContain(`height: ${style.widthPx}px`);
+      if (style.dashPx === null) expect(rule).toMatch(/background:\s*currentColor/);
+      else {
+        const period = style.dashPx + (style.gapPx ?? 0);
+        expect(rule).toContain(`currentColor 0 ${style.dashPx}px, transparent ${style.dashPx}px ${period}px`);
+      }
+    }
+  });
+
+  it("legend.css: texto de 10,5 px o más y sin estilos en línea fuera del color", () => {
+    const rule = cssRule(cssText("legend.css"), ".compact-legend .legend-interference");
+    const size = Number(/font-size:\s*([\d.]+)px/.exec(rule)?.[1] ?? "0");
+    expect(size).toBeGreaterThanOrEqual(10.5);
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    for (const node of Array.from(legendRow()!.querySelectorAll<HTMLElement>("[style]"))) {
+      expect(node.getAttribute("style")).toMatch(/^color:[^;]+;?$/);
+    }
+  });
+
+  it("sin líneas la leyenda no cambia (sin la fila, mismo HTML)", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    const withLines = render(<TerrainViewer showShadowOverlay />);
+    legendRow()!.remove();
+    const sameIds = (html: string): string => html.replace(/_r_\d+_/g, "_id_");
+    const expected = sameIds(legend().innerHTML);
+    withLines.unmount();
+    setup([{ n: 1, x: 20, y: 20 }], [flagged(1)]);
+    render(<TerrainViewer showShadowOverlay />);
+    expect(legendRow()).toBeNull();
+    expect(sameIds(legend().innerHTML)).toBe(expected);
+  });
+
+  it("desaparece con las líneas: LOS en vuelo y transición de terreno", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    expect(legendRow()).not.toBeNull();
+    act(() => useAnalysisStore.setState({ loading: true }));
+    expect(drawn()).toHaveLength(0);
+    expect(legendRow()).toBeNull();
+    act(() => useAnalysisStore.setState({ loading: false }));
+    expect(legendRow()).not.toBeNull();
+    act(() => useAnalysisStore.setState({ terrainTransitioning: true }));
+    expect(legendRow()).toBeNull();
+  });
+
+  it("solo hay fila cuando se dibuja alguna línea (pares sin datos o sin riesgo no la muestran)", () => {
+    setup([{ n: 3, x: 20, y: 20 }, { n: 2, x: 40, y: 20, band: "Ku" }], [flagged(3), flagged(2)]);
+    render(<TerrainViewer showShadowOverlay />);
+    expect(drawn()).toHaveLength(0);
+    expect(legendRow()).toBeNull();
+  });
+
+  it("con la capa de calidad apagada, las líneas siguen explicadas en una leyenda propia", () => {
+    setup(MIXED, [flagged(6)], ridgeGrid());
+    render(<TerrainViewer />);
+    expect(screen.queryByText("Incidencia superficial")).toBeNull();
+    expect(legendRow()).toHaveTextContent("Riesgo de interferencia");
+    expect(legendRow()!.closest(".geotechnical-hud-legend")).not.toBeNull();
+  });
+
+  it("la fila y las líneas dibujadas listan los mismos niveles, en todos los estados", () => {
+    setup(MIXED, [flagged(6), flagged(5), flagged(7), flagged(4)], ridgeGrid());
+    render(<TerrainViewer showShadowOverlay />);
+    const drawnLevels = new Set(drawn().map(levelOf));
+    const items = Array.from(legendRow()!.querySelectorAll(".legend-interference-item"));
+    const legendLevels = new Set(items.map((node) => node.textContent));
+    expect(legendLevels).toEqual(drawnLevels);
   });
 });

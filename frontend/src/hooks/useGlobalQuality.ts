@@ -373,13 +373,23 @@ export function interferencePairOrder(view: InterferenceView, pair: Interference
   return view.anchor === pair.b ? [pair.b, pair.a] : [pair.a, pair.b];
 }
 
+/**
+ * Nombre de un radar para pantalla: el espacio de «Radar 3» es duro (U+00A0) y no se parte entre dos líneas.
+ * Solo en lo que se pinta; `InterferenceView.labels`, el PDF y el CSV conservan el espacio normal.
+ */
+export function screenName(label: string): string {
+  return label.replace(/\s/g, "\u00a0");
+}
+
 export function interferencePairName(view: InterferenceView, pair: InterferencePair): string {
   const [first, second] = interferencePairOrder(view, pair);
-  return `${view.labels[first]} – ${view.labels[second]}`;
+  return `${screenName(view.labels[first] ?? "")} – ${screenName(view.labels[second] ?? "")}`;
 }
 
 export function interferencePairReason(view: InterferenceView, pair: InterferencePair): string {
-  return interferenceReasonText(pair, view.labels[pair.a] ?? "", view.labels[pair.b] ?? "", ".");
+  const first = screenName(view.labels[pair.a] ?? "");
+  const second = screenName(view.labels[pair.b] ?? "");
+  return interferenceReasonText(pair, first, second, ".");
 }
 
 /** `Riesgo alto · Radar 3 – Radar 1 · 804 m` (peor par, tras «Riesgo de interferencia:»). */
@@ -441,8 +451,8 @@ export function entryInterference(
   const { pairs } = assessInterference(sources.map((source) => source.input), grid, { kind: "anchor", index: anchor });
   const worst = pairs[0];
   if (!worst) return null;
-  const labelA = sources[worst.a]!.label;
-  const labelB = sources[worst.b]!.label;
+  const labelA = screenName(sources[worst.a]!.label);
+  const labelB = screenName(sources[worst.b]!.label);
   const other = worst.a === anchor ? labelB : labelA;
   const level = interferenceLevelLabel(worst.level);
   return {

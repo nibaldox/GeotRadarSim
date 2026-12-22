@@ -27,7 +27,7 @@ import { entryIdentity, radarColor } from "../utils/analysisIdentity";
 import { LOCAL_NORTH, VIEWER_AXIS_LABELS } from "../utils/localFrame";
 import { CameraPresetCoordinator, type PresetControls } from "./cameraPreset";
 import { PlanMarkers } from "./PlanMarkers";
-import { InterferenceLines } from "./InterferenceLines";
+import { InterferenceLegendRow, InterferenceLines, useDrawnInterferenceLevels } from "./InterferenceLines";
 
 interface TerrainMeshProps {
   grid: number[][];
@@ -504,6 +504,7 @@ export function TerrainViewer({
   }, []);
 
   const [legendOpen, setLegendOpen] = useState(false);
+  const interferenceLevels = useDrawnInterferenceLevels();
   const legendRef = useRef<HTMLDivElement>(null);
   const infoButtonRef = useRef<HTMLButtonElement>(null);
   const legendInfoId = useId();
@@ -690,6 +691,7 @@ export function TerrainViewer({
             {legendBandRow("high", policy, "alta")}
           </div>
           <div className="legend-note">Sin color = no visible</div>
+          <InterferenceLegendRow levels={interferenceLevels} />
           {legendOpen && <div id={legendInfoId} className="legend-popover" role="region" aria-label="Información de la leyenda">
             {visualizationMode === "SENSITIVITY" ? <>
               <p>Transparente significa que no hay observación contribuyente: ningún LOS individual es VISIBLE con un gradiente del terreno calculable. Puede deberse a NODATA, un estado de rayo desconocido, fuera de alcance/FOV, sombra o una celda VISIBLE sin gradiente calculable; la transparencia por sí sola no identifica la sombra.</p>
@@ -705,6 +707,12 @@ export function TerrainViewer({
             </>}
             <p>Las bandas son una política compartida configurable copiada de la leyenda anterior (provisional); no son umbrales de detección certificados por equipo.</p>
           </div>}
+        </div>
+      )}
+
+      {!showShadowOverlay && interferenceLevels.length > 0 && (
+        <div className="geotechnical-hud-legend compact-legend">
+          <InterferenceLegendRow levels={interferenceLevels} />
         </div>
       )}
     </div>

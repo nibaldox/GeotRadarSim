@@ -3,8 +3,7 @@ import { useVectorStore } from "../store/vectorStore";
 import { useTerrainStore } from "../store/terrainStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { Section } from "./ui/Section";
-import { interferencePairName, interferencePairReason, useInterferenceRisk } from "../hooks/useGlobalQuality";
-import { interferenceLevelLabel } from "../utils/interferenceText";
+import { interferencePairReason, interferenceWorstText, useInterferenceRisk } from "../hooks/useGlobalQuality";
 import "../styles/panels.css";
 
 function countObservedCells(counts: Uint16Array | null): number {
@@ -71,12 +70,11 @@ export function VectorSynthesisPanel() {
           <button onClick={handleComputeSensitivity} disabled={loading} className="btn-compact primary">{loading ? "Calculando…" : "Calcular mapa de sensibilidad"}</button>
           {interference && worstPair && (
             <div
-              className="panel-status"
+              className="sensitivity-interference"
               data-testid="sensitivity-interference"
               title={interferencePairReason(interference, worstPair)}
             >
-              Interferencia entre los seleccionados: {interferenceLevelLabel(worstPair.level)}{" "}
-              ({interferencePairName(interference, worstPair)})
+              Interferencia: {interferenceWorstText(interference, worstPair)}
             </div>
           )}
           {error && <div className="error-text panel-status">Error: {error}</div>}
