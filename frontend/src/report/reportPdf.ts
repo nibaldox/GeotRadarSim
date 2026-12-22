@@ -7,13 +7,47 @@ import { REPORT_COVER_SLOT } from "./reportCover3d";
 import { zlibSync } from "fflate";
 import { fitText } from "./pdfFit";
 import { winAnsiText } from "./winAnsi";
-import type { ReportCoverImage, ReportMapTarget, ReportModel, ReportRaster } from "./types";
+import { formatInterferenceDistance, interferenceLevelLabel, interferenceScopeText } from "../utils/interferenceText";
+import type { InterferenceLevel, InterferencePair } from "../utils/interference";
+import type { ReportCoverImage, ReportInterference, ReportMapTarget, ReportModel, ReportRaster } from "./types";
 
 type RasterRenderer = (model: ReportModel, target: ReportMapTarget, opts?: { maxPx?: number }) => ReportRaster;
 type Options = { render?: RasterRenderer; cover?: ReportCoverImage | null };
 const num = (n: number | null | undefined, digits: number) => n == null || !Number.isFinite(n) ? "Sin datos" : n.toFixed(digits).replace(".", ",");
 const pct = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "Sin datos" : `${num(n, 1)} %`;
 const ha = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "Sin datos" : `${num(n / 10000, 2)} ha`;
+// Riesgo de interferencia en «Cobertura consolidada»: columna derecha, bajo la leyenda y sobre el pie (y = 198).
+const INTERFERENCE_X = 200;
+const INTERFERENCE_LIMIT_Y = 195;
+const INTERFERENCE_LINE_MM = 4;
+const INTERFERENCE_LIMITATION =
+  "Riesgo de interferencia: estimación geométrica por par (misma banda, línea de vista entre antenas, sector y " +
+  "pared visible en común). No calcula potencia ni probabilidad.";
+const INTERFERENCE_SUMMARY_ORDER: readonly InterferenceLevel[] = ["alto", "medio", "bajo", "sin-riesgo", "sin-datos"];
+
+/** «3 de riesgo alto», «2 sin riesgo identificado»: el nombre del nivel sale del módulo compartido. */
+function interferenceCountText(level: InterferenceLevel, count: number): string {
+  const label = interferenceLevelLabel(level).toLowerCase();
+  return label.startsWith("riesgo") ? `${count} de ${label}` : `${count} ${label}`;
+}
+
+function interferencePairText(labels: readonly string[], pair: InterferencePair): string {
+  const first = labels[pair.a] ?? "Sin datos";
+  const second = labels[pair.b] ?? "Sin datos";
+  return `${first} – ${second}: ${interferenceLevelLabel(pair.level)} · ${formatInterferenceDistance(pair.distanceM)}`;
+}
+
+/** El resumen de los pares que no se imprimen, contados por nivel; solo las categorías no nulas. */
+function interferenceSummaryText(omitted: readonly InterferencePair[], printed: number): string {
+  const parts = INTERFERENCE_SUMMARY_ORDER
+    .map((level) => ({ level, count: omitted.filter((pair) => pair.level === level).length }))
+    .filter(({ count }) => count > 0)
+    .map(({ level, count }) => interferenceCountText(level, count));
+  const word = omitted.length === 1 ? "par" : "pares";
+  const lead = printed > 0 ? `y ${omitted.length} ${word} más` : `${omitted.length} ${word}`;
+  return `${lead}: ${parts.join(", ")}`;
+}
+
 const date = (iso: string) => new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
 
 // PNG encoding keeps large, smooth maps compressed without a canvas.
@@ -57,6 +91,50 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     text(fit.text, x, y, fit.size, color, style);
   };
   const cells = (rows: string[][]): string[][] => rows.map((row) => row.map(winAnsiText));
+  // Con un solo radar no hay pares: aunque el modelo traiga el bloque, el documento no cambia (D16).
+  const interference = model.union ? model.interference : undefined;
+  const wrapped = (s: string): string[] => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    return doc.splitTextToSize(winAnsiText(s), W - M - INTERFERENCE_X) as string[];
+  };
+  // Los pares que quepan, y lo que no cabe se cuenta por nivel en el resumen: nada se omite sin contarse. Si ni un
+  // par más el resumen caben bajo la leyenda, no se dibuja nada a medias (nunca baja de 8 pt ni agrega páginas).
+  const interferenceBlock = (block: ReportInterference, top: number): void => {
+    const { pairs, omittedSamePosition } = block.assessment;
+    const first = top + 4;
+    const capacity = (from: number): number =>
+      Math.max(0, Math.floor((INTERFERENCE_LIMIT_Y - from) / INTERFERENCE_LINE_MM) + 1);
+    const summaryLines = (printed: number): string[] =>
+      printed === pairs.length ? [] : wrapped(interferenceSummaryText(pairs.slice(printed), printed));
+    // El mayor número de pares impresos con el que aún cabe el resumen en `lines` líneas; -1 si no cabe ninguno.
+    const plan = (lines: number): number => {
+      for (let printed = pairs.length; printed >= 0; printed--) {
+        if (printed + summaryLines(printed).length <= lines) return printed;
+      }
+      return -1;
+    };
+    const noteText = omittedSamePosition > 0
+      ? interferenceScopeText({ scope: "all", radars: model.radars.length, pairs: pairs.length, omittedSamePosition })
+      : null;
+    const note = noteText === null ? [] : wrapped(noteText);
+    const bodyTop = first + 5;
+    const withNote = plan(capacity(bodyTop + note.length * INTERFERENCE_LINE_MM));
+    const useNote = note.length > 0 && withNote >= Math.min(1, pairs.length);
+    const printed = useNote ? withNote : plan(capacity(bodyTop));
+    if (printed < 0) return;
+    text("Riesgo de interferencia", INTERFERENCE_X, first, 10, "#1f2a44", "bold");
+    let y = bodyTop;
+    if (useNote) note.forEach((line) => { text(line, INTERFERENCE_X, y, 8, "#6b7280"); y += INTERFERENCE_LINE_MM; });
+    pairs.slice(0, printed).forEach((pair) => {
+      fitted(interferencePairText(block.labels, pair), INTERFERENCE_X, y, 8, "#343c49", "normal", 8);
+      y += INTERFERENCE_LINE_MM;
+    });
+    summaryLines(printed).forEach((line) => {
+      text(line, INTERFERENCE_X, y, 8, "#343c49");
+      y += INTERFERENCE_LINE_MM;
+    });
+  };
   const heading = (s: string) => { text(s, M, 19, 19, "#1f2a44", "bold"); doc.setDrawColor("#cbd2dd"); doc.line(M, 23, W - M, 23); };
   const map = (target: ReportMapTarget, x: number, y: number, w: number, h: number) => {
     const r = render(model, target), b = model.terrain.bounds;
@@ -140,7 +218,7 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
     model.radars.forEach((radar, i) => pair(`Visible solo por ${radar.label}`, ha(radar.exclusiveAreaM2), 200 + (i % 2) * 44, y + Math.floor(i / 2) * 11));
     y += Math.ceil(model.radars.length / 2) * 11 + 4;
     for (const item of r.legend) { doc.setFillColor(item.color); doc.rect(200, y - 3, 4, 4, "F"); fitted(item.label, 206, y, 8, "#343c49", "normal", 8); y += 5; }
-
+    if (interference) interferenceBlock(interference, y);
   }
   const unionCounts = unionQualityCounts(model);
   if (model.union && unionCounts) {
@@ -169,7 +247,14 @@ export function generateManagementReportPdf(model: ReportModel, opts: Options = 
       ? "Calidad consolidada: cada zona toma la mejor calidad entre los radares que la ven, con los mismos colores de los mapas individuales."
       : "Calidad consolidada: cada zona combina los radares que la ven con la media cuadrática de su proyección (raíz del promedio de los cuadrados), no con la mejor de ellas. Usa los mismos colores de los mapas individuales."] : []), "El azimut se mide en grados: 0° es el norte."]],
     ["Definiciones", ["Visibilidad: proporción de posiciones candidatas visibles. Cobertura útil: proporción del terreno objetivo que alcanza el umbral de calidad elegido.", "Área visible exclusiva: zona visible solo por un radar. Visible por 2 o más radares: zona vista por varios radares.", `Escaneo de la pared: tiempo que tarda cada radar en barrer el arco de azimut ${model.scan.scope === "aoi" ? "dentro del área a monitorear" : "de todo lo visible"}, a la velocidad de su tiempo de escaneo. Con varios radares, que escanean a la vez, el de la red es el del más lento.`]],
-    ["Limitaciones", ["Es un cálculo geométrico. El área es planimétrica. Las coordenadas usan el sistema del archivo, sin un sistema geodésico declarado.", "Los tiempos de escaneo son valores por defecto de la aplicación o ingresados por el usuario, no datos de fabricante (salvo el CHCNAV PS-2000, cuya ficha publica 360° en 120 s). No consideran la elevación."]],
+    ["Limitaciones", [
+      "Es un cálculo geométrico. El área es planimétrica. " +
+        "Las coordenadas usan el sistema del archivo, sin un sistema geodésico declarado.",
+      "Los tiempos de escaneo son valores por defecto de la aplicación o ingresados por el usuario, " +
+        "no datos de fabricante (salvo el CHCNAV PS-2000, cuya ficha publica 360° en 120 s). " +
+        "No consideran la elevación.",
+      ...(interference ? [INTERFERENCE_LIMITATION] : []),
+    ]],
     ["Procedencia", [`Terreno: malla ${model.terrain.cols} × ${model.terrain.rows} celdas de ${num(model.terrain.resolution, 1)} m`, `Análisis: ${model.radars.length} ${model.radars.length === 1 ? "seleccionado" : "seleccionados"} en el historial`, `Política: nivel medio desde ${num(model.policy.mediumMin, 2)}; nivel alto desde ${num(model.policy.highMin, 2)}.`, `Métrica: ${model.metric === "INCIDENCE" ? "incidencia" : "proyección de movimiento"}. Modelo: ${model.qualityModel ?? "Sin datos"}. Fecha: ${date(model.createdAtIso)}.`]]
   ];
   for (const [i, [title, paragraphs]] of sections.entries()) {

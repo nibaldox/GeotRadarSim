@@ -35,6 +35,8 @@ import type {
   RadarConfig,
 } from "../types/api";
 import { entryIdentity, radarColor, radarLabel, validIdentity } from "../utils/analysisIdentity";
+import { assessInterference } from "../utils/interference";
+import type { InterferenceRadarInput } from "../utils/interference";
 import { isValidQualityPolicy } from "../utils/qualityMetrics";
 import { factoryAzimuthSector } from "../utils/radarSector";
 import { radarScanTime, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
@@ -45,6 +47,7 @@ import type { AoiPolygon } from "../utils/aoi";
 import { ReportError } from "./types";
 import type {
   ReportCoverageMetrics,
+  ReportInterference,
   ReportMetric,
   ReportModel,
   ReportRadar,
@@ -484,6 +487,33 @@ function captureAoi(inputs: ReportInputs): { model: ReportModel["aoi"]; mask: Ui
   return { model, mask };
 }
 
+// ─── Interference ──────────────────────────────────────────────────────────
+
+/**
+ * Riesgo de interferencia de todos los pares (D3). `key` es el `analysisId` de cada radar, la posición y el haz salen
+ * del snapshot congelado y los estados de celda del resultado individual ya resuelto. E9: el cálculo recibe una copia
+ * de la malla (`number[][]`); ninguna función del LOS escribe en ella, pero el tipo de `ReportInputs.grid` es de solo
+ * lectura.
+ */
+function reportInterference(
+  resolved: readonly ResolvedRadar[],
+  radars: readonly ReportRadar[],
+  inputs: ReportInputs,
+): ReportInterference {
+  const entries = resolved.map(({ radar, analysisId }, index): InterferenceRadarInput => ({
+    key: analysisId,
+    position: radar.position,
+    beam: radar.beam ?? null,
+    cellStates: radars[index]!.cellStates,
+  }));
+  const terrain = {
+    grid: inputs.grid.map((row) => row.slice()),
+    bounds: inputs.metadata.bounds,
+    resolution: inputs.metadata.resolution,
+  };
+  return { assessment: assessInterference(entries, terrain, { kind: "all" }), labels: radars.map((r) => r.label) };
+}
+
 // ─── Model ─────────────────────────────────────────────────────────────────
 
 /** Pure: builds the report model from captured inputs or throws a `ReportError`. */
@@ -600,6 +630,8 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
     };
   }
 
+  // Con un solo radar la clave no existe: el informe y su PDF conservan los mismos bytes (D16).
+  const interference = multi ? { interference: reportInterference(resolved, radars, inputs) } : {};
   const title = opts.title?.trim() ? opts.title.trim() : DEFAULT_REPORT_TITLE;
   return {
     version: 1,
@@ -614,6 +646,7 @@ export function buildReportModel(inputs: ReportInputs, opts: { title?: string; n
     union,
     aoi: aoi.model,
     provenance: { generation: snapshot.generation, sourceAnalysisIds: Object.freeze([...snapshot.sourceAnalysisIds]) },
+    ...interference,
   };
 }
 
