@@ -243,7 +243,7 @@ function entryOnTerrain(entry: HistoryEntry, key: AnalysisSnapshot["terrainKey"]
 
 /** `prefix`: «Radar» (Resultados, visor) o «R» (como la fila del historial). */
 function historySource(entry: HistoryEntry, index: number, prefix: string): InterferenceSource {
-  const radar = entry.snapshot?.radars[0];
+  const radar = entry.snapshot?.radars?.[0];
   const identity = entryIdentity(entry);
   const key = entry.snapshot?.analysisId ?? `${entry.radarId}-${entry.timestamp}-${index}`;
   const label = `${prefix} ${identity?.number ?? index + 1}`;

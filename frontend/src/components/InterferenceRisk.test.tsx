@@ -1223,3 +1223,190 @@ describe("Resultados: cada seleccionada aporta su propio LOS a la pared comparti
     );
   });
 });
+
+// ─── Cierre de la lente delta: E16 (entrada sin `radars`) y brechas D1, D2, D3, D4 y D9 ───
+
+const stNow = () => useAnalysisStore.getState();
+
+/** Una entrada del historial con snapshot parcial (sin `radars`): fixtures y datos viejos pueden traerla. */
+function partialEntry(n: number, x: number, y: number): HistoryEntry {
+  const entry = makeEntry({ n, x, y });
+  const snapshot = { terrainKey: KEY, analysisId: `a${n}`, sourceAnalysisIds: [`a${n}`], generation: n };
+  return { ...entry, snapshot: snapshot as unknown as AnalysisSnapshot };
+}
+
+describe("E16: una entrada del historial con snapshot sin `radars` no rompe la pantalla", () => {
+  const withPartial = (selected: string[]): void => {
+    setup(LINE, selected);
+    act(() => useAnalysisStore.setState({ history: [...stNow().history, partialEntry(9, 30, 20)] }));
+  };
+
+  it("Resultados y barra de cifras renderizan sin lanzar, con la entrada sin seleccionar", () => {
+    withPartial([flagged(3)]);
+    expect(() => render(<><QualityDashboard /><KpiBar /></>)).not.toThrow();
+    expect(headline()).toBe(nb("Riesgo de interferencia: Riesgo alto · Radar 3 – Radar 2 · 20 m"));
+    expect(kpi()).toBe("Riesgo alto");
+  });
+
+  it("su par sale «Sin datos» (sin haz que comparar), con la distancia de la posición de la entrada", () => {
+    withPartial([flagged(3)]);
+    render(<QualityDashboard />);
+    fireEvent.click(within(row()!).getByRole("button", { name: "Ver los 2 pares restantes" }));
+    const partial = within(row()!).getAllByRole("listitem").find((item) => item.textContent!.includes("Radar\u00a04"));
+    expect(partial!.textContent).toBe(nb("Radar 3 – Radar 4 · Sin datos · 10 m"));
+    expect(partial).toHaveAttribute("title", "Análisis anterior a esta versión: vuelve a calcularlo");
+  });
+
+  it("el historial no lanza con el detalle cerrado ni con el de una vecina completa abierto", () => {
+    withPartial([flagged(3)]);
+    expect(() => render(<AnalysisHistory />)).not.toThrow();
+    expect(historyLines()).toEqual([]);
+    // La línea de interferencia de R 3 lee a la entrada parcial (historySource): no lanza.
+    expect(() => openDetail("R 3")).not.toThrow();
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 2 (20 m)")]);
+    // Abrir el detalle de la propia entrada parcial lo hace lanzar la línea de escaneo, anterior a esta función
+    // (AnalysisHistory.tsx:67, `snapshot?.radars[0]`); queda fuera de la allowlist y se informa aparte.
+  });
+
+  it("con la entrada parcial como única vecina el par es «Sin datos», no «Sin riesgo»", () => {
+    setup([{ n: 1, x: 20, y: 20 }], [flagged(1)]);
+    act(() => useAnalysisStore.setState({ history: [...stNow().history, partialEntry(9, 40, 20)] }));
+    render(<><QualityDashboard /><KpiBar /></>);
+    expect(headline()).toBe(nb("Riesgo de interferencia: Sin datos · Radar 1 – Radar 2 · 20 m"));
+    expect(kpi()).toBe("Sin datos");
+  });
+});
+
+describe("D1: el alcance «anchor» exige la misma carga del terreno, no solo el mismo terrain_id", () => {
+  const withStale = (): void => {
+    setup(LINE, [flagged(3)]);
+    const stale: HistoryEntry = { ...makeEntry({ n: 9, x: 30, y: 20 }), terrain_epoch: 0 };
+    act(() => useAnalysisStore.setState({ history: [...stNow().history, stale] }));
+  };
+
+  it("en el hook, una entrada del mismo terrain_id y otra época no entra en los pares", () => {
+    withStale();
+    const view = renderHook(() => useInterferenceRisk()).result.current!;
+    expect(view.labels).toEqual(["Radar 3", "Radar 2", "Radar 1"]);
+    expect(view.assessment.pairs).toHaveLength(2);
+  });
+
+  it("en Resultados el alcance cuenta 2 entradas, no 3", () => {
+    withStale();
+    render(<QualityDashboard />);
+    expect(within(row()!).getByTestId("results-interference-scope")).toHaveTextContent(
+      "Frente a las otras 2 entradas del historial, seleccionadas o no",
+    );
+  });
+
+  it("en el historial la línea de una entrada no la compara con la de otra época", () => {
+    withStale();
+    render(<AnalysisHistory />);
+    openDetail("R 2");
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 3 (20 m)")]);
+  });
+});
+
+describe("D2: con varios análisis del mismo modelo cada radar conserva su analysisId", () => {
+  /** Tres análisis del MISMO modelo, en posiciones distintas. */
+  function setupSameModel(selected: string[]): void {
+    setup(LINE, []);
+    const sameModel = stNow().history.map((entry) => {
+      const radar = { ...entry.snapshot!.radars[0]!, radarId: "mismo-modelo", radarModelId: "mismo-modelo" };
+      return { ...entry, radarId: "mismo-modelo", snapshot: { ...entry.snapshot!, radars: [radar] } };
+    });
+    act(() => useAnalysisStore.setState({ history: sameModel }));
+    act(() => { expect(stNow().setHistorySelection(selected)).toBe(true); });
+  }
+
+  it("2 seleccionadas del mismo modelo: las claves son sus analysisId y hay una línea con nombre propio", () => {
+    setupSameModel([flagged(3), flagged(2)]);
+    const view = renderHook(() => useInterferenceRisk()).result.current!;
+    expect(view.keys).toEqual(["a3", "a2"]);
+    render(<InterferenceLines />);
+    expect(drawn().map((node) => node.dataset.name)).toEqual(["interference-line-alto-a3-a2"]);
+  });
+
+  it("3 seleccionadas del mismo modelo: tres líneas con tres nombres distintos y sin aviso de claves repetidas", () => {
+    setupSameModel([flagged(3), flagged(2), flagged(1)]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = renderHook(() => useInterferenceRisk()).result.current!;
+    render(<><QualityDashboard /><InterferenceLines /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Ver los 2 pares restantes" }));
+    const warnings = error.mock.calls.map((call) => String(call[0]));
+    error.mockRestore();
+    expect(view.keys).toEqual(["a3", "a2", "a1"]);
+    const names = drawn().map((node) => node.dataset.name);
+    expect(names).toHaveLength(3);
+    expect(new Set(names)).toEqual(new Set([
+      "interference-line-alto-a3-a2",
+      "interference-line-alto-a3-a1",
+      "interference-line-alto-a2-a1",
+    ]));
+    expect(warnings.filter((text) => /same key|unique "key"|duplicate key/i.test(text))).toEqual([]);
+  });
+});
+
+describe("D3: la línea abierta del historial se recalcula si cambia otra entrada", () => {
+  it("una entrada vecina reemplazada sin cambiar el índice ni el largo cambia el par que se muestra", () => {
+    setup(LINE, [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 1");
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 2 (20 m)")]);
+    const [first, , third] = stNow().history;
+    act(() => useAnalysisStore.setState({ history: [first!, makeEntry({ n: 9, x: 50, y: 20 }), third!] }));
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 9 (10 m)")]);
+  });
+
+  it("y si la vecina reemplazada cambia de banda, el nivel cambia aunque la distancia sea la misma", () => {
+    setup(LINE.slice(0, 2), [flagged(3)]);
+    render(<AnalysisHistory />);
+    openDetail("R 3");
+    expect(historyLines()).toEqual([nb("Interferencia: Riesgo alto con R 2 (20 m)")]);
+    const [first] = stNow().history;
+    act(() => useAnalysisStore.setState({ history: [first!, makeEntry({ n: 2, x: 40, y: 20, band: "Ku" })] }));
+    expect(historyLines()).toEqual([nb("Interferencia: Sin riesgo identificado con R 2 (20 m)")]);
+  });
+});
+
+describe("D4: la lista desplegada de Resultados se cierra al cambiar de vista", () => {
+  it("al cambiar la selección y volver, la lista regresa cerrada", () => {
+    setup(LINE, [flagged(3), flagged(2), flagged(1)]);
+    render(<QualityDashboard />);
+    fireEvent.click(within(row()!).getByRole("button", { name: "Ver los 2 pares restantes" }));
+    expect(within(row()!).getAllByRole("listitem")).toHaveLength(2);
+    act(() => { stNow().setHistorySelection([flagged(3)]); });
+    expect(within(row()!).queryAllByRole("listitem")).toHaveLength(0);
+    act(() => { stNow().setHistorySelection([flagged(3), flagged(2), flagged(1)]); });
+    expect(within(row()!).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(row()!).getByRole("button", { name: "Ver los 2 pares restantes" }))
+      .toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("mientras la vista no cambia (otra posición del radar, otra métrica) sigue abierta", () => {
+    setup(LINE, [flagged(3), flagged(2), flagged(1)]);
+    render(<QualityDashboard />);
+    fireEvent.click(within(row()!).getByRole("button", { name: "Ver los 2 pares restantes" }));
+    act(() => useAnalysisStore.setState({ radarPosition: { x: 10, y: 10, z: 2 } }));
+    act(() => useVectorStore.setState({ visualizationMode: "SENSITIVITY" }));
+    expect(within(row()!).getAllByRole("listitem")).toHaveLength(2);
+  });
+});
+
+describe("D9: el select «Banda» se deshabilita en la transición de terreno, como el resto del formulario", () => {
+  it("habilitado en reposo, deshabilitado en la transición y vuelve a habilitarse", () => {
+    localStorage.removeItem(CUSTOM_RADARS_STORAGE_KEY);
+    localStorage.setItem("geotradar-collapse-radar-params", "true");
+    useAnalysisStore.setState({ radars: getRadarCatalog(), selectedRadarId: null, error: null });
+    render(<RadarControls />);
+    fireEvent.click(screen.getByRole("button", { name: "Radar personalizado" }));
+    const form = screen.getByRole("group", { name: "Nuevo radar personalizado" });
+    const band = (): HTMLSelectElement => within(form).getByLabelText("Banda") as HTMLSelectElement;
+    const name = (): HTMLInputElement => within(form).getByLabelText(/^Nombre/) as HTMLInputElement;
+    expect([band().disabled, name().disabled]).toEqual([false, false]);
+    act(() => useAnalysisStore.setState({ terrainTransitioning: true }));
+    expect([band().disabled, name().disabled]).toEqual([true, true]);
+    act(() => useAnalysisStore.setState({ terrainTransitioning: false }));
+    expect(band().disabled).toBe(false);
+  });
+});
