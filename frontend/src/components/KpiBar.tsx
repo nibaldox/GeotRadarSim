@@ -9,7 +9,7 @@
  * figures are guarded (loading, terrain transition or stale data).
  */
 
-import { useGlobalQuality } from "../hooks/useGlobalQuality";
+import { interferenceHeadline, interferenceWorstLabel, useGlobalQuality } from "../hooks/useGlobalQuality";
 import { formatScanSummary } from "../utils/scanTime";
 
 /** Same percent format as «Resultados» (QualitySummaryView / AoiCoverageView). */
@@ -23,21 +23,33 @@ export function formatKpiHectares(areaM2: number | null): string {
 }
 
 export function KpiBar() {
-  const { summary, guarded, visibility, aoi, radarColors, radarLabels, scan } = useGlobalQuality();
+  const { summary, guarded, visibility, aoi, radarColors, radarLabels, scan, interference } = useGlobalQuality();
   if (!summary || guarded) return null;
 
-  const items: Array<{ key: string; label: string; value: string }> = [
+  const items: Array<{ key: string; label: string; value: string; title?: string }> = [
     { key: "useful", label: "Cobertura útil", value: formatKpiPercent(summary.usefulCoveragePct) },
     { key: "visibility", label: "Visibilidad", value: formatKpiPercent(visibility) },
     { key: "area", label: "Área útil", value: formatKpiHectares(summary.usefulAreaM2) },
   ];
   if (aoi) items.push({ key: "aoi", label: "Área a monitorear", value: formatKpiPercent(aoi.usefulPct) });
   if (scan) items.push({ key: "scan", label: "Escaneo", value: formatScanSummary(scan) });
+  const interferenceLevel = interference ? interferenceWorstLabel(interference) : null;
+  if (interference && interferenceLevel !== null) {
+    const title = interferenceHeadline(interference) ?? undefined;
+    items.push({ key: "interference", label: "Interferencia", value: interferenceLevel, title });
+  }
 
   return (
     <div className="kpi-bar" role="group" aria-label="Cifras del análisis" data-testid="kpi-bar">
       {items.map((item) => (
-        <div className="kpi-bar-item" key={item.key} data-kpi={item.key} role={item.key === "scan" ? "group" : undefined} aria-label={item.key === "scan" ? "Escaneo de la pared" : undefined}>
+        <div
+          className="kpi-bar-item"
+          key={item.key}
+          data-kpi={item.key}
+          title={item.title}
+          role={item.key === "scan" ? "group" : undefined}
+          aria-label={item.key === "scan" ? "Escaneo de la pared" : undefined}
+        >
           <div className="kpi-bar-label">{item.label}</div>
           <div className="kpi-bar-value">{item.value}</div>
         </div>

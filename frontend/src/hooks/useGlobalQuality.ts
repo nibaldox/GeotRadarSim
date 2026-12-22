@@ -27,8 +27,17 @@ import type { QualityMetric, QualitySummary } from "../utils/qualityMetrics";
 import { aoiMaskForGrid, computeAoiCoverage } from "../utils/aoi";
 import { individualResultsFor, scanGridFromMetadata, summarizeScanTimes } from "../utils/scanTime";
 import type { ScanTimeSummary } from "../utils/scanTime";
-import { radarColor, radarLabel } from "../utils/analysisIdentity";
-import type { AnalysisSnapshot } from "../types/api";
+import { entryIdentity, radarColor, radarLabel } from "../utils/analysisIdentity";
+import { assessInterference, worstInterferenceLevel } from "../utils/interference";
+import type { InterferenceAssessment, InterferencePair, InterferenceRadarInput } from "../utils/interference";
+import {
+  formatInterferenceDistance,
+  interferenceLevelLabel,
+  interferenceReasonText,
+  interferenceScopeText,
+} from "../utils/interferenceText";
+import type { AnalysisRadarBeam, AnalysisSnapshot, LOSResponse, Point3D } from "../types/api";
+import type { HistoryEntry } from "../store/analysisStore";
 type TerrainKey = AnalysisSnapshot["terrainKey"];
 
 export const metricForMode = (mode: "QUALITY" | "SENSITIVITY"): QualityMetric =>
@@ -59,6 +68,7 @@ const maskSlot: { current: CacheSlot<MaskOutcome> | null } = { current: null };
 type AoiCoverage = ReturnType<typeof computeAoiCoverage> | null;
 const coverageSlot: { current: CacheSlot<AoiCoverage> | null } = { current: null };
 const scanSlot: { current: CacheSlot<ScanTimeSummary> | null } = { current: null };
+const interferenceSlot: { current: CacheSlot<InterferenceView> | null } = { current: null };
 export const sameTerrain = (a: TerrainKey | null | undefined, b: TerrainKey | null | undefined): boolean => !!a && !!b && a.terrain_id === b.terrain_id && a.epoch === b.epoch;
 
 /** Test-only: drop the shared caches so a test starts from a cold state. */
@@ -67,6 +77,7 @@ export function resetGlobalQualityCacheForTests(): void {
   maskSlot.current = null;
   coverageSlot.current = null;
   scanSlot.current = null;
+  interferenceSlot.current = null;
 }
 
 // ─── Global summary (moved from QualityDashboard) ───────────────────────────
@@ -186,6 +197,222 @@ export function useAoiCoverage(current: boolean): AoiCoverageState {
   return { hasPolygon: !!polygon, coverage };
 }
 
+// ─── Interference risk (one hook for Resultados, KpiBar, historial, sensibilidad 3D and the viewer) ───
+
+/**
+ * Riesgo de interferencia vigente. `scope: "anchor"`: la entrada seleccionada contra las demás del historial del
+ * mismo terreno; `scope: "all"`: solo los pares de la selección. Los índices de `assessment.pairs` apuntan a
+ * `labels`, `colors`, `keys` y `positions`, que salen del snapshot publicado (nunca de `radarPosition`).
+ */
+export interface InterferenceView {
+  scope: "anchor" | "all";
+  /** Radares frente a los que se compara: todos menos el ancla (anchor) o menos uno (all). */
+  others: number;
+  /** Índice del ancla en `labels`; null en alcance `all`. */
+  anchor: number | null;
+  /** `Radar n` de cada radar de la llamada. */
+  labels: string[];
+  colors: string[];
+  /** `analysisId` de cada radar (o su sustituto cuando una entrada no tiene snapshot). */
+  keys: string[];
+  positions: Readonly<Point3D>[];
+  assessment: InterferenceAssessment;
+}
+
+interface InterferenceSource {
+  key: string;
+  label: string;
+  color: string;
+  input: InterferenceRadarInput;
+}
+
+function sourceOf(
+  key: string,
+  label: string,
+  color: string,
+  position: Readonly<Point3D>,
+  beam: AnalysisRadarBeam | null,
+  result: LOSResponse | null | undefined,
+): InterferenceSource {
+  return { key, label, color, input: { key, position, beam, cellStates: result?.cell_states ?? null } };
+}
+
+function entryOnTerrain(entry: HistoryEntry, key: AnalysisSnapshot["terrainKey"]): boolean {
+  return entry.terrain_id === key.terrain_id && entry.terrain_epoch === key.epoch;
+}
+
+function historySource(entry: HistoryEntry, index: number): InterferenceSource {
+  const radar = entry.snapshot?.radars[0];
+  const identity = entryIdentity(entry);
+  const key = entry.snapshot?.analysisId ?? `${entry.radarId}-${entry.timestamp}-${index}`;
+  const label = `Radar ${identity?.number ?? index + 1}`;
+  const color = identity?.color ?? radarMarkerColor(index);
+  return sourceOf(key, label, color, radar?.position ?? entry.position, radar?.beam ?? null, entry.result);
+}
+
+function isAnchorEntry(entry: HistoryEntry, snapshot: AnalysisSnapshot, losResult: LOSResponse | null): boolean {
+  if (entry.snapshot === snapshot) return true;
+  const id = snapshot.analysisId;
+  if (id !== null && entry.snapshot?.analysisId === id) return true;
+  return losResult !== null && entry.result === losResult;
+}
+
+/** Una entrada seleccionada: ella y las demás del historial del mismo terreno, en el orden del historial. */
+function anchorSources(
+  history: readonly HistoryEntry[],
+  snapshot: AnalysisSnapshot,
+  losResult: LOSResponse | null,
+): { sources: InterferenceSource[]; anchor: number } {
+  const sources: InterferenceSource[] = [];
+  let anchor = -1;
+  history.forEach((entry, index) => {
+    if (!entryOnTerrain(entry, snapshot.terrainKey)) return;
+    if (anchor < 0 && isAnchorEntry(entry, snapshot, losResult)) anchor = sources.length;
+    sources.push(historySource(entry, index));
+  });
+  if (anchor >= 0) return { sources, anchor };
+  // La entrada ancla ya no está en el historial: se compara igual, desde su snapshot.
+  const radar = snapshot.radars[0]!;
+  const key = snapshot.analysisId ?? radar.radarId;
+  const label = radarLabel(snapshot, 0);
+  const color = radarColor(snapshot, 0, radarMarkerColor(0));
+  const own = sourceOf(key, label, color, radar.position, radar.beam ?? null, losResult);
+  return { sources: [own, ...sources], anchor: 0 };
+}
+
+/** Dos o más seleccionadas: los radares del snapshot activo con sus LOS individuales. */
+function selectionSources(
+  snapshot: AnalysisSnapshot,
+  results: readonly (LOSResponse | null)[],
+): InterferenceSource[] {
+  return snapshot.radars.map((radar, index) => sourceOf(
+    snapshot.sourceAnalysisIds[index] ?? `${radar.radarId}-${index}`,
+    radarLabel(snapshot, index),
+    radarColor(snapshot, index, radarMarkerColor(index)),
+    radar.position,
+    radar.beam ?? null,
+    results[index],
+  ));
+}
+
+function interferenceDeps(
+  grid: unknown,
+  metadata: unknown,
+  anchor: number | null,
+  sources: readonly InterferenceSource[],
+): unknown[] {
+  const looks = sources.map((source) => `${source.label}|${source.color}`).join(";");
+  const deps: unknown[] = [grid, metadata, anchor, looks];
+  for (const { input } of sources) deps.push(input.key, input.position, input.beam, input.cellStates);
+  return deps;
+}
+
+function useInterferenceView(summary: QualitySummary | null, guarded: boolean): InterferenceView | null {
+  const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
+  const losResult = useAnalysisStore((s) => s.losResult);
+  const unifiedLos = useAnalysisStore((s) => s.unifiedLos);
+  const history = useAnalysisStore((s) => s.history);
+  const deployedRadars = useAnalysisStore((s) => s.deployedRadars);
+  const grid = useTerrainStore((s) => s.grid);
+  const metadata = useTerrainStore((s) => s.metadata);
+  const terrainKey = useTerrainStore((s) => s.terrainKey);
+  if (!summary || guarded || !activeSnapshot || !grid || !metadata ||
+      !sameTerrain(terrainKey, activeSnapshot.terrainKey) || activeSnapshot.radars.length === 0) {
+    interferenceSlot.current = null;
+    return null;
+  }
+  const single = activeSnapshot.radars.length === 1;
+  const anchored = single ? anchorSources(history, activeSnapshot, losResult) : null;
+  const sources = anchored
+    ? anchored.sources
+    : selectionSources(
+      activeSnapshot,
+      individualResultsFor(activeSnapshot, { losResult, unifiedLos, history, deployedRadars }),
+    );
+  if (sources.length < 2) {
+    interferenceSlot.current = null;
+    return null;
+  }
+  const anchor = anchored ? anchored.anchor : null;
+  return cached(interferenceSlot, interferenceDeps(grid, metadata, anchor, sources), (): InterferenceView => {
+    const bounds = { min_x: metadata.bounds.min_x, min_y: metadata.bounds.min_y };
+    const terrain = { grid, bounds, resolution: metadata.resolution };
+    const scope = anchor === null ? { kind: "all" as const } : { kind: "anchor" as const, index: anchor };
+    return {
+      scope: anchor === null ? "all" : "anchor",
+      others: sources.length - 1,
+      anchor,
+      labels: sources.map((source) => source.label),
+      colors: sources.map((source) => source.color),
+      keys: sources.map((source) => source.key),
+      positions: sources.map((source) => source.input.position),
+      assessment: assessInterference(sources.map((source) => source.input), terrain, scope),
+    };
+  });
+}
+
+/** Riesgo de interferencia vigente, o null si no hay nada que avisar (guardas, terreno distinto, un solo radar). */
+export function useInterferenceRisk(): InterferenceView | null {
+  const { summary, guarded } = useGlobalSummary();
+  return useInterferenceView(summary, guarded);
+}
+
+// ─── Texts of the interference risk (everything composed from utils/interferenceText) ───
+
+export const INTERFERENCE_TITLE = "Riesgo de interferencia";
+export const INTERFERENCE_MODEL_NOTE =
+  "Estimación geométrica: banda, línea de vista entre antenas, sector y pared compartida. " +
+  "No calcula potencia ni probabilidad.";
+export const INTERFERENCE_ANCHOR_NOTE =
+  "El historial puede mezclar posiciones descartadas con equipos que operarán juntos. " +
+  "Para ver solo los pares de la red, selecciona esos radares.";
+
+/** El ancla va primero en alcance `anchor` (puede ser `a` o `b`); en `all`, el orden del par. */
+export function interferencePairOrder(view: InterferenceView, pair: InterferencePair): [number, number] {
+  return view.anchor === pair.b ? [pair.b, pair.a] : [pair.a, pair.b];
+}
+
+export function interferencePairName(view: InterferenceView, pair: InterferencePair): string {
+  const [first, second] = interferencePairOrder(view, pair);
+  return `${view.labels[first]} – ${view.labels[second]}`;
+}
+
+export function interferencePairReason(view: InterferenceView, pair: InterferencePair): string {
+  return interferenceReasonText(pair, view.labels[pair.a] ?? "", view.labels[pair.b] ?? "", ".");
+}
+
+/** `Riesgo alto · Radar 3 – Radar 1 · 804 m` (peor par, tras «Riesgo de interferencia:»). */
+export function interferenceWorstText(view: InterferenceView, pair: InterferencePair): string {
+  const level = interferenceLevelLabel(pair.level);
+  return `${level} · ${interferencePairName(view, pair)} · ${formatInterferenceDistance(pair.distanceM)}`;
+}
+
+/** `Radar 2 – Radar 1 · Riesgo bajo · 655 m` (una línea por par). */
+export function interferencePairLine(view: InterferenceView, pair: InterferencePair): string {
+  const level = interferenceLevelLabel(pair.level);
+  return `${interferencePairName(view, pair)} · ${level} · ${formatInterferenceDistance(pair.distanceM)}`;
+}
+
+export function interferenceScopeLine(view: InterferenceView): string {
+  return interferenceScopeText({
+    scope: view.scope,
+    radars: view.labels.length,
+    pairs: view.assessment.pairs.length,
+    omittedSamePosition: view.assessment.omittedSamePosition,
+  });
+}
+
+/** Primera línea de Resultados; null si no hay un solo par evaluado (solo omitidos). */
+export function interferenceHeadline(view: InterferenceView): string | null {
+  const worst = view.assessment.pairs[0];
+  return worst ? `${INTERFERENCE_TITLE}: ${interferenceWorstText(view, worst)}` : null;
+}
+
+export function interferenceWorstLabel(view: InterferenceView): string | null {
+  const level = worstInterferenceLevel(view.assessment.pairs);
+  return level === null ? null : interferenceLevelLabel(level);
+}
+
 // ─── Combined source for the KPI bar and the results section ────────────────
 
 export interface GlobalQuality {
@@ -199,6 +426,8 @@ export interface GlobalQuality {
   /** Viewer marker colors of the radars in the active union (snapshot order). */
   radarColors: string[];
   radarLabels: string[];
+  /** Riesgo de interferencia vigente (D2/D3), o null. */
+  interference: InterferenceView | null;
 }
 
 export function useGlobalQuality(): GlobalQuality {
@@ -214,6 +443,7 @@ export function useGlobalQuality(): GlobalQuality {
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const areaKey = useAoiStore((s) => s.terrainKey);
   const activeMask = useActiveAoiMask(!!summary && !guarded);
+  const interference = useInterferenceView(summary, guarded);
   let scan: ScanTimeSummary | null = null;
   if (summary && !guarded && activeSnapshot && metadata && sameTerrain(terrainKey, activeSnapshot.terrainKey)) {
     const mask = sameTerrain(areaKey, activeSnapshot.terrainKey) ? activeMask : null;
@@ -235,5 +465,5 @@ export function useGlobalQuality(): GlobalQuality {
     () => (coverage ? { usefulPct: coverage.usefulPct, visiblePct: coverage.visiblePct, cellCount: coverage.aoiCellCount } : null),
     [coverage],
   );
-  return { summary, guarded, metric, visibility, completeness, aoi, scan, radarColors, radarLabels };
+  return { summary, guarded, metric, visibility, completeness, aoi, scan, radarColors, radarLabels, interference };
 }
