@@ -732,6 +732,117 @@ describe("caché por par (D20)", () => {
   });
 });
 
+describe("haz o banda no válidos: sin datos, nunca un nivel falso (revisión de A1: beta-1, beta-2, beta-5)", () => {
+  const a = at(10, 10);
+  const b = at(30, 10);
+
+  function malformed(radarBeam: Partial<AnalysisRadarBeam>): AnalysisRadarBeam {
+    return { ...beam("X", null), ...radarBeam };
+  }
+
+  it("beta-1: límites de elevación no finitos o mín > máx dan sin-datos / sin-parametros, no alto", () => {
+    const invalid = [
+      malformed({ elevationMinDeg: Number.NaN, elevationMaxDeg: Number.NaN }),
+      malformed({ elevationMinDeg: Number.NaN }),
+      malformed({ elevationMaxDeg: Number.NaN }),
+      malformed({ elevationMinDeg: -Infinity }),
+      malformed({ elevationMaxDeg: Infinity }),
+      malformed({ elevationMinDeg: 30, elevationMaxDeg: -30 }),
+    ];
+    for (const bad of invalid) {
+      for (const [beamA, beamB] of [[bad, bad], [bad, FACING_WEST], [FACING_EAST, bad]] as const) {
+        const pair = onlyPair([radar("a", a, beamA), radar("b", b, beamB)], flatTerrain());
+        expect(pair.level, JSON.stringify(bad)).toBe("sin-datos");
+        expect(pair.reason).toEqual({ kind: "sin-parametros" });
+      }
+    }
+  });
+
+  it("beta-1: un extremo del sector no finito (o un sector que no es un par) da sin-datos / sin-parametros", () => {
+    const sectors: unknown[] = [
+      [Number.NaN, Number.NaN], [Number.NaN, 100], [100, Number.NaN], [-Infinity, 100], [100, Infinity],
+      [Infinity, -Infinity], undefined, 90,
+    ];
+    for (const sector of sectors) {
+      const bad = malformed({ azimuthRangeDeg: sector as AnalysisRadarBeam["azimuthRangeDeg"] });
+      const pair = onlyPair([radar("a", a, bad), radar("b", b, FACING_WEST)], flatTerrain());
+      expect(pair.level, JSON.stringify(sector)).toBe("sin-datos");
+      expect(pair.reason).toEqual({ kind: "sin-parametros" });
+      const mirrored = onlyPair([radar("a", a, FACING_EAST), radar("b", b, bad)], flatTerrain());
+      expect(mirrored.reason).toEqual({ kind: "sin-parametros" });
+    }
+  });
+
+  it("beta-1: un haz con límites válidos no se rechaza: sector que cruza ±180°, mín = máx y sin sector", () => {
+    const crossing = malformed({ azimuthRangeDeg: [150, -150] });
+    expect(onlyPair([radar("a", a, crossing), radar("b", b, crossing)], flatTerrain()).level).toBe("bajo");
+    const flatBeam = malformed({ elevationMinDeg: 0, elevationMaxDeg: 0 });
+    expect(onlyPair([radar("a", a, flatBeam), radar("b", b, flatBeam)], flatTerrain()).level).toBe("alto");
+    expect(onlyPair([radar("a", a, beam("X", null)), radar("b", b, beam("X", null))], flatTerrain()).level)
+      .toBe("alto");
+  });
+
+  it("beta-1: el haz no válido va después de «sin haz» y de la posición, y antes de la banda", () => {
+    const bad = malformed({ elevationMinDeg: Number.NaN, band: "Ku" });
+    const nanA = { ...a, x: Number.NaN };
+    const nanPosition = onlyPair([radar("a", nanA, bad), radar("b", b, FACING_WEST)], flatTerrain());
+    expect(nanPosition.reason).toEqual({ kind: "fuera-del-terreno", which: "a" });
+    const bothBad = onlyPair([radar("a", a, bad), radar("b", b, null)], flatTerrain());
+    expect(bothBad.reason).toEqual({ kind: "sin-parametros" });
+    const otherBand = onlyPair([radar("a", a, bad), radar("b", b, FACING_WEST)], flatTerrain());
+    expect(otherBand.reason).toEqual({ kind: "sin-parametros" });
+    expect(otherBand.bandA).toBe("Ku");
+    expect(otherBand.bandB).toBe("X");
+  });
+
+  it("beta-2: una banda fuera del tipo cuenta como sin especificar, también en bandA y bandB del par", () => {
+    for (const value of ["", "x", "KU", "ku", " X", "S", "__proto__", "constructor", 0, true]) {
+      const odd = beam(value as unknown as RadarBand, [-135, -45]);
+      const first = onlyPair([radar("a", a, FACING_EAST), radar("b", b, odd)], flatTerrain());
+      expect(first.level, JSON.stringify(value)).toBe("sin-datos");
+      expect(first.reason).toEqual({ kind: "banda-sin-especificar", which: "b" });
+      expect([first.bandA, first.bandB]).toEqual(["X", null]);
+      const second = onlyPair([radar("a", a, odd), radar("b", b, FACING_WEST)], flatTerrain());
+      expect(second.reason).toEqual({ kind: "banda-sin-especificar", which: "a" });
+      expect([second.bandA, second.bandB]).toEqual([null, "X"]);
+    }
+  });
+
+  it("beta-2: dos bandas iguales fuera del tipo no son «misma banda»: sin-datos con ambos, nunca alto", () => {
+    const odd = beam("" as unknown as RadarBand, null);
+    const pair = onlyPair([radar("a", a, odd), radar("b", b, odd)], flatTerrain());
+    expect(pair.level).toBe("sin-datos");
+    expect(pair.reason).toEqual({ kind: "banda-sin-especificar", which: "ambos" });
+    expect([pair.bandA, pair.bandB]).toEqual([null, null]);
+  });
+
+  it("beta-2: las tres bandas del tipo, con su comparación literal, siguen igual", () => {
+    for (const band of ["X", "Ku", "otra"] as const) {
+      const pair = onlyPair([radar("a", a, beam(band, null)), radar("b", b, beam("Ku", null))], flatTerrain());
+      expect([pair.bandA, pair.bandB]).toEqual([band, "Ku"]);
+    }
+  });
+
+  it("beta-2: una banda ausente (undefined) sigue siendo sin especificar", () => {
+    const withoutBand = { azimuthRangeDeg: null, elevationMinDeg: -30, elevationMaxDeg: 30 };
+    const missing = withoutBand as unknown as AnalysisRadarBeam;
+    const pair = onlyPair([radar("a", a, FACING_EAST), radar("b", b, missing)], flatTerrain());
+    expect(pair.reason).toEqual({ kind: "banda-sin-especificar", which: "b" });
+    expect(pair.bandB).toBeNull();
+  });
+
+  it("beta-5: beam undefined (snapshot legado sin «?? null») es sin-parametros, como null", () => {
+    const legacy = { key: "a", position: a, beam: undefined, cellStates: null } as unknown as InterferenceRadarInput;
+    const first = onlyPair([legacy, radar("b", b, FACING_WEST)], flatTerrain());
+    expect(first.level).toBe("sin-datos");
+    expect(first.reason).toEqual({ kind: "sin-parametros" });
+    const both = onlyPair([legacy, { ...legacy, key: "b", position: b }], flatTerrain());
+    expect(both.reason).toEqual({ kind: "sin-parametros" });
+    const reversed = onlyPair([radar("a", a, FACING_EAST), { ...legacy, key: "b", position: b }], flatTerrain());
+    expect(reversed.reason).toEqual({ kind: "sin-parametros" });
+  });
+});
+
 describe("pureza del módulo (el Worker podría importarlo)", () => {
   async function importsOf(file: string): Promise<string[]> {
     const fsName = "node:fs";

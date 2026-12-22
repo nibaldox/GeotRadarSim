@@ -295,6 +295,24 @@ function levelFromGeometry(
   return { ...context, level: sharedCells >= 1 ? "bajo" : "sin-riesgo", reason };
 }
 
+/** Comparación literal con las tres bandas del tipo; cualquier otro valor cuenta como sin especificar. */
+function normalizedBand(radarBeam: AnalysisRadarBeam | null | undefined): RadarBand | null {
+  const band = radarBeam?.band;
+  return band === "X" || band === "Ku" || band === "otra" ? band : null;
+}
+
+function isFiniteSector(range: AnalysisRadarBeam["azimuthRangeDeg"]): boolean {
+  if (range === null) return true;
+  return Array.isArray(range) && range.length === 2 && Number.isFinite(range[0]) && Number.isFinite(range[1]);
+}
+
+/** Elevación finita y ordenada; sector null (360°) o con los dos extremos finitos (inicio > fin vale). */
+function isUsableBeam(radarBeam: AnalysisRadarBeam): boolean {
+  const { elevationMinDeg, elevationMaxDeg } = radarBeam;
+  if (!Number.isFinite(elevationMinDeg) || !Number.isFinite(elevationMaxDeg)) return false;
+  return elevationMinDeg <= elevationMaxDeg && isFiniteSector(radarBeam.azimuthRangeDeg);
+}
+
 /** Algoritmo por par; null cuando el par se omite por misma posición horizontal (D22). */
 function assessPair(
   radars: readonly InterferenceRadarInput[],
@@ -306,8 +324,8 @@ function assessPair(
   const radarB = radars[b]!;
   const beamA = radarA.beam;
   const beamB = radarB.beam;
-  const bandA = beamA?.band ?? null;
-  const bandB = beamB?.band ?? null;
+  const bandA = normalizedBand(beamA);
+  const bandB = normalizedBand(beamB);
   const positionA = radarA.position;
   const positionB = radarB.position;
   const context: PairContext = { a, b, bandA, bandB, distanceM: distanceBetween(positionA, positionB) };
@@ -319,8 +337,9 @@ function assessPair(
   }
   // 2. Misma posición horizontal: no es un par (D22).
   if (isSameHorizontalPosition(positionA, positionB)) return null;
-  // 3. Sin parámetros del haz.
-  if (beamA === null || beamB === null) return noData(context, { kind: "sin-parametros" });
+  // 3. Sin parámetros del haz, o con un haz que no se puede evaluar (ni apuntar ni descartar).
+  if (beamA == null || beamB == null) return noData(context, { kind: "sin-parametros" });
+  if (!isUsableBeam(beamA) || !isUsableBeam(beamB)) return noData(context, { kind: "sin-parametros" });
   // 4. Bandas.
   if (bandA === null || bandB === null) {
     return noData(context, { kind: "banda-sin-especificar", which: bandWhich(bandA, bandB) });
