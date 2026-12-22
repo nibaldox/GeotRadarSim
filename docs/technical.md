@@ -15,6 +15,7 @@ GeotRadarSim is a geometric terrain-analysis aid, not a validated radar or radio
 - [LOS metrics](#los-metrics)
 - [Geometric quality layers (geometric-v2)](#geometric-quality-layers-geometric-v2)
 - [Area to monitor and placement suggestion](#area-to-monitor-and-placement-suggestion)
+- [Interference risk between radars](#interference-risk-between-radars)
 - [Radar plan by pit periods](#radar-plan-by-pit-periods)
 - [Exports](#exports)
 - [Bundled radar profiles](#bundled-radar-profiles)
@@ -158,6 +159,69 @@ propagation model or validated radar quality.
     (`1 − 1/e`); there is no such guarantee for projection. The default time budget is 90 seconds and the calculation
     can be stopped with **Detener**. A result is discarded if the terrain, the band policy or the area changes.
 
+## Interference risk between radars
+
+With history entries on the same terrain, the app evaluates every relevant radar pair and shows a per-pair
+**Riesgo de interferencia** (interference risk) warning with a level, the reason and the 3D distance between antennas
+(whole metres in the interface). It is a geometric estimate: the frequency band, the straight line of sight between the
+two antennas (traced with the same ray traversal as the LOS), each radar's effective azimuth sector and elevation
+limits, and the terrain wall both radars see (the `VISIBLE` cells common to their individual LOS results, converted to
+hectares). It does **not** calculate received power, interference probability or measurement error, and no distance
+threshold turns a pair into a level.
+
+Levels, as labelled in the interface:
+
+| Level (label) | Condition |
+|---|---|
+| **Riesgo alto** | Same band, antennas in line of sight, each radar pointing at the other. |
+| **Riesgo medio** | Same band, antennas in line of sight, only one pointing at the other. |
+| **Riesgo bajo** | Same band: antennas in line of sight without pointing at each other, or terrain between the antennas and at least one shared visible cell (the reason states the shared hectares). |
+| **Sin riesgo identificado** | Different bands, or same band with terrain between the antennas and no shared visible cell. It does not guarantee the absence of interference. |
+| **Sin datos** | A band is missing, the analysis predates this version, an antenna is outside the terrain or below it, or the line between the antennas crosses grid holes. |
+
+Two radars at the same exact horizontal position (X/Y, regardless of elevation) are not compared; they are counted as
+«k en la misma posición, sin comparar» in the scope line.
+
+Comparison scope:
+
+- With a single selected analysis, that analysis against every other history entry of the same terrain, selected or not —
+  including positions published by **Sugerir ubicación** and discarded ones. The scope line reads «Frente a las otras N
+  entradas del historial, seleccionadas o no».
+- With two or more selected analyses, only the pairs among the selected ones («Entre los N radares seleccionados (P
+  pares)»): the network that will operate together.
+- Pairs are ordered worst first: **alto**, **medio**, **bajo**, **Sin datos**, **Sin riesgo identificado**; within
+  **alto** and **medio** by ascending distance, within **bajo** by descending shared area.
+
+Surfaces:
+
+- **Resultados** shows the worst pair with the scope line and its reason; a button expands the remaining pairs.
+- The figures bar adds an **Interferencia** item with the worst level.
+- Each history entry's detail shows its worst pair against the rest of the history.
+- With two or more selected analyses, the 3D sensitivity panel names the worst pair under **Calcular mapa de
+  sensibilidad**.
+- The viewer draws one line per pair with risk: solid for **alto**, dashed for **medio**, dotted for **bajo**, with a
+  **Riesgo de interferencia** row in the legend while lines are drawn. The line respects depth, so in **Riesgo bajo** the
+  terrain can hide it entirely.
+- The meeting report adds a **Riesgo de interferencia** block to the «Cobertura consolidada» page (one line per pair;
+  what does not fit is counted in a summary line, never dropped silently) and a limitation paragraph in the annex. The
+  technical PDF and the **Plan** tab do not carry it.
+- The CSV adds the interference rows described in [Exports](#exports).
+
+Bands of the bundled profiles — taken from publications and datasheets (an FCC filing for SSR-FX, SANIRE 2022, JISDM
+2019 and the CHCNAV PS-2000 datasheet, which states no exact frequency), not validated specifications:
+
+| Profile | Band |
+|---|---|
+| GroundProbe SSR-FX | X |
+| Reutech MSR | X |
+| IBIS-ArcSAR360 | Ku |
+| CHCNAV PS-2000 | Ku |
+
+Custom profiles accept an optional **Banda** (**Sin especificar**, **X**, **Ku**, **Otra**). The band is frozen with
+each analysis; profiles saved before this field existed have none, and because profiles cannot be edited, giving one a
+band means creating it again. A typed elevation (Cota) should include the antenna height; a click places the radar 2 m
+above the sampled surface. The coverage, quality and sensitivity figures do not change.
+
 ## Radar plan by pit periods
 
 The **Plan** tab of the console plans where each radar goes as the pit is excavated. A **period**
@@ -247,6 +311,14 @@ date; the time axis is to scale when every period has a date and evenly spaced o
 ## Exports
 
 The meeting report includes scan time per radar and for the network and states whether the arc covers the monitoring area or everything visible, according to the effective calculation scope; CSV metadata rows include the frozen time, origin, factory sweep, wall arc, wall seconds and scope, plus network seconds for multiple radars. An analysis with no frozen scan time adds no scan rows. The technical PDF is unchanged.
+
+With two or more selected radars, the CSV gains an interference block after the scan rows and before the visibility
+percentage line: a `# Riesgo de interferencia` comment (an estimate without power or probability), the evaluated pair
+count, the pairs omitted by same position, the worst level and one row per pair with the columns `n`, `radar A`,
+`radar B`, `nivel`, `distancia m`, `banda A`, `banda B`, `línea de vista`, `A apunta a B`, `B apunta a A`,
+`pared compartida ha` and `motivo` (the distance with one decimal and the hectares with four). The meeting report adds
+the interference block to its «Cobertura consolidada» page. With a single radar, or without a verified interference
+context, both exports keep their previous bytes.
 
 The footer of the **Análisis** tab holds the exports (the **Plan** tab has its own footer, described above). All of
 them use the active compatible analysis.

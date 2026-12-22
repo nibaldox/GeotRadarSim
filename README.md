@@ -52,6 +52,10 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 - **Placement suggestion.** «Sugerir ubicación» (suggest location) proposes 1–4 radar positions and checks each one
   with the full line-of-sight calculation.
 - **Several radars.** Combine analyses from the history to see the joint coverage.
+- **Interference risk between radars.** A «Riesgo de interferencia» warning per radar pair, with a level, the reason and
+  the distance between antennas: a geometric estimate from the band, the line of sight between antennas, each radar's
+  sector and the wall both see. It shows in **Resultados**, the figures bar, the history, the viewer (one line per pair)
+  and the meeting report and CSV; it calculates neither power nor probability.
 - **Radar plan by pit periods.** Compares up to ten topographies of the pit and shows, for each radar and period, whether
   its position is still usable: it flags positions that get mined, covered by fill or left without data, and suggests
   relocations. It adds the network's useful coverage per period and produces a «Plan de monitoreo» (monitoring plan) PDF
@@ -137,6 +141,8 @@ bands, CSV columns and grid limits are described in the [technical reference](do
 ## What it is not
 
 - Not an RF model: no propagation, attenuation, SNR, detection probability or radar resolution.
+- Not an interference model: the «Riesgo de interferencia» warning compares radar pairs geometrically (band, line of
+  sight between antennas, sector and shared wall) and does not calculate received power or interference probability.
 - The bundled radar profiles are editable software defaults, not manufacturer specifications.
 - Results depend on the input topography and the grid resolution.
 - Coordinates use the terrain's own frame; the app does not store a datum or zone.

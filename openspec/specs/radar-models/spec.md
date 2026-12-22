@@ -80,6 +80,26 @@ The system SHALL freeze the effective scan time and factory sweep with each anal
 - AND parallel radars take the time of the slowest radar
 - AND a wall arc wider than the factory sweep can take longer than the configured time
 
+### Requirement: Radar Band
+
+The system SHALL carry a frequency band per radar profile for the interference risk comparison and SHALL freeze it with
+each analysis. The bundled profiles GroundProbe SSR-FX and Reutech MSR use band X, and IBIS-ArcSAR360 and CHCNAV PS-2000
+use band Ku; these bands come from publications and datasheets and are not validated specifications. Custom profiles
+accept an optional band; a profile saved before the field existed stays without one, and because profiles cannot be
+edited, giving one a band means creating it again. A missing band MUST produce a «Sin datos» pair, never a level.
+
+#### Scenario: Bundled profile bands
+
+- GIVEN the four bundled profiles
+- WHEN an analysis starts
+- THEN the analysis freezes band X for GroundProbe SSR-FX and Reutech MSR and band Ku for IBIS-ArcSAR360 and CHCNAV PS-2000
+
+#### Scenario: Custom profile without band
+
+- GIVEN a custom profile saved without a band, or saved before the field existed
+- WHEN the radar is compared against another radar
+- THEN the pair is labelled «Sin datos» with the reason that the band is not specified
+
 ### Requirement: Model Parameter Extensibility
 
 The system SHOULD allow adding new radar models via configuration without code changes.

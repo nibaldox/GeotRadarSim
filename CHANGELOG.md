@@ -20,6 +20,26 @@ have a version tag yet.
   the time to scan the wall from the visible azimuth arc; with several radars scanning at once, the slowest one sets the
   network's time. It shows in the figures bar above the viewer, in the history, in **Resultados** (results), in the
   meeting report and in the CSV.
+- **Interference risk between radars.** With analyses of the same terrain, the app compares radar pairs and shows a
+  «Riesgo de interferencia» (interference risk) warning per pair, with a level, the reason and the distance between
+  antennas. It is a geometric estimate — frequency band, line of sight between antennas, azimuth sector and the terrain
+  wall both radars see — not a power or probability calculation:
+  - **Riesgo alto**: same band, the antennas see each other and each radar points at the other; **Riesgo medio**: only one
+    points; **Riesgo bajo**: they see each other without pointing at each other, or terrain stands between the antennas
+    and both see part of the same wall; **Sin riesgo identificado** (different bands, or a blocked view with no shared
+    wall) does not guarantee the absence of interference; **Sin datos** reports a missing band, an analysis from before
+    this version, an antenna outside or below the terrain, or a line that crosses holes.
+  - With one selected analysis, it is compared against every other history entry of the same terrain, selected or not
+    (including positions published by «Sugerir ubicación»); with two or more selected, only the pairs among the selected
+    ones.
+  - It appears in **Resultados**, the figures bar, the history detail, the 3D sensitivity panel and the viewer (one line
+    per pair, with a row in the legend while lines are drawn), and in the meeting report and the CSV. The technical PDF
+    and the **Plan** tab do not carry it.
+  - The four bundled profiles carry a band (X or Ku) taken from publications and datasheets, not validated
+    specifications; custom profiles accept an optional «Banda», and profiles saved before this field existed stay without
+    one.
+  - The CSV adds the interference rows only with two or more radars; the coverage, quality and sensitivity figures do not
+    change.
 - **Stable identity for each analysis.** An analysis keeps its name and colour (**R 3**, for example) in the history, the
   viewer, **Resultados**, the report and the CSV.
 - **Radar plan by pit periods.** In the **Plan** tab, compare up to 10 topographies of the same pit:

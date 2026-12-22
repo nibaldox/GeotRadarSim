@@ -50,11 +50,11 @@ If either azimuth center or aperture is entered, an omitted center defaults to 0
 
 ### Custom radar profiles
 
-Click **Radar personalizado** below the model selector to define your own profile: a name (unique, up to 40 characters), an optional manufacturer, minimum/maximum range in metres (up to 100 000 m), minimum/maximum elevation in degrees (−90° to +90°), and the coverage, either **360°** or **Sector** centred on 0° with an aperture of 1°–359°. **Guardar** validates the values, adds the profile at the end of the selector under **Personalizados** and selects it; **Cancelar** discards the form. Custom profiles work like the bundled ones in LOS, the radar network and the exports, and their values are yours, not manufacturer data.
+Click **Radar personalizado** below the model selector to define your own profile: a name (unique, up to 40 characters), an optional manufacturer, an optional **Banda** (band: **Sin especificar**, **X**, **Ku** or **Otra**), minimum/maximum range in metres (up to 100 000 m), minimum/maximum elevation in degrees (−90° to +90°), and the coverage, either **360°** or **Sector** centred on 0° with an aperture of 1°–359°. **Guardar** validates the values, adds the profile at the end of the selector under **Personalizados** and selects it; **Cancelar** discards the form. Custom profiles work like the bundled ones in LOS, the radar network and the exports, and their values are yours, not manufacturer data.
 
 Profiles are stored only in this browser's local storage (up to 20); nothing is uploaded, and they do not follow you to another browser or device. Clearing the site data removes them. To delete one, select it and click **Eliminar perfil**; a profile used by a placed radar cannot be deleted until that radar is removed. Earlier history entries are kept; the analysis freezes the scan time and factory sweep as well as the profile id, so the scan figure remains available even if the profile is deleted. When you reactivate one whose profile was deleted, **Resultados** notes that the profile no longer exists; model-dependent figures other than the frozen scan data can show no data, and re-running it reports that the radar model was not found. A profile deleted in another tab disappears from the selector here too. To edit a profile, delete it and create it again.
 
-Custom profiles also accept a scan time in minutes; profiles saved before this field existed load with 4 min.
+Custom profiles also accept a scan time in minutes; profiles saved before this field existed load with 4 min. They also accept the optional **Banda**; profiles saved before this field existed load with **Sin especificar**, and because a profile cannot be edited, giving one a band means creating it again.
 
 Names and manufacturers must contain at least one letter or digit and cannot include control, invisible-formatting or line-separator characters. The three PDFs (the technical report, the meeting report and the plan PDF) use a Latin-1 font, so characters outside that range (for example, many non-Latin scripts, emoji or symbols) print in them as an ASCII equivalent ("≥" as ">=") or as "?", even though they display unchanged in the app.
 
@@ -109,6 +109,28 @@ The quality summary (global panel and per-entry history cards) reports **useful 
 2. In **History**, select the entries to include. Their states are combined on the same terrain grid; for finite terrain samples, a cell is `VISIBLE` if at least one selected individual analysis marks it `VISIBLE`.
 3. The merged coverage overlay and metrics update from the selected per-cell results. This is a geometric union; it does not add or combine radar signals.
 4. The merged quality layers combine the individual values per cell: surface incidence takes the maximum individual finite value and movement projection uses the RMS across contributing analyses. Missing values are excluded, not counted as zeros.
+
+---
+
+## Interference risk between radars (optional)
+
+With analyses in the **History** of the same terrain, the app compares radar pairs and shows a **Riesgo de interferencia** (interference risk) warning per pair, with a level, the reason and the distance between the antennas. It is a geometric estimate from the frequency band, the line of sight between the two antennas, each radar's azimuth sector and elevation limits, and the terrain wall both radars see. It does **not** calculate received power, interference probability or measurement error.
+
+The levels, as the app labels them:
+
+| Level | Meaning |
+|---|---|
+| **Riesgo alto** | Same band: the antennas see each other and each radar points at the other. |
+| **Riesgo medio** | Same band: the antennas see each other and only one points at the other. |
+| **Riesgo bajo** | Same band: they see each other without pointing at each other, or terrain stands between the antennas and both see part of the same wall. The terrain can hide the viewer line in this case. |
+| **Sin riesgo identificado** | Different bands, or same band with terrain between the antennas and no wall in common. This does not guarantee the absence of interference. |
+| **Sin datos** | A band is missing, the analysis is from before this version, an antenna is outside the terrain or below it, or the line between the antennas crosses holes. |
+
+What is compared: with one analysis selected, that analysis against every other history entry of the same terrain, selected or not — including positions published by **Sugerir ubicación** and discarded ones. With two or more selected analyses, only the pairs among the selected ones: the network that will operate together.
+
+Where it appears: **Resultados**, the figures bar, the history detail, the 3D sensitivity panel (with two or more), a line in the viewer — solid for **alto**, dashed for **medio**, dotted for **bajo**, with a **Riesgo de interferencia** row in the legend while lines are drawn — the meeting report and the CSV. The technical PDF and the **Plan** tab do not carry it.
+
+The bundled profiles carry a band taken from publications and datasheets (an FCC filing for SSR-FX, SANIRE 2022, JISDM 2019 and the CHCNAV PS-2000 datasheet, which states no exact frequency), not validated specifications: **X** for GroundProbe SSR-FX and Reutech MSR, **Ku** for IBIS-ArcSAR360 and CHCNAV PS-2000. Custom profiles take the **Banda** you saved. When you type the position, the elevation (Cota) should include the antenna height; a click on the terrain places the radar 2 m above the surface (Step 3). Coverage, quality and sensitivity figures do not change, and the CSV adds the interference rows only with two or more radars.
 
 ---
 

@@ -15,6 +15,7 @@ validado. **No** calcula ni mide SNR, potencia recibida, probabilidad de detecci
 - [Métricas de LOS](#métricas-de-los)
 - [Capas de calidad geométrica (geometric-v2)](#capas-de-calidad-geométrica-geometric-v2)
 - [Área a monitorear y sugerencia de ubicación](#área-a-monitorear-y-sugerencia-de-ubicación)
+- [Riesgo de interferencia entre radares](#riesgo-de-interferencia-entre-radares)
 - [Plan de radares por períodos del rajo](#plan-de-radares-por-períodos-del-rajo)
 - [Exportes](#exportes)
 - [Perfiles de radar incluidos](#perfiles-de-radar-incluidos)
@@ -157,6 +158,69 @@ modelo de propagación ni una calidad de radar validada.
     cálculo se puede detener con **Detener**. El resultado se descarta si cambia el terreno, la política de bandas o
     el área.
 
+## Riesgo de interferencia entre radares
+
+Con entradas del historial en el mismo terreno, la aplicación evalúa cada par de radares relevante y muestra un aviso
+**Riesgo de interferencia** por par, con nivel, motivo y distancia 3D entre antenas (metros enteros en la interfaz). Es
+una estimación geométrica: la banda de frecuencia, la línea de visión recta entre las dos antenas (trazada con el mismo
+recorrido de rayos del LOS), el sector de azimut efectivo y los límites de elevación de cada radar, y la pared del
+terreno que ambos ven (las celdas `VISIBLE` comunes a sus resultados individuales de LOS, convertidas a hectáreas).
+**No** calcula potencia recibida, probabilidad de interferencia ni error de medición, y ningún umbral de distancia
+convierte un par en un nivel.
+
+Niveles, con el rótulo de la interfaz:
+
+| Nivel (rótulo) | Condición |
+|---|---|
+| **Riesgo alto** | Misma banda, antenas en línea de vista y cada radar apuntando al otro. |
+| **Riesgo medio** | Misma banda, antenas en línea de vista y solo uno apuntando al otro. |
+| **Riesgo bajo** | Misma banda: se ven sin apuntarse, o hay terreno entre las antenas y al menos una celda visible en común (el motivo dice las hectáreas compartidas). |
+| **Sin riesgo identificado** | Bandas distintas, o misma banda con terreno entre las antenas y sin celda visible en común. No garantiza la ausencia de interferencia. |
+| **Sin datos** | Falta la banda, el análisis es anterior a esta versión, una antena está fuera del terreno o bajo él, o la línea entre las antenas cruza huecos de la grilla. |
+
+Dos radares en la misma posición horizontal exacta (X/Y, sin importar la cota) no se comparan; se cuentan como
+«k en la misma posición, sin comparar» en la línea de alcance.
+
+Alcance de la comparación:
+
+- Con un análisis seleccionado, ese contra cada otra entrada del historial del mismo terreno, seleccionada o no —
+  incluidas las posiciones publicadas por **Sugerir ubicación** y las descartadas. La línea de alcance dice «Frente a
+  las otras N entradas del historial, seleccionadas o no».
+- Con dos o más seleccionados, solo los pares entre los seleccionados («Entre los N radares seleccionados (P pares)»):
+  la red que operará junta.
+- Los pares se ordenan del peor al mejor: **alto**, **medio**, **bajo**, **Sin datos**, **Sin riesgo identificado**;
+  dentro de **alto** y **medio** por distancia creciente, dentro de **bajo** por área compartida decreciente.
+
+Dónde se ve:
+
+- **Resultados** muestra el peor par con la línea de alcance y su motivo; un botón despliega los pares restantes.
+- La barra de cifras suma un ítem **Interferencia** con el peor nivel.
+- El detalle de cada entrada del historial muestra su peor par contra el resto del historial.
+- Con dos o más seleccionados, el panel de sensibilidad 3D nombra el peor par bajo **Calcular mapa de sensibilidad**.
+- El visor dibuja una línea por par con riesgo: continua para **alto**, con guiones para **medio** y con puntos para
+  **bajo**, con una fila **Riesgo de interferencia** en la leyenda mientras haya líneas. La línea respeta la
+  profundidad, así que en **Riesgo bajo** el terreno puede taparla por completo.
+- El informe para reunión suma un bloque **Riesgo de interferencia** en la página «Cobertura consolidada» (una línea por
+  par; lo que no cabe se cuenta en una línea de resumen, nunca se descarta en silencio) y un párrafo de limitación en el
+  anexo. El PDF técnico y la pestaña **Plan** no lo llevan.
+- El CSV suma las filas de interferencia descritas en [Exportes](#exportes).
+
+Bandas de los perfiles incluidos — tomadas de publicaciones y fichas (una presentación ante la FCC del SSR-FX, SANIRE
+2022, JISDM 2019 y la ficha del CHCNAV PS-2000, que no da la frecuencia exacta), no especificaciones validadas:
+
+| Perfil | Banda |
+|---|---|
+| GroundProbe SSR-FX | X |
+| Reutech MSR | X |
+| IBIS-ArcSAR360 | Ku |
+| CHCNAV PS-2000 | Ku |
+
+Los perfiles personalizados aceptan una **Banda** opcional (**Sin especificar**, **X**, **Ku**, **Otra**). La banda se
+congela con cada análisis; los perfiles guardados antes de que existiera este campo no tienen ninguna y, como los
+perfiles no se pueden editar, darles una banda significa crearlos de nuevo. La cota escrita a mano debe incluir la
+altura de la antena; un clic ubica el radar 2 m sobre la superficie muestreada. Las cifras de cobertura, calidad y
+sensibilidad no cambian.
+
 ## Plan de radares por períodos del rajo
 
 La pestaña **Plan** de la consola planifica dónde va cada radar a medida que se excava el rajo. Un **período** es una
@@ -247,6 +311,14 @@ eje de tiempo va a escala cuando todos los períodos tienen fecha y con espaciad
 ## Exportes
 
 El informe para reunión incluye el tiempo por radar y de la red; indica si el arco corresponde al área a monitorear o a todo lo visible, según el alcance efectivo del cálculo. Las filas de metadatos del CSV incluyen tiempo congelado, origen, barrido de fábrica, arco de pared, segundos y alcance, además del tiempo de red con varios radares. Un análisis sin tiempo congelado no agrega filas de escaneo. El PDF técnico no cambia.
+
+Con dos o más radares seleccionados, el CSV suma un bloque de interferencia después de las filas de escaneo y antes de
+la línea de porcentaje de visibilidad: un comentario `# Riesgo de interferencia` (una estimación sin potencia ni
+probabilidad), la cantidad de pares evaluados, los pares omitidos por misma posición, el peor nivel y una fila por par
+con las columnas `n`, `radar A`, `radar B`, `nivel`, `distancia m`, `banda A`, `banda B`, `línea de vista`,
+`A apunta a B`, `B apunta a A`, `pared compartida ha` y `motivo` (la distancia con un decimal y las hectáreas con
+cuatro). El informe para reunión suma el bloque de interferencia en su página «Cobertura consolidada». Con un solo
+radar, o sin un contexto de interferencia verificado, los dos exportes conservan sus bytes de antes.
 
 Los exportes están al pie de la pestaña **Análisis** (la pestaña **Plan** tiene su propio pie, descrito arriba) y usan
 el análisis activo compatible.
