@@ -12,7 +12,8 @@
  * para comprobar la unicidad de nombre e id.
  */
 
-import type { RadarConfig } from "../types/api";
+import type { RadarBand, RadarConfig } from "../types/api";
+import { isValidRadarBand } from "../utils/radarBeam";
 import { DEFAULT_SCAN_TIME_MIN, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export const CUSTOM_RADARS_STORAGE_KEY = "geotradar-custom-radars-v1";
@@ -23,6 +24,7 @@ export const MAX_CUSTOM_RANGE_M = 100_000;
 /** Hard cap on the raw stored array: reads stop here and writes trim to it. */
 export const MAX_RAW_CUSTOM_RADAR_RECORDS = 200;
 export const CUSTOM_RADAR_NOT_FOUND_ERROR = "No se encontró el perfil personalizado.";
+const BAND_ERROR = "La banda no es válida.";
 const MAX_TEXT_LENGTH = 40;
 const MAX_SLUG_LENGTH = 20;
 const CUSTOM_ID_PATTERN = /^custom-[a-z0-9-]{1,40}$/;
@@ -45,6 +47,8 @@ export interface CustomRadarInput {
   apertureDeg: number;
   /** Minutos para barrer el sector de fábrica; ausente = 4 (perfiles anteriores). */
   scanTimeMin?: number;
+  /** Banda de frecuencia (D10); ausente = sin especificar. */
+  band?: RadarBand;
 }
 
 export type ValidatedCustomRadarInput = CustomRadarInput & { scanTimeMin: number };
@@ -134,9 +138,14 @@ export function validateCustomRadarInput(raw: unknown, takenNames: readonly stri
 
   const scanTimeMin = input.scanTimeMin === undefined ? DEFAULT_SCAN_TIME_MIN : input.scanTimeMin;
   if (!isValidScanTimeMin(scanTimeMin)) return { ok: false, error: SCAN_TIME_RANGE_ERROR };
+  if (input.band !== undefined && !isValidRadarBand(input.band)) return { ok: false, error: BAND_ERROR };
+  const band = isValidRadarBand(input.band) ? { band: input.band } : {};
   return {
     ok: true,
-    value: { name, manufacturer, minRangeM, maxRangeM, elMinDeg, elMaxDeg, pattern, apertureDeg: aperture, scanTimeMin },
+    value: {
+      name, manufacturer, minRangeM, maxRangeM, elMinDeg, elMaxDeg, pattern, apertureDeg: aperture, scanTimeMin,
+      ...band,
+    },
   };
 }
 
@@ -157,6 +166,7 @@ export function deriveCustomRadarConfig(modelId: string, input: CustomRadarInput
     scan_pattern: sector ? "RAR" : "SAR360",
     azimuth_range_deg: sector ? [-aperture / 2, aperture / 2] : null,
     scan_time_min: isValidScanTimeMin(input.scanTimeMin) ? input.scanTimeMin : DEFAULT_SCAN_TIME_MIN,
+    ...(isValidRadarBand(input.band) ? { band: input.band } : {}),
   };
 }
 
@@ -289,6 +299,7 @@ const serializeRecord = (record: StoredCustomRadar) => ({
   pattern: record.pattern,
   apertureDeg: record.apertureDeg,
   scanTimeMin: record.scanTimeMin,
+  ...(isValidRadarBand(record.band) ? { band: record.band } : {}),
 });
 
 /**

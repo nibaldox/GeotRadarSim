@@ -104,6 +104,7 @@ function clearLosJobWatchdog(jobId: string): void {
 const LOCAL_RADARS: Array<RadarConfig & { scan_time_min: number }> = [
   {
     model_id: "groundprobe-ssr-fx",
+    band: "X",
     display_name: "GroundProbe SSR-FX",
     manufacturer: "GroundProbe",
     min_range_m: 50.0,
@@ -118,6 +119,7 @@ const LOCAL_RADARS: Array<RadarConfig & { scan_time_min: number }> = [
   },
   {
     model_id: "ibis-arcsar360",
+    band: "Ku",
     display_name: "IBIS-ArcSAR360",
     manufacturer: "IDS GeoRadar",
     min_range_m: 50.0,
@@ -132,6 +134,7 @@ const LOCAL_RADARS: Array<RadarConfig & { scan_time_min: number }> = [
   },
   {
     model_id: "reutech-msr",
+    band: "X",
     display_name: "Reutech MSR",
     manufacturer: "Reutech Radar Systems",
     min_range_m: 50.0,
@@ -146,6 +149,7 @@ const LOCAL_RADARS: Array<RadarConfig & { scan_time_min: number }> = [
   },
   {
     model_id: "chcnav-ps-2000",
+    band: "Ku",
     display_name: "CHCNAV PS-2000",
     manufacturer: "CHC Navigation",
     min_range_m: 50.0,
@@ -452,12 +456,13 @@ export type EffectiveRadarOverrides = Pick<
 >;
 
 /**
- * El perfil efectivo que `runLOSAnalysis` arma a partir del perfil y de la petición: sin `scan_time_min`,
+ * El perfil efectivo que `runLOSAnalysis` arma a partir del perfil y de la petición: sin `scan_time_min` ni `band`,
  * con los descuentos y el azimut forzado, y validado. Una `LOSRequest` completa sirve como `req`.
  */
 export function buildEffectiveRadar(radar: RadarConfig, req: EffectiveRadarOverrides): RadarConfig {
   const effectiveRadar: RadarConfig = { ...radar };
   delete effectiveRadar.scan_time_min;
+  delete effectiveRadar.band; // La banda nunca llega al Worker LOS.
   if (req.range_min_m !== undefined) effectiveRadar.min_range_m = req.range_min_m;
   if (req.range_max_m !== undefined) effectiveRadar.max_range_m = req.range_max_m;
   if (req.el_min_deg !== undefined) effectiveRadar.elevation_min_deg = req.el_min_deg;
