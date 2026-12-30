@@ -1,0 +1,328 @@
+.rupture-scene {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #304658;
+  border-radius: 12px;
+  color: #dcebf3;
+  background: #101d29;
+  font-variant-numeric: tabular-nums;
+}
+
+.rupture-scene__header,
+.rupture-scene__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .42rem .9rem;
+  padding: .45rem .7rem;
+}
+
+.rupture-scene .rupture-scene__header h3 {
+  margin: 0;
+  color: #e7f2f7;
+  font: 680 .88rem/1.2 var(--font-body, system-ui, sans-serif);
+}
+
+.rupture-scene__switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.rupture-scene .rupture-scene__switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .34rem;
+  min-height: 32px;
+  padding: .25rem .52rem;
+  border: 1px solid #405465;
+  border-radius: .4rem;
+  color: #bbcad6;
+  background: #152331;
+  font: 630 .73rem/1.2 var(--font-body, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.rupture-scene .rupture-scene__switch[aria-pressed='true'] {
+  border-color: #416562;
+  color: #c5f2e9;
+  background: #173431;
+}
+
+.rupture-scene .rupture-scene__switch:hover {
+  border-color: #7ac6ba;
+}
+
+.rupture-scene .rupture-scene__switch:focus-visible {
+  outline: 2px solid #94edda;
+  outline-offset: 2px;
+}
+
+.rupture-scene__switch span {
+  width: .45rem;
+  height: .45rem;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.rupture-scene__switch[aria-pressed='true'] span {
+  background: #8de6d2;
+}
+
+.rupture-scene__plot {
+  width: 100%;
+  overflow: hidden;
+  border-block: 1px solid #2a4254;
+  background: radial-gradient(ellipse at 42% 18%, #1a2b39 0%, #0d1b28 70%, #0a141e 100%);
+}
+
+.rupture-scene__plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.rupture-scene__plot text {
+  fill: currentColor;
+  stroke: #101720;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  font: 675 11px/1.2 var(--font-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.rupture-scene__grid {
+  stroke: #5a7c91;
+  stroke-width: .65;
+  opacity: .38;
+}
+
+.rupture-scene__strata path {
+  fill: none;
+  stroke: #dfb784;
+  opacity: .12;
+}
+
+.rupture-scene__terrain-edge {
+  fill: none;
+  stroke: #c5aa88;
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+}
+
+.rupture-scene__reference {
+  fill: #8ecfe415;
+  stroke: #9ddcf3;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.rupture-scene__block {
+  stroke: #ffbd76;
+  stroke-width: 1.6;
+}
+
+.rupture-scene__block-shine {
+  fill: none;
+  stroke: #ffd49e;
+  stroke-width: 1;
+  opacity: .45;
+}
+
+.rupture-scene__fracture {
+  fill: none;
+  stroke: #ff9d9c;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rupture-scene__fracture circle {
+  fill: #ffc0b4;
+  stroke: #713f41;
+  stroke-width: 1;
+}
+
+.rupture-scene__fracture-note,
+.rupture-scene__dimension[data-tone='fracture'] {
+  color: #ffc0b4;
+}
+
+.rupture-scene__dimension {
+  color: #e9edec;
+}
+
+.rupture-scene__dimension[data-tone='energy'] {
+  color: #d9caff;
+}
+
+.rupture-scene__dimension[data-tone='reach'],
+.rupture-scene__contact {
+  color: #a9e8fa;
+}
+
+.rupture-scene__dimension path,
+.rupture-scene__fracture-note path,
+.rupture-scene__axis path,
+.rupture-scene__contact path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: .8;
+}
+
+.rupture-scene__axis {
+  color: #cedee6;
+}
+
+.rupture-scene__axis text {
+  font-size: 10px;
+}
+
+.rupture-scene__flight-plan,
+.rupture-scene__flight-history {
+  fill: none;
+  stroke: #80d5ee;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rupture-scene__flight-plan {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: .7;
+}
+
+.rupture-scene__flight-history {
+  stroke-width: 2.2;
+}
+
+.rupture-scene__contact circle {
+  fill: #16313f;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.rupture-scene__cut,
+.rupture-scene__fill {
+  stroke-width: 1.15;
+}
+
+.rupture-scene__cut {
+  stroke: #ff9eac;
+}
+
+.rupture-scene__fill {
+  stroke: #7ce1ce;
+}
+
+.rupture-scene__radar {
+  color: #9bf0d4;
+}
+
+.rupture-scene__radar line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.rupture-scene__radar-alt {
+  color: #b5abfa;
+}
+
+.rupture-scene__radar-alt line {
+  stroke-width: 1.15;
+  stroke-dasharray: 2 5;
+}
+
+.rupture-scene__radar circle {
+  fill: #183731;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.rupture-scene__radar-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.rupture-scene__sample {
+  fill: #c4b2fa;
+  stroke: #1f2035;
+  stroke-width: 1.2;
+}
+
+.rupture-scene__events circle {
+  fill: #152b36;
+  stroke: #ace6ef;
+  stroke-width: 1.4;
+}
+
+.rupture-scene__events text {
+  fill: #d9f7fc;
+  stroke: none;
+  dominant-baseline: middle;
+  text-anchor: middle;
+}
+
+.rupture-scene__caption {
+  min-height: 35px;
+  color: #bdceda;
+  font-size: .72rem;
+}
+
+.rupture-scene__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .78rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rupture-scene__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: .31rem;
+}
+
+.rupture-scene__legend i {
+  display: inline-block;
+  flex: none;
+  width: .65rem;
+  height: .65rem;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: .11rem;
+}
+
+.rupture-scene__legend [data-tone='terrain'] { color: #b59471; background: #665142; }
+.rupture-scene__legend [data-tone='block'] { color: #ffbd76; background: #80512e; }
+.rupture-scene__legend [data-tone='fracture'] { color: #ff9d9c; width: .9rem; height: 0; }
+.rupture-scene__legend [data-tone='reference'] { color: #9ddcf3; border-style: dashed; }
+.rupture-scene__legend [data-tone='flight'] { color: #80d5ee; width: .9rem; height: 0; }
+.rupture-scene__legend [data-tone='radar'] { color: #9bf0d4; width: .9rem; height: 0; border-style: dashed; }
+.rupture-scene__legend [data-tone='alternative'] { color: #b5abfa; width: .9rem; height: 0; border-style: dotted; }
+.rupture-scene__legend [data-tone='cut'] { color: #ff9eac; background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px); }
+.rupture-scene__legend [data-tone='fill'] { color: #7ce1ce; background: repeating-linear-gradient(45deg, transparent 0 2px, currentColor 2px 3px); }
+.rupture-scene__legend [data-tone='sample'] { color: #c4b2fa; background: currentColor; border-radius: 50%; }
+.rupture-scene__legend [data-tone='event'] { color: #ace6ef; border-radius: 50%; }
+
+.rupture-scene__width {
+  color: #dcebf3;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .rupture-scene .rupture-scene__switch { min-height: 38px; }
+  .rupture-scene__header, .rupture-scene__caption { padding-inline: .55rem; }
+  .rupture-scene__legend { column-gap: .55rem; }
+}

@@ -1,0 +1,115 @@
+.geolab-backtest {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: .82rem;
+  line-height: 1.45;
+}
+
+.geolab-backtest .backtest-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  min-width: 0;
+}
+
+.geolab-backtest .backtest-heading > div { flex: 1 1 24rem; }
+.geolab-backtest .backtest-heading h3 { margin: 0 0 .15rem; font-size: 1.04rem; }
+.geolab-backtest p { margin: 0; color: var(--text-secondary); }
+.geolab-backtest .backtest-heading .btn-compact { flex: none; width: auto; }
+
+.geolab-backtest .backtest-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: .4rem;
+  margin: 0;
+}
+
+.geolab-backtest .backtest-metrics > div {
+  padding: .5rem .65rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: .4rem;
+  background: var(--panel-bg);
+}
+
+.geolab-backtest dt { color: var(--text-secondary); font-size: .73rem; }
+.geolab-backtest dd { margin: .12rem 0 0; font: 600 .95rem/1.25 var(--font-mono); }
+
+.geolab-backtest .backtest-figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: .5rem;
+  background: var(--panel-bg);
+  container-type: inline-size;
+}
+
+.geolab-backtest svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 290px;
+  fill: var(--text-secondary);
+  font: 15px var(--font-mono);
+}
+
+.geolab-backtest svg .backtest-grid {
+  stroke: var(--panel-border-hover);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.geolab-backtest svg :is(.backtest-estimate, .backtest-truth) {
+  fill: none;
+  stroke-width: 1.75;
+  vector-effect: non-scaling-stroke;
+}
+
+.geolab-backtest svg .backtest-estimate { stroke: var(--accent-color); }
+.geolab-backtest svg .backtest-truth { stroke: var(--warning); stroke-dasharray: 5 4; }
+.geolab-backtest svg .backtest-point { fill: var(--accent-color); }
+.geolab-backtest svg .backtest-abstention { fill: var(--text-secondary); }
+
+.geolab-backtest figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  padding: .3rem .65rem .6rem;
+  color: var(--text-secondary);
+  font-size: .72rem;
+}
+
+.geolab-backtest figcaption span { display: inline-flex; align-items: center; gap: .35rem; }
+.geolab-backtest figcaption i { display: inline-block; width: .85rem; }
+.geolab-backtest .backtest-key-estimate { border-top: 2px solid var(--accent-color); }
+.geolab-backtest .backtest-key-truth { border-top: 2px dashed var(--warning); }
+.geolab-backtest .backtest-key-abstention { max-width: .3rem; height: .3rem; border-radius: 50%; background: var(--text-secondary); }
+
+.geolab-backtest .backtest-reasons { display: flex; flex-wrap: wrap; gap: .25rem .85rem; margin: 0; padding-left: 1rem; color: var(--text-secondary); }
+.geolab-backtest .backtest-reasons li { margin-right: .4rem; }
+.geolab-backtest .backtest-reasons strong { color: var(--text-primary); }
+
+.geolab-backtest .backtest-details summary { cursor: pointer; width: fit-content; }
+.geolab-backtest .backtest-table { max-height: 15rem; margin-top: .35rem; overflow: auto; }
+.geolab-backtest .backtest-table table { width: 100%; min-width: 32rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.geolab-backtest .backtest-table thead { position: sticky; top: 0; background: var(--bg-color); color: var(--text-secondary); }
+
+.geolab-backtest .backtest-table :is(th, td) {
+  padding: .3rem .5rem;
+  border-bottom: 1px solid var(--panel-border-hover);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.geolab-backtest .backtest-table :is(th, td):last-child { text-align: left; white-space: normal; }
+
+@container (max-width: 510px) {
+  .geolab-backtest svg { font-size: 20px; }
+}
+
+@container (max-width: 380px) {
+  .geolab-backtest svg { font-size: 23px; }
+}

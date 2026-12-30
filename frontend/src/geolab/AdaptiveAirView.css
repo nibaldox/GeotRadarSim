@@ -1,0 +1,10 @@
+.a30 header label{display:flex;align-items:center;gap:.4rem;white-space:nowrap}
+.a30 .strip30{display:flex;height:2.6rem;align-items:end;background:color-mix(in srgb,currentColor 6%,transparent);margin:.45rem 5% .3rem 7.6%}
+.a30 .strip30 i{flex:1;background:#47bdb2}
+.air .a30 header label select{width:auto}
+.air .a30 article svg{max-height:180px}
+.air .a30 h4{margin:.35rem 0}
+.air .a30 details{margin:.6rem 0}
+.air .a30 summary{cursor:pointer}
+.air .a30 .vv-kpis>div{font-size:.77rem}
+@media(max-width:680px){.air .air-nav{flex-wrap:nowrap;overflow-x:auto}.air .air-nav button{white-space:nowrap}.air>.air-nav button[aria-pressed=true]{order:-1}.air .vv-kpis>div{padding:.46rem}}

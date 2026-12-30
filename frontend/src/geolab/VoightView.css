@@ -1,0 +1,21 @@
+.failure-dialog .failure-nav{gap:.15rem}
+.failure-dialog .failure-nav button{padding:.42rem .53rem;font-size:.785rem}
+.vv{font-variant-numeric:tabular-nums}
+.vv header,.vv-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;justify-content:space-between}
+.vv h3{font-size:1rem;margin:.4rem 0}
+.vv-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;margin:.7rem 0}
+.vv article,.vv-kpis>div{border:1px solid var(--panel-border-hover);background:var(--panel-bg);border-radius:.65rem;padding:.8rem}
+.vv-kpis>div,.vv p,.vv header span{color:var(--text-secondary);font-size:.8rem}
+.vv-kpis b{display:block;color:var(--text-primary);font-size:1.28rem;margin-top:.3rem}
+.vv article svg{width:100%;display:block;max-height:230px}
+.vv svg text{font:12px system-ui;fill:currentColor}
+.vv .vv-cyan{color:#42bbb7}
+.vv .vv-gold{color:#e99b4f}
+.vv p{margin:.7rem 0}
+@media(max-width:650px){
+ .vv-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+ .vv-kpis>div,.vv article{padding:.55rem}
+ .vv-kpis b{font-size:1rem}
+ .failure-dialog .failure-nav button{font-size:.74rem;padding:.34rem .3rem}
+ .vv svg text{font-size:20px}
+}

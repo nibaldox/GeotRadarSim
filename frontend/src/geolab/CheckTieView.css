@@ -1,0 +1,9 @@
+.check44 .tr44{display:grid;grid-template-columns:1.15fr 1fr 1.25fr 1fr 1fr 1fr;align-items:center;gap:1rem;padding:.86rem 0;border-bottom:1px solid var(--panel-border-hover)}
+.check44 .tr44 strong{color:var(--text-secondary);font-size:.78rem}
+.check44 .tr44 i{display:block;height:.42rem;border-radius:.2rem;background:#60cabc;margin-top:.35rem}
+.check44 .tr44 span:nth-child(4) i{background:#f0ae65}
+@media(max-width:790px){
+ .check44 .tr44{grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;font-size:.83rem}
+ .check44 .tr44:first-of-type{display:none}
+ .check44 .tr44 span:before{display:block;content:attr(data-label);font-size:.7rem;color:var(--text-secondary)}
+}

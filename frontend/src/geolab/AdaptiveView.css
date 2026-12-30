@@ -1,0 +1,273 @@
+.geolab-adaptive {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.adaptive-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.adaptive-heading h3,
+.adaptive-summary h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.adaptive-heading p,
+.adaptive-summary > p {
+  margin: .2rem 0 0;
+  color: var(--text-secondary);
+}
+
+.adaptive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.adaptive-summary {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border-hover);
+  border-inline-start: 3px solid var(--accent-color);
+  border-radius: .55rem;
+  padding: .7rem .85rem;
+}
+
+.adaptive-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1.5rem;
+  margin: .55rem 0 0;
+}
+
+.adaptive-summary dt {
+  font-size: .74rem;
+  color: var(--text-secondary);
+}
+
+.adaptive-summary dd {
+  font-size: 1.05rem;
+  font-weight: 650;
+  margin: .08rem 0 0;
+}
+
+.adaptive-body {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
+  gap: .75rem;
+}
+
+.adaptive-plot-panel,
+.adaptive-table {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border-hover);
+  border-radius: .55rem;
+  min-width: 0;
+}
+
+.adaptive-plot-panel {
+  padding: .6rem .7rem;
+}
+
+.adaptive-plot-panel label {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  font-size: .77rem;
+}
+
+.adaptive-plot-panel select {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--bg-color);
+  border: 1px solid var(--panel-border-hover);
+  border-radius: .35rem;
+  padding: .24rem .3rem;
+  max-width: 100%;
+}
+
+.adaptive-chart {
+  margin: .45rem 0 0;
+}
+
+.adaptive-chart svg {
+  width: 100%;
+  display: block;
+}
+
+.adaptive-chart text {
+  fill: var(--text-secondary);
+  font-size: 11px;
+}
+
+.adaptive-grid {
+  stroke: var(--panel-border-hover);
+}
+
+.adaptive-estimate {
+  stroke: var(--accent-color);
+  stroke-width: 2;
+  fill: none;
+}
+
+.adaptive-point {
+  fill: var(--accent-color);
+}
+
+.adaptive-missing {
+  fill: none;
+  stroke: var(--text-secondary);
+}
+
+.adaptive-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  color: var(--text-secondary);
+  font-size: .73rem;
+  margin-top: .35rem;
+}
+
+.adaptive-key {
+  display: inline-block;
+  width: .5em;
+  height: .5em;
+  margin-inline-end: .3em;
+  margin-block-end: .07em;
+  border-radius: 50%;
+}
+
+.adaptive-key-estimate {
+  background: var(--accent-color);
+}
+
+.adaptive-key-missing {
+  border: 1px solid currentColor;
+}
+
+.adaptive-table {
+  overflow: auto;
+  max-height: 16rem;
+  scrollbar-color: var(--panel-border-hover) var(--panel-bg);
+}
+
+.adaptive-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .73rem;
+}
+
+.adaptive-table caption {
+  text-align: start;
+  padding: .5rem .55rem .2rem;
+  font-weight: 650;
+}
+
+.adaptive-table :is(td, th) {
+  padding: .35rem .45rem;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--panel-border-hover);
+}
+
+.adaptive-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-color);
+  line-height: 1.2;
+}
+
+.adaptive-table tbody th {
+  white-space: nowrap;
+}
+
+.adaptive-selected {
+  background: color-mix(in srgb, var(--accent-color) 15%, var(--bg-color));
+}
+
+.adaptive-method {
+  color: var(--text-secondary);
+  font-size: .76rem;
+}
+
+.adaptive-method summary {
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.adaptive-method p {
+  margin: .45rem 0;
+  max-width: 90ch;
+}
+
+@media (max-width: 820px) {
+  .adaptive-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adaptive-chart svg {
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .adaptive-summary dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem .65rem;
+  }
+
+  .adaptive-table table {
+    display: block;
+  }
+
+  .adaptive-table :is(caption, tbody) {
+    display: block;
+  }
+
+  .adaptive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .adaptive-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: .4rem .5rem;
+    gap: .24rem .42rem;
+    border-bottom: 1px solid var(--panel-border-hover);
+  }
+
+  .adaptive-table tbody :is(td, th) {
+    display: block;
+    padding: 0;
+    border: none;
+  }
+
+  .adaptive-table tbody :is(th, td:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .adaptive-table tbody th::after {
+    content: ' min';
+  }
+
+  .adaptive-table td:not(:last-child)::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    display: block;
+  }
+}

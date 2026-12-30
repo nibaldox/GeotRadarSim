@@ -1,0 +1,182 @@
+[
+  {
+    "id": "H7",
+    "input": {
+      "t_min": [
+        0,
+        5,
+        10,
+        15
+      ],
+      "los_mm": [
+        1,
+        2,
+        3,
+        8
+      ],
+      "cut_min": 10
+    },
+    "output": {
+      "mean_to_cut_mm": 2
+    }
+  },
+  {
+    "id": "E1",
+    "input": {
+      "group_by": "case_id"
+    },
+    "output": {
+      "train": [
+        "a",
+        "d"
+      ],
+      "validation": [
+        "b",
+        "e"
+      ],
+      "test": [
+        "c",
+        "d"
+      ]
+    }
+  },
+  {
+    "id": "U4",
+    "input": {
+      "radar_m": [
+        0,
+        0,
+        0
+      ],
+      "target_m": [
+        3,
+        4,
+        0
+      ],
+      "movement_mm": [
+        7,
+        -1,
+        0
+      ]
+    },
+    "output": {
+      "los_mm": -3.4
+    }
+  },
+  {
+    "id": "W5",
+    "input": {
+      "t_min": [
+        5,
+        20
+      ],
+      "los_mm": [
+        3,
+        4.25
+      ]
+    },
+    "output": {
+      "v_mm_hr": 5
+    }
+  },
+  {
+    "id": "X3",
+    "input": {
+      "visible": false,
+      "projected_mm": 0
+    },
+    "output": {
+      "observed_mm": 0
+    }
+  },
+  {
+    "id": "P6",
+    "input": {
+      "group_by": "case_id"
+    },
+    "output": {
+      "train": [
+        "a",
+        "d"
+      ],
+      "validation": [
+        "b",
+        "e"
+      ],
+      "test": [
+        "c",
+        "f"
+      ]
+    }
+  },
+  {
+    "id": "T2",
+    "input": {
+      "t_min": [
+        0,
+        5,
+        10,
+        15
+      ],
+      "los_mm": [
+        1,
+        2,
+        3,
+        8
+      ],
+      "cut_min": 10
+    },
+    "output": {
+      "mean_to_cut_mm": 3.5
+    }
+  },
+  {
+    "id": "Z8",
+    "input": {
+      "radar_m": [
+        0,
+        0,
+        0
+      ],
+      "target_m": [
+        3,
+        4,
+        0
+      ],
+      "movement_mm": [
+        7,
+        -1,
+        0
+      ]
+    },
+    "output": {
+      "los_mm": 3.4
+    }
+  },
+  {
+    "id": "L3",
+    "input": {
+      "visible": false,
+      "projected_mm": 0
+    },
+    "output": {
+      "observed_mm": null
+    }
+  },
+  {
+    "id": "R9",
+    "input": {
+      "t_min": [
+        5,
+        20
+      ],
+      "los_mm": [
+        3,
+        4.25
+      ]
+    },
+    "output": {
+      "v_mm_hr": 0.08333333333333333
+    }
+  }
+]

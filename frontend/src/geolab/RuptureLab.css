@@ -1,0 +1,30 @@
+.rf-open{margin-left:.4rem}
+.rf-dialog .rf-nav button{padding:.5rem .55rem;font-size:13px}
+.rf-dialog input{accent-color:#74dbc6}
+.rf-dialog .rf-bar,.rf-clock label,.rf-clock>div,.rf-dialog .rf-events button{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.rf-bar{margin:0 0 8px;font-size:13px}
+.rf-bar b,.rf-events b{color:#8ae2d3}
+.rf-clock{margin:.7rem 0;padding:10px 14px;background:#151f2a;border:1px solid #2b3c4f;border-radius:12px}
+.rf-clock label{font-size:13px;margin:4px 0 8px}
+.rf-clock input{flex:1;min-width:55px;cursor:pointer}
+.rf-clock b{text-align:right;min-width:64px}
+.rf-dialog .rf-clock button{flex:1;padding:5px;font-size:12px}
+.rf-dialog .rf-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rf-dialog .rf-controls label{color:#b5c4d4;margin:0;font-size:12px}
+.rf-dialog .rf-controls select{display:block;width:100%;color:#eef6ff;padding:7px 2px;font-size:12px;margin-top:4px}
+.rf-dialog .rf-geo{grid-template-columns:repeat(6,minmax(0,1fr))}
+.rf-dialog .rf-metric{padding:15px;margin:12px 0;background:linear-gradient(110deg,#123331,#152d38);border-left:3px solid #69d2be;border-radius:6px;font-size:13px}
+.rf-metric strong{display:block;font-size:25px;color:#88e4d0;margin:4px 0}
+.rf-metric span{color:#b7d6d9}
+.rf-dialog progress{width:100%;accent-color:#89deca}
+.rf-dialog .rf-events button{width:100%;margin:5px 0}
+.rf-scroll{max-height:260px;overflow:auto;margin-top:10px}
+.rf-scroll thead{position:sticky;top:0;background:#1b2a38}
+.rf-dialog .bench-side dd{text-align:right}
+@media(max-width:830px){.rf-dialog .rf-geo{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}.rf-dialog .rf-nav{gap:4px}.rf-dialog .rf-nav button{font-size:12px;padding:6px}.rf-clock{padding:6px}.rf-dialog .rf-clock button{font-size:11px}.rf-clock>div{gap:4px}.rf-dialog .rf-clock label{font-size:12px}.rf-bar{font-size:12px}}
+@media(max-width:520px){
+ .rf-dialog .bench-head{display:grid;grid-template-columns:1fr auto auto;gap:4px}
+ .rf-dialog .bench-head h2{font-size:14px;line-height:1.25}
+ .rf-dialog .bench-head small{font-size:9px;letter-spacing:.06em}
+ .rf-dialog .bench-head button{font-size:12px;padding:8px 6px}
+}

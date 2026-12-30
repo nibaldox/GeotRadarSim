@@ -1,0 +1,6 @@
+.echo-choices,.echo-private{display:flex;gap:10px;margin:6px 0}
+.echo-choices label,.echo-private button{flex:1}
+.pit-dialog .echo-tabs~.bench-layout select{display:block;width:100%;margin:4px 0}
+.echo-private button{background:#183940;color:#adede4;border:1px solid #3e7379;padding:7px;border-radius:5px;cursor:pointer}
+.echo-tabs~.bench-layout .rf-bar,.echo-tabs~.bench-layout .bench-line{flex-wrap:wrap;gap:5px}
+@media(max-width:620px){.pit-dialog .echo-tabs button{font-size:11px}}

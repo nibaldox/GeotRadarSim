@@ -1,0 +1,7 @@
+.rock-open{margin-left:.4rem}
+.rock-dialog .bench-side select{max-width:100%;display:block;width:100%;margin:5px 0}
+.rock-dialog .rock-events{width:100%;margin-top:7px}
+.rock-dialog .rock-check{display:flex;align-items:center;gap:6px}
+.rock-check input{accent-color:#76dccc}
+.rock-dialog .rf-metric strong{overflow-wrap:anywhere}
+@media(max-width:520px){.rock-dialog .bench-head button{padding:7px;font-size:12px}.rock-dialog .bench-head h2{font-size:16px}.rock-dialog .bench-head small{font-size:9px}.rock-dialog .rf-bar{gap:4px;flex-wrap:wrap}.rock-dialog .rock-tabs button{font-size:11px}}

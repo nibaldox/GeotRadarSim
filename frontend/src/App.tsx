@@ -15,6 +15,7 @@ import { TerrainViewer } from "./components/TerrainViewer";
 import { RadarControls } from "./components/RadarControls";
 import { VectorSynthesisPanel } from "./components/VectorSynthesisPanel";
 import { AnalysisHistory } from "./components/AnalysisHistory";
+import { ScenarioPanel } from "./geolab/ScenarioPanel";
 import { QualityDashboard } from "./components/QualityDashboard";
 import { QualityPolicyControl } from "./components/QualityPolicyControl";
 import { ExportPanel } from "./components/ExportPanel";
@@ -466,6 +467,9 @@ function App() {
             <RadarControls />
             <VectorSynthesisPanel />
             <AnalysisHistory />
+            <ScenarioPanel onShowViewer={() => {
+              if (window.matchMedia?.("(max-width: 768px)").matches) setIsSidebarOpen(false);
+            }} />
 
             <Section
               id="results"

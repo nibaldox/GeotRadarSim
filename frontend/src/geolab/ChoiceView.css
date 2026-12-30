@@ -1,0 +1,8 @@
+.v22split{display:flex;border-radius:.4rem;height:1rem;overflow:hidden;margin:.7rem 0 .35rem;gap:.18rem}
+.v22split div:first-child{background:#829edf}
+.v22split div:last-child{background:#ecad65;flex:1}
+.v22line{display:grid;grid-template-columns:6.5rem 1fr 6rem;align-items:center;gap:.5rem;margin:.75rem 0}
+.v22line strong{text-align:right}
+.v22line div{background:color-mix(in srgb,currentColor 8%,transparent);height:1rem}
+.v22line i{display:block;height:100%}
+@media(max-width:590px){.v22line{grid-template-columns:5.3rem 1fr 5.5rem;font-size:.75rem}.vv22 h4{margin-top:.85rem}}

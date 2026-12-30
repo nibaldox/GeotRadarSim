@@ -496,6 +496,10 @@ export function TerrainViewer({
 
   const aoi = useAoiStore();
   useEffect(() => {
+    if (aoi.drawing) setActiveTool("AOI");
+    else if (!aoi.polygon) setActiveTool(tool => tool === "AOI" ? "PAN" : tool);
+  }, [aoi.drawing, aoi.polygon]);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && useAoiStore.getState().drawing) { useAoiStore.getState().clear(); setActiveTool("PAN"); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -1,0 +1,7 @@
+.ref26{display:grid;grid-template-columns:1fr 2fr;gap:.6rem;margin-top:.6rem}
+.ref26 article{min-width:0}
+.ref26 label{display:flex;gap:.4rem;align-items:center;margin:.6rem 0;font-size:.79rem}
+.ref26 label strong{margin-left:auto}
+.ref26 input{accent-color:#57c5bc}
+.air article svg:not(.air-map){max-height:210px}
+@media(max-width:750px){.ref26{grid-template-columns:1fr}.ref26 label{margin:.36rem 0}.air article svg text{font-size:19px}}

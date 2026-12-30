@@ -1,0 +1,10 @@
+.net39 .line39{display:grid;grid-template-columns:1fr 1fr 1.25fr 1fr 1fr .9fr 1.2fr;gap:.4rem;padding:.55rem 0;border-bottom:1px solid var(--panel-border-hover);font-variant-numeric:tabular-nums}
+.net39 .line39 strong{color:var(--text-secondary);font-size:.76rem}
+.net39 .line39 span:first-child{color:#9bdcd3;font-weight:bold}
+.net39 .line39:last-of-type span:first-child{color:#efb767}
+@media(max-width:780px){
+ .net39 .line39{grid-template-columns:repeat(3,1fr)}
+ .net39 .line39:first-of-type{display:none}
+ .net39 .line39 span:first-child{grid-column:1/-1}
+ .net39 .line39 span:before{content:attr(data-label);display:block;color:var(--text-secondary);font-size:.71rem}
+}

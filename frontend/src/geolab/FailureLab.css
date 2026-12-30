@@ -1,0 +1,36 @@
+.failure-trigger {margin:.35rem 0 .65rem}
+dialog.failure-dialog {
+  color:var(--text-primary);background:var(--bg-color);width:min(1020px,96vw);
+  max-width:96vw;max-height:94dvh;border-radius:1rem;padding:clamp(.85rem,2vw,1.4rem);
+  border:1px solid var(--panel-border-hover);margin:auto;box-sizing:border-box;overflow:auto;
+  box-shadow:0 20px 90px #0007;font: .84rem/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+}
+.failure-dialog::backdrop {background:#050b16bb;backdrop-filter:blur(4px)}
+.failure-head,.failure-time,.failure-actions,.failure-controls {display:flex;align-items:center;gap:.72rem;flex-wrap:wrap}
+.failure-head {justify-content:space-between;flex-wrap:nowrap}
+.failure-head h2 {font-size:1.35rem;margin:.1rem 0}
+.failure-head small {color:var(--accent-color);font-weight:bold;letter-spacing:.12em}
+.failure-dialog .btn-compact {width:auto}
+.failure-controls {margin:.95rem 0;align-items:end}
+.failure-controls label {display:grid;gap:.3rem;flex:1 1 7rem;font-size:.77rem;min-width:0}
+.failure-controls label:first-child {flex:1.6 1 10rem}
+.failure-controls select,.failure-controls input[type=number] {width:100%;max-width:none;box-sizing:border-box;min-width:0;
+ padding:.42rem;color:var(--text-primary);background:var(--panel-bg);border:1px solid var(--panel-border-hover);border-radius:.42rem}
+.failure-controls .failure-reveal {display:flex;align-items:center;min-height:2rem;white-space:nowrap}
+.failure-time {background:var(--panel-bg);padding:.55rem .8rem;border-radius:.55rem;margin-bottom:.8rem}
+.failure-time input {flex:1;min-width:4rem;accent-color:var(--accent-color)}
+.failure-time span:last-child,.failure-note {color:var(--text-secondary);font-size:.76rem}
+.failure-actions {margin-top:.85rem}
+.failure-note {margin:.55rem 0 0}
+@media(max-width:600px){
+ .failure-head h2 {font-size:1.09rem}
+ .failure-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+ .failure-controls label:first-child {grid-column:1/-1}
+ .failure-time {gap:.4rem;padding:.4rem;font-size:.75rem}
+ .failure-head small {font-size:.64rem}
+}
+
+.failure-nav {display:flex;gap:.25rem;flex-wrap:wrap;border-bottom:1px solid var(--panel-border-hover);margin-top:.55rem}
+.failure-nav button {border:none;color:var(--text-secondary);background:transparent;padding:.55rem .65rem;font:inherit;font-size:.8rem;cursor:pointer;border-bottom:2px solid transparent}
+.failure-nav button[aria-pressed=true] {border-color:var(--accent-color);color:var(--text-primary);font-weight:650}
+.failure-nav button:hover {background:var(--panel-bg)}

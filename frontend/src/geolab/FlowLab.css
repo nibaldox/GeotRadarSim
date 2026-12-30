@@ -1,0 +1,5 @@
+.flow-pending{display:grid;place-items:center;color:#a8cdc8}
+.pit-dialog .flow-check{display:flex;gap:8px;align-items:center}
+.flow-check input{accent-color:#75ded1}
+.pit-dialog .flow-tabs~.bench-layout aside select{display:block;width:100%;margin:4px 0;max-width:100%}
+@media(max-width:620px){.study-switch button{font-size:11px;padding:6px}.pit-dialog .flow-tabs button{font-size:11px}.flow-tabs~.bench-layout .rf-bar{flex-wrap:wrap;gap:4px}}

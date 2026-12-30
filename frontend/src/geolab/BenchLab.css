@@ -1,0 +1,53 @@
+.bench-open{margin:.5rem 0}
+dialog.bench-dialog{width:min(1220px,97vw);max-width:97vw;max-height:96dvh;box-sizing:border-box;overflow:auto;margin:auto;border:1px solid #394552;border-radius:18px;padding:clamp(12px,1.6vw,24px);background:#10161e;color:#e8f0f6;font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 30px 100px #0008}
+.bench-dialog::backdrop{background:#050d19c9;backdrop-filter:blur(4px)}
+.bench-dialog button,.bench-dialog select{background:#1b2530;border:1px solid #3a4757;border-radius:8px;padding:.5rem .72rem;color:inherit;font:inherit;cursor:pointer;max-width:100%}
+.bench-dialog button:disabled{opacity:.5}
+.bench-dialog button:hover{border-color:#9bc6d2}
+.bench-dialog button[aria-pressed=true]{border-color:#65d7c8;background:#153b3c;color:#a3f6e5}
+.bench-head,.bench-line,.bench-nav,.bench-chips,.bench-time{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bench-head>div{margin-right:auto}
+.bench-head h2{font-size:1.35rem;margin:2px 0}
+.bench-head small{letter-spacing:.14em;color:#8fc2dd;font-weight:650;font-size:.7rem}
+.bench-nav{margin:16px 0;gap:6px}
+.bench-nav button{flex:1 1 auto;font-weight:600}
+.bench-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.bench-main,.bench-side{min-width:0}
+.bench-canvas{height:clamp(380px,53vh,540px);background:#192633;position:relative;border:1px solid #364654;border-radius:12px;overflow:hidden}
+.bench-main .bench-line,.bench-side p,.bench-side label,.bench-dialog footer{font-size:13px;color:#b5c4d4;margin:.6rem 0}
+.bench-line{justify-content:space-between}
+.bench-dialog .bench-P{color:#ffc179}
+.bench-dialog .bench-G{color:#6ee4d1}
+.bench-side{padding:16px;background:#161f29;border:1px solid #31404f;border-radius:12px}
+.bench-side h3{font-size:1.01rem;margin:0}
+.bench-chips{margin:12px 0}
+.bench-side .bench-chips button[aria-pressed=true]{border-color:currentColor;color:white}
+.bench-id{font-size:.8rem;color:#adc5db;margin:.55rem 0}
+.bench-side dl{margin:.7rem 0}
+.bench-side dl div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2c3a47}
+.bench-side dd{font-weight:650;color:#8be8da;margin:0}
+.bench-side label{display:block}
+.bench-side select{display:block;margin-top:4px;width:100%;color:white}
+.bench-time{margin:.9rem 0}
+.bench-time input{flex:1;min-width:0;accent-color:#76d8cc}
+.bench-time b{min-width:2.5rem}
+.bench-side button.bench-export{background:#94e0d2;color:#102025;font-weight:700;width:100%;margin-top:12px}
+.bench-side svg{width:100%;display:block}
+.bench-side svg text{font:11px system-ui;fill:#acbfd1}
+.bench-side table{font-size:12px;width:100%;border-collapse:collapse}
+.bench-side th,.bench-side td{padding:.4rem .16rem;border-bottom:1px solid #354451;text-align:right}
+.bench-side th:first-child,.bench-side td:first-child{text-align:left}
+.bench-side caption{text-align:left;padding:.3rem 0;color:#b9c8d5}
+.bench-side .chosen{color:#88e9d9;background:#193437}
+.bench-dialog footer{margin-bottom:0}
+@media(max-width:830px){
+ .bench-layout{grid-template-columns:1fr;gap:4px}
+ .bench-canvas{height:300px}
+ .bench-head h2{font-size:1.05rem}
+ .bench-head small{font-size:.6rem}
+ .bench-nav{margin:10px 0}
+ .bench-nav button,.bench-side button{font-size:.8rem;padding:.45rem .55rem}
+ .bench-side{padding:12px}
+ .bench-main .bench-line{font-size:12px}
+ .bench-side .bench-chips{margin:7px 0}
+}

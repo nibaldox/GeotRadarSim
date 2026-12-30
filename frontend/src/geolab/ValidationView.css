@@ -1,0 +1,17 @@
+.v24row{display:grid;grid-template-columns:1.15fr 1.85fr repeat(4,1fr);gap:.6rem;align-items:center;text-align:right;padding:.62rem 0;border-bottom:1px solid var(--panel-border-hover)}
+.v24row:last-child{border:none}
+.v24row>b:first-child,.v24row>b:nth-child(2){text-align:left}
+.v24head{color:var(--text-secondary);font-size:.76rem}
+.v24issued{display:flex;align-items:center;gap:.6rem}
+.v24issued div{flex:1;height:.67rem;border-radius:.22rem;background:color-mix(in srgb,currentColor 8%,transparent)}
+.v24issued i{display:block;height:100%;border-radius:inherit}
+@media(max-width:780px){
+ .v24row{grid-template-columns:1fr 1fr;gap:.36rem;font-size:.78rem}
+ .v24head{display:none}
+ .v24row span{display:flex;justify-content:space-between;gap:.1rem}
+ .v24row span:before{content:attr(data-title);font-size:.68rem;color:var(--text-secondary)}
+ .v24row span:nth-child(odd){border-right:1px solid var(--panel-border-hover);padding-right:.4rem}
+ .failure-dialog:has(.vv) .failure-head{position:sticky;top:0;background:var(--bg-color);box-shadow:0 -1rem var(--bg-color);z-index:4;padding-bottom:.3rem}
+}
+@media(max-width:780px){.v24issued:before{content:"Emisiones";font-size:.67rem;color:var(--text-secondary)}.v24issued{gap:.28rem}}
+.failure-dialog .vv23 .btn-compact.primary{background:#89b4db;color:#11151c}.failure-dialog .vv23 .btn-compact.primary:hover{background:#a6c9e9}

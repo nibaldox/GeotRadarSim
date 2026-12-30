@@ -1,0 +1,30 @@
+.rf-panel {font-size:.8rem}
+.rf-bar {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem;margin:.7rem 0}
+.rf-bar h3 {font-size:1rem;margin:0 auto 0 0}
+.rf-panel select {background:var(--panel-bg);border:1px solid var(--panel-border-hover);border-radius:.4rem;padding:.36rem;color:inherit}
+.rf-panel input {accent-color:var(--accent-color)}
+.rf-cards {display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(10.5rem,48%),1fr))}
+.rf-cards article,.rf-graphics figure {margin:0;min-width:0;background:var(--panel-bg);border:1px solid var(--panel-border-hover);border-radius:.62rem;padding:.65rem}
+.rf-cards article {border-top-width:3px;line-height:1.55}
+.rf-cards article>small:first-of-type {float:right;margin-top:.2rem}
+.rf-panel small,.rf-panel p {color:var(--text-secondary)}
+.rf-panel small {font-size:.72rem}
+.rf-panel strong {font-size:1.14rem;display:block}
+.rf-graphics {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem}
+.rf-graphics figure {flex:1 1 13rem}
+.rf-graphics .rf-plot {flex:2.2 1 28rem}
+.rf-graphics figcaption {display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;font-weight:600}
+.rf-graphics figcaption span {border-bottom:2px solid;font-size:.75rem;font-weight:400}
+.rf-graphics svg {width:100%;height:auto;max-height:14rem;margin-top:.5rem;display:block}
+.rf-graphics text {fill:currentColor;font-size:21px}
+.rf-plot text {font-size:12px}
+@media(max-width:600px){
+ .rf-panel {font-size:.72rem}
+ .rf-panel small {font-size:.66rem}
+ .rf-cards article>small:first-of-type {float:none;display:block;min-height:1rem}
+ .rf-cards article {padding:.45rem}
+ .rf-cards strong {font-size:.92rem}
+ .rf-plot text {font-size:15px}
+ .rf-bar {gap:.4rem}
+ .rf-graphics .rf-plot {order:-1}
+}

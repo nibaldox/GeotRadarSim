@@ -1,0 +1,6 @@
+.r28{position:relative;background:#778db277;height:.9rem;margin:.25rem 0;border-radius:.25rem}
+.r28 span,.r28 i,.r28 b{position:absolute;top:0;height:100%;background:#f4a764}
+.r28 i{background:#4ecdb9}
+.r28 b{background:var(--text-primary);width:2px;top:-25%;height:150%}
+.r28+header{margin-bottom:.8rem}
+.air .vv-kpis b{font-size:1.03rem}

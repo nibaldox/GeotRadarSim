@@ -1,0 +1,44 @@
+dialog.geolab-lab {
+  color:var(--text-primary); background:var(--bg-color); padding:clamp(.9rem,2vw,1.6rem);
+  border:1px solid var(--panel-border-hover); border-radius:1rem; margin:auto;
+  width:min(52rem,94vw); max-height:88dvh; overflow:auto; box-sizing:border-box;
+  font: .85rem/1.45 system-ui,sans-serif; box-shadow:0 1rem 4rem #0006;
+}
+.geolab-lab::backdrop {background:#060d18b5;backdrop-filter:blur(3px)}
+.geolab-lab header,.geolab-lab footer,.lab-tools,.lab-state {display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.geolab-lab header,.lab-state {justify-content:space-between}
+.geolab-lab h2 {margin:.12rem 0;font-size:1.3rem}
+.geolab-lab small {color:var(--accent-color);letter-spacing:.11em;font-weight:650}
+.geolab-lab .btn-compact {width:auto}
+.geolab-lab p {font-size:.8rem;line-height:1.55;margin:.8rem 0;color:var(--text-secondary)}
+.lab-tools {margin-top:1rem}
+.lab-tools label {display:grid;gap:.25rem;flex:1 0 8rem;font-size:.78rem}
+.lab-tools :is(input,select) {box-sizing:border-box!important;width:100%!important;min-width:0;max-width:none!important;background:var(--panel-bg);padding:.45rem;color:inherit;border:1px solid var(--panel-border-hover);border-radius:.4rem}
+.lab-state {padding:.65rem .8rem;background:var(--panel-bg);border-left:3px solid var(--accent-color)}
+.lab-scroll {overflow:auto}
+.geolab-lab table {border-collapse:collapse;font-size:.8rem;width:100%;font-variant-numeric:tabular-nums}
+.geolab-lab :is(td,th) {padding:.65rem .4rem;text-align:right;white-space:nowrap;border-bottom:1px solid var(--panel-border-hover)}
+.geolab-lab tr th:first-child {text-align:left}
+.geolab-lab thead {color:var(--text-secondary);font-size:.74rem}
+.geolab-lab td i {display:block;height:3px;background:var(--accent-color);margin-top:.16rem;border-radius:3px}
+.geolab-lab footer {margin-top:1.2rem}
+
+@media (max-width: 740px) {
+  .geolab-lab header {flex-wrap:nowrap}
+  .geolab-lab h2 {font-size:1rem}
+  .geolab-lab small {font-size:.61rem}
+  .geolab-lab header .btn-compact {flex:none}
+  .geolab-lab table, .geolab-lab tbody {display:block}
+  .geolab-lab thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .geolab-lab tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem .2rem;padding:.65rem 0;border-bottom:1px solid var(--panel-border-hover)}
+  .geolab-lab tbody tr th {grid-column:1/-1;color:var(--accent-color)}
+  .geolab-lab tbody :is(td,th) {border:0;padding:0;text-align:left;white-space:normal}
+  .geolab-lab td i {display:none}
+  .geolab-lab td::before {display:block;font-size:.65rem;color:var(--text-secondary)}
+  .geolab-lab td:nth-child(2)::before {content:'RMSE mm/hr'}
+  .geolab-lab td:nth-child(3)::before {content:'Evaluables'}
+  .geolab-lab td:nth-child(4)::before {content:'Antic. (min)'}
+  .geolab-lab td:nth-child(5)::before {content:'Ep. falsos'}
+  .geolab-lab td:nth-child(6)::before {content:'Omisiones'}
+  .geolab-lab td:nth-child(7)::before {content:'Sin estimación'}
+}

@@ -1,0 +1,13 @@
+.cs-open{margin-left:.4rem}
+.cs-dialog .rf-controls.cs-settings{grid-template-columns:repeat(7,minmax(0,1fr))}
+.cs-dialog .cs-settings label{font-size:11px}
+.cs-dialog .bench-chips button{font-size:12px;padding:6px 8px}
+.cs-dialog .bench-chips .cs-A{color:#ffd098}
+.cs-dialog .bench-chips .cs-B{color:#86e6d2}
+.cs-dialog .bench-chips .cs-C{color:#d3baff}
+.cs-dialog .rf-bar span{color:#b5cbdc}
+.cs-dialog .cs-clock label b{min-width:75px}
+.cs-dialog .cs-clock label input{min-width:0}
+@media(max-width:960px){.cs-dialog .rf-controls.cs-settings{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:830px){.cs-dialog .cs-settings{margin-bottom:12px}.cs-dialog .rf-bar{font-size:11px}}
+@media(max-width:460px){.cs-dialog .rf-controls.cs-settings{grid-template-columns:repeat(3,minmax(0,1fr))}.cs-dialog .cs-nav button{padding:5px 6px}}

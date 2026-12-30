@@ -1,0 +1,23 @@
+.pit-open{margin-left:.4rem}
+.pit-dialog .pit-slide{display:grid;grid-template-columns:1fr auto;gap:4px;align-items:center;color:#c9d9e6;font-size:13px}
+.pit-dialog .pit-slide input{grid-column:1/-1;width:100%;margin:.3rem 0;cursor:pointer}
+.pit-slide b{color:#8fe5d5}
+.pit-joint{border-left:3px solid #f1bf72;padding-left:10px}
+.pit-joint+.pit-joint{border-color:#b4a2ff}
+.pit-dialog .pit-time{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;margin:.7rem 0;background:#182331;border-radius:10px;padding:10px 14px}
+.pit-dialog .pit-time label{font-size:12px;color:#c3d1dd}
+.pit-time select{display:block;width:100%;margin-top:5px}
+.pit-dialog .bench-side table{width:100%;font-size:12px}
+.pit-dialog .bench-side dd{margin-left:6px}
+.pit-dialog .bench-side button{font-size:13px}
+.pit-dialog .bench-head select{font-size:13px;max-width:42vw}
+.pit-dialog .rf-bar span{color:#bfcedc}
+@media(max-width:520px){.pit-dialog .bench-head select{max-width:34vw;font-size:11px;padding:7px 2px}.pit-dialog .pit-nav button{padding:6px;font-size:12px}.pit-dialog .bench-side th,.pit-dialog .bench-side td{font-size:11px;padding:.4rem .1rem}.pit-dialog .rf-bar{font-size:12px}}
+.study-switch{display:flex;align-items:center;gap:5px;margin:12px 0 0;border-bottom:1px solid #2d3e50;padding-bottom:10px}
+.study-switch button{font-size:13px}
+.study-switch span{margin-left:auto;font-size:12px;color:#a5bbce}
+.slide-clock{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:12px;padding:10px;background:#1a2936;border-radius:10px}
+.slide-clock input{min-width:0;width:100%;accent-color:#66dbc7}
+.slide-clock output{color:#93ebda;font-weight:650}
+@media(max-width:620px){.study-switch span{display:none}.slide-clock{font-size:12px;gap:6px}.slide-clock button{padding:6px}}
+.pit-dialog .study-switch{flex-wrap:wrap}

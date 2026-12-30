@@ -1,0 +1,6 @@
+.pair29{display:grid;grid-template-columns:11rem 1fr 9rem;gap:1rem;align-items:center;margin:1rem 0}
+.pair29 strong{text-align:right}
+.pair29 div{display:grid;gap:.3rem;background:color-mix(in srgb,currentColor 5%,transparent)}
+.pair29 i{height:.78rem;border-radius:.16rem;background:#edaa6a}
+.pair29 i+i{background:#47c5b6}
+@media(max-width:720px){.pair29{grid-template-columns:1fr auto;gap:.4rem;font-size:.77rem}.pair29 div{grid-column:1/-1;grid-row:2}}

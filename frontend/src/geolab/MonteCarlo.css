@@ -1,0 +1,124 @@
+.geolab-montecarlo {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.geolab-montecarlo h3 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.geolab-montecarlo p {
+  color: var(--text-secondary);
+  font-size: .78rem;
+  margin: 0;
+}
+
+.geolab-montecarlo-controls {
+  display: flex;
+  gap: .5rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.geolab-montecarlo-controls label {
+  display: grid;
+  flex: 1 1 6rem;
+  min-width: 0;
+  gap: .25rem;
+  font-size: .77rem;
+}
+
+.geolab-montecarlo-controls input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding: .36rem .5rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: var(--radius-control, 6px);
+  background: var(--panel-bg);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.geolab-montecarlo-controls .btn-compact {
+  min-height: 2rem;
+}
+
+.geolab-montecarlo-controls input:focus-visible,
+.geolab-montecarlo-reasons summary:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.geolab-montecarlo-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: .4rem;
+}
+
+.geolab-montecarlo-summary dl {
+  display: grid;
+  gap: .4rem;
+  margin: 0;
+}
+
+.geolab-montecarlo-rates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.geolab-montecarlo-percentiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.geolab-montecarlo-summary dl > div {
+  min-width: 0;
+  padding: .42rem .52rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: var(--radius-control, 6px);
+  background: var(--panel-bg);
+  overflow-wrap: anywhere;
+}
+
+.geolab-montecarlo-summary dt,
+.geolab-montecarlo-summary small {
+  color: var(--text-secondary);
+  font-size: .72rem;
+}
+
+.geolab-montecarlo-summary dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: .97rem;
+  font-weight: 700;
+}
+
+.geolab-montecarlo-histogram {
+  margin: 0;
+  padding: .55rem .42rem .3rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: .55rem;
+  background: var(--panel-bg);
+}
+
+.geolab-montecarlo-histogram svg {
+  display: block;
+  width: 100%;
+  height: 158px;
+  overflow: visible;
+}
+
+.geolab-montecarlo-histogram text {
+  fill: var(--text-primary);
+  font-size: 11px;
+}
+
+.geolab-montecarlo-histogram line { stroke: var(--panel-border-hover); }
+.geolab-montecarlo-histogram rect { fill: var(--accent-color); }
+
+.geolab-montecarlo-reference strong { color: var(--text-primary); }
+.geolab-montecarlo-reasons summary { cursor: pointer; }
+.geolab-montecarlo-reasons ul { margin: .35rem 0 0; padding-inline-start: 1.15rem; }
+
+@media (max-width: 600px) {
+  .geolab-montecarlo-controls label { flex-basis: calc((100% - 1rem) / 3); }
+  .geolab-montecarlo-controls .btn-compact { flex: 1 1 auto; }
+  .geolab-montecarlo-summary { grid-template-columns: 1fr; }
+}

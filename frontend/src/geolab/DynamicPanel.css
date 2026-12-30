@@ -1,0 +1,13 @@
+.bench-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.dyn50 .bench-main p{color:#b6c4d5;font-size:.8rem}
+.dyn50 .dyn-scale{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.dyn50 .dyn-scale button{padding:.28rem .52rem}
+.dyn50 .dyn-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.dyn50 .dyn-pair label{margin-bottom:0}
+.dyn50 .dyn-magnitude{display:flex;flex-direction:column;background:#102931;border-radius:10px;padding:14px;margin-top:12px;color:#b9d5d8;font-size:13px}
+.dyn50 .dyn-magnitude b{font-size:1.6rem;color:#94e0d2}
+.dyn50 .bench-side dl div{padding:6px 0}
+.dyn50 table{overflow-wrap:anywhere}
+.dyn50 .bench-side input{accent-color:#7ad4bd}
+@media(max-width:650px){.bench-nav{display:flex;gap:4px}.bench-nav button{font-size:.73rem;padding:.35rem .4rem}}
+.dyn-shadow{padding:10px;background:#102931;border-radius:9px;color:#9be5d7;font-size:13px}

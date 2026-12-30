@@ -1,0 +1,150 @@
+.scenario-panel {
+  padding: 0.75rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 0.5rem;
+  background: var(--panel-bg);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.scenario-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.scenario-panel p {
+  margin-block: 0.5rem;
+  color: var(--text-secondary);
+}
+
+.scenario-panel form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.scenario-panel form p {
+  margin: 0;
+}
+
+.scenario-coordinates,
+.scenario-enu {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+  gap: 0.5rem;
+}
+
+.scenario-enu,
+.scenario-node,
+.scenario-instrument {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: 0.35rem;
+}
+
+.scenario-instrument {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(max(6rem, 45%), 100%), 1fr));
+  gap: 0.35rem 0.5rem;
+}
+
+.scenario-instrument label {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.scenario-panel .scenario-instrument input[type='number'] {
+  margin-block-start: 0.18rem;
+  padding: 0.25rem 0.35rem;
+}
+
+.scenario-node {
+  margin-block: 0.65rem;
+}
+
+.scenario-panel input[type='number'],
+.scenario-panel select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: 0.35rem;
+  background: var(--input-bg);
+  color: inherit;
+  font: inherit;
+}
+
+.scenario-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.scenario-confirmation input {
+  accent-color: var(--accent-color);
+}
+
+.scenario-panel button {
+  justify-self: start;
+}
+
+.scenario-panel h4 {
+  margin: 0.85rem 0 0;
+}
+
+.scenario-panel ul {
+  margin: 0.5rem 0;
+  padding-inline-start: 1.2rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.scenario-panel li + li {
+  margin-block-start: 0.4rem;
+}
+
+.scenario-mode,
+.scenario-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.scenario-mode {
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0.35rem 0.5rem 0.5rem;
+  border: 1px solid var(--panel-border-hover);
+  border-radius: 0.35rem;
+}
+
+.scenario-aoi {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.scenario-mode input {
+  accent-color: var(--accent-color);
+}
+
+.scenario-aoi p[id] {
+  font-size: 0.8rem;
+}
+
+.scenario-tracking {
+  grid-column: 1 / -1;
+}
+
+.scenario-tracking span {
+  color: var(--text-secondary);
+  margin-top: 0.28rem;
+}

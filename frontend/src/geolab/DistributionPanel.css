@@ -1,0 +1,25 @@
+.geo-distribution {
+  position:absolute; z-index:21; left:.8rem; top:3.9rem; width:min(15rem, calc(100% - 5rem));
+  max-height:calc(46% - 4rem); overflow:auto; box-sizing:border-box; padding:.8rem;
+  color:var(--text-primary); background:var(--bg-color); border:1px solid var(--panel-border-hover);
+  border-radius:.75rem; box-shadow:0 .5rem 1.5rem #0003; font-size:.78rem; font-variant-numeric:tabular-nums;
+}
+.geo-distribution header, .geo-band-row, .geo-share {display:flex;align-items:center;gap:.5rem}
+.geo-distribution header {justify-content:space-between;font-size:.88rem}
+.geo-distribution header .btn-compact {width:auto; padding:.1rem .5rem;font-size:1rem}
+.geo-distribution p {color:var(--text-secondary);margin:.25rem 0 0}
+.geo-distribution dl {display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.7rem 0}
+.geo-distribution dl div {background:var(--panel-bg);border:1px solid var(--panel-border);padding:.38rem;border-radius:.35rem}
+.geo-distribution dt {font-size:.69rem;color:var(--text-secondary)}
+.geo-distribution dd {margin:0;font-size:1rem;font-weight:600}
+.geo-share {height:.6rem;border-radius:.2rem;overflow:hidden;gap:0;background:#7773;margin:.5rem 0}
+.geo-share i {height:100%}
+.geo-band-row {line-height:1.65}
+.geo-band-row i {width:.6rem;height:.6rem;border-radius:.15rem}
+.geo-band-row b {margin-left:auto}
+.geo-ranges {display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}
+.geo-ranges span {display:inline-flex;gap:.25rem;align-items:center}
+.geo-ranges i {width:.68rem;height:.68rem;border-radius:2px}
+@container (width < 38rem) {
+ .geo-distribution {top:4.5rem;max-height:calc(55% - 5rem);padding:.6rem}
+}

@@ -1,0 +1,73 @@
+.flow-plot {
+  --flow-border: #3a505d;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--flow-border);
+  border-radius: .8rem;
+  color: #edf6fa;
+  background: radial-gradient(ellipse at 47% 5%, #223b49, #15242f 75%);
+}
+
+.flow-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .3rem .8rem;
+  padding: .6rem .75rem;
+  border-bottom: 1px solid var(--flow-border);
+  background: #203440;
+  font-size: .82rem;
+}
+
+.flow-plot figcaption span {
+  color: #c5d9e6;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-plot > svg {
+  display: block;
+  width: 100%;
+  max-height: 27rem;
+  font-family: var(--font-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-plot__grid { fill: none; stroke: #8aa6b4; stroke-width: 1; opacity: .38; }
+.flow-plot__line { fill: none; stroke-width: 2.9; stroke-linejoin: round; stroke-linecap: round; }
+.flow-plot__guide { fill: none; stroke-width: 1.4; stroke-dasharray: 5 4; }
+.flow-plot__tick { fill: #cbdce8; font-size: 16px; }
+.flow-plot__label { fill: #ebf5fc; font-size: 17px; font-weight: 650; }
+.flow-plot__axis-label { font-size: 18px; font-weight: 750; }
+.flow-plot__highlight { fill: #e7faf6; font-size: 34px; font-weight: 740; }
+.flow-plot__contrast { fill: #16222d; font-size: 17px; font-weight: 750; }
+.flow-plot__well { fill: #101d28; stroke: #5c7a8b; }
+.flow-plot__histogram { fill: #8ce7d4; fill-opacity: .75; }
+.flow-plot__panel { fill: #12242e; fill-opacity: .48; stroke: #5f7e8d; stroke-opacity: .48; }
+
+.flow-plot__legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .32rem .9rem;
+  margin: 0;
+  padding: .55rem .75rem;
+  border-top: 1px solid var(--flow-border);
+  background: #14232d;
+  list-style: none;
+  color: #c7d9e3;
+  font-size: .73rem;
+}
+
+.flow-plot__legend li { display: inline-flex; align-items: center; gap: .35rem; }
+.flow-plot__legend strong { color: #eef7fa; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.flow-plot__legend i { width: .52rem; height: .52rem; flex: none; border-radius: .12rem; }
+.flow-plot > p { padding: 1rem .75rem; }
+
+@media (max-width: 550px) {
+  .flow-plot__tick { font-size: 18px; }
+  .flow-plot__label { font-size: 20px; }
+  .flow-plot__legend { gap: .26rem .64rem; }
+}

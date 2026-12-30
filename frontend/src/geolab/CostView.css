@@ -1,0 +1,3 @@
+.c32row{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:1rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--panel-border-hover)}
+.c32row span i{display:block;height:.42rem;border-radius:.2rem;margin-top:.25rem}
+@media(max-width:620px){.air .cost32 .c32row{gap:.5rem;font-size:.75rem}.air .a30.vv23 .vv-actions{display:flex}.air .a30.vv23 .vv-actions label{flex-basis:100%}}
