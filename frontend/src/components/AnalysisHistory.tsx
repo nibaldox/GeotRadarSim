@@ -23,6 +23,8 @@ export function AnalysisHistory() {
   const history = useAnalysisStore((s) => s.history);
   const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
   const [openEntries, setOpenEntries] = useState<Set<string>>(() => new Set());
+  const legacyObjectIds = useRef(new WeakMap<object, number>());
+  const nextLegacyObjectId = useRef(0);
   const clearHistory = useAnalysisStore((s) => s.clearHistory);
   const toggleHistoryEntrySelection = useAnalysisStore((s) => s.toggleHistoryEntrySelection);
   const removeHistoryEntry = useAnalysisStore((s) => s.removeHistoryEntry);
@@ -31,7 +33,22 @@ export function AnalysisHistory() {
   const terrainKey = useTerrainStore((s) => s.terrainKey);
   const visualizationMode = useVectorStore((s) => s.visualizationMode);
   const policy = useQualityPolicyStore((s) => s.policy);
-  const mask = useActiveAoiMask(history.some((entry) => openEntries.has(`${entry.radarId}-${entry.timestamp}`)));
+  function legacyObjectId(value: object): number {
+    const existing = legacyObjectIds.current.get(value);
+    if (existing !== undefined) return existing;
+    const id = nextLegacyObjectId.current++;
+    legacyObjectIds.current.set(value, id);
+    return id;
+  }
+  const entryKeys = history.map((entry) => {
+    const analysisId = entry.snapshot?.analysisId;
+    if (typeof analysisId === "string" && analysisId.length > 0) return `analysis:${analysisId}`;
+    const sourceIds = entry.snapshot?.sourceAnalysisIds;
+    if (sourceIds?.length) return `analysis-set:${JSON.stringify(sourceIds)}`;
+    // El store copia la entrada al cambiar la selección y conserva posición y resultado.
+    return `legacy:${JSON.stringify([entry.radarId, entry.timestamp, legacyObjectId(entry.position), legacyObjectId(entry.result)])}`;
+  });
+  const mask = useActiveAoiMask(entryKeys.some((key) => openEntries.has(key)));
   const areaKey = useAoiStore((s) => s.terrainKey);
   const metric = metricForMode(visualizationMode);
 
@@ -59,8 +76,8 @@ export function AnalysisHistory() {
   );
 
   const scanCache = useRef(new WeakMap<object, { deps: readonly unknown[]; text: string }>());
-  const scans = history.map((entry) => {
-    const key = `${entry.radarId}-${entry.timestamp}`;
+  const scans = history.map((entry, index) => {
+    const key = entryKeys[index]!;
     if (!openEntries.has(key)) return "Sin datos";
     const radar = entry.snapshot?.radars[0];
     if (!radar || !terrainMetadata || !sameTerrain(terrainKey, entry.snapshot?.terrainKey)) return "Sin datos";
@@ -81,7 +98,7 @@ export function AnalysisHistory() {
       actions={<button type="button" className="history-clear" onClick={clearHistory}>Borrar todo</button>}>
       <div className="history-list">
         {history.map((entry, idx) => {
-          const key = `${entry.radarId}-${entry.timestamp}`;
+          const key = entryKeys[idx]!;
           const open = openEntries.has(key);
           const summary = summaries[idx] ?? null;
           const snapshotIndex = activeSnapshot?.radars.findIndex((radar) => radar.radarId === entry.radarId) ?? -1;
@@ -94,7 +111,7 @@ export function AnalysisHistory() {
             return next;
           });
           return (
-            <div className="history-entry" key={`${key}-${idx}`}>
+            <div className="history-entry" key={key}>
               <div className="history-row">
                 <label className="history-select">
                   <input type="checkbox" checked={!!entry.selected}

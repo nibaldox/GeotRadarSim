@@ -74,6 +74,87 @@ describe("renderReportCover3d", () => {
     expect(mesh.geometry.index!.count).toBeLessThan(511 * 511 * 6);
   });
 
+  it("uses reduced mesh triangles for AOI heights and for all radar pins on the surface", async () => {
+    const model = reportFixture1();
+    const rows = 514, cols = 514;
+    const sampled = Array.from({ length: 512 }, (_, i) => Math.round(i * (rows - 1) / 511));
+    const skipped = sampled.findIndex((value, i) => i < sampled.length - 1 && sampled[i + 1]! - value === 2);
+    expect(skipped).toBeGreaterThanOrEqual(0);
+    const nodeCol = sampled[skipped]! + 1, nodeRow = sampled[skipped]! + 1;
+    const elevations = new Float32Array(rows * cols);
+    elevations[nodeRow * cols + nodeCol] = 100; // A source node omitted from the reduced mesh.
+    model.terrain = { ...model.terrain, rows, cols, resolution: 1,
+      bounds: { min_x: 0, max_x: 513, min_y: 0, max_y: 513, min_z: 0, max_z: 100 }, elevations };
+    model.radars = [
+      { ...model.radars[0]!, position: { x: nodeCol, y: nodeRow, z: 110 }, groundZ: null },
+      { ...model.radars[0]!, index: 1, position: { x: nodeCol + 0.25, y: nodeRow + 0.25, z: 110 }, groundZ: 175 },
+    ];
+    model.aoi = { vertices: [
+      { x: nodeCol, y: nodeRow }, { x: nodeCol + 1, y: nodeRow },
+      { x: nodeCol + 1, y: nodeRow + 1 }, { x: nodeCol, y: nodeRow + 1 },
+    ], areaM2: 1 };
+
+    const h = harness();
+    await renderReportCover3d(model, { rendererFactory: () => h.renderer });
+    const span = 513, offset = span * 0.003, cz = 50;
+    const radars = h.scene.children.filter((child) => child.name === "report-radar");
+    expect(radars).toHaveLength(2);
+    for (const radar of radars) expect(radar.position.y).toBeCloseTo(-cz + offset);
+
+    const contour = h.scene.getObjectByName("report-aoi") as THREE.LineSegments;
+    const positions = contour.geometry.getAttribute("position");
+    expect(positions.count).toBeGreaterThan(0);
+    for (let i = 0; i < positions.count; i++) expect(positions.getY(i)).toBeCloseTo(-cz + offset);
+  });
+
+  it("splits an AOI segment at the rendered triangle diagonal and follows its height", async () => {
+    const model = reportFixture1();
+    const elevations = new Float32Array([0, 0, 0, 0, 100, 0, 0, 0, 0]);
+    model.terrain = { ...model.terrain, rows: 3, cols: 3, resolution: 1,
+      bounds: { min_x: 0, max_x: 2, min_y: 0, max_y: 2, min_z: 0, max_z: 100 }, elevations };
+    model.radars = [{ ...model.radars[0]!, position: { x: 0, y: 0, z: 0 }, groundZ: 0 }];
+    // Both ends are outside the diagonal u + v = 1 of the cell's two rendered triangles.
+    model.aoi = { vertices: [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }], areaM2: 0.18 };
+    const h = harness();
+    await renderReportCover3d(model, { rendererFactory: () => h.renderer });
+    const contour = h.scene.getObjectByName("report-aoi") as THREE.LineSegments;
+    const positions = contour.geometry.getAttribute("position");
+    const span = 2, offset = span * 0.003, cz = 50;
+    const crossing = Array.from({ length: positions.count }, (_, i) => i).filter((i) =>
+      Math.abs(positions.getX(i) - (0.5 - 1)) < 1e-6
+      && Math.abs(positions.getZ(i) - (1 - 0.5)) < 1e-6
+      && Math.abs(positions.getY(i) - (-cz + offset)) < 1e-6);
+    // The crossing is emitted as the end and start of two separate segments.
+    expect(crossing).toHaveLength(2);
+  });
+
+  it("leaves a gap in the AOI and uses available radar ground over reduced mesh holes", async () => {
+    const model = reportFixture1();
+    const rows = 514, cols = 514;
+    const sampled = Array.from({ length: 512 }, (_, i) => Math.round(i * (rows - 1) / 511));
+    const skipped = sampled.findIndex((value, i) => i < sampled.length - 1 && sampled[i + 1]! - value === 2);
+    const nodeCol = sampled[skipped]! + 1, nodeRow = sampled[skipped]! + 1;
+    const elevations = new Float32Array(rows * cols);
+    elevations[nodeRow * cols + nodeCol] = NaN;
+    model.terrain = { ...model.terrain, rows, cols, resolution: 1,
+      bounds: { min_x: 0, max_x: 513, min_y: 0, max_y: 513, min_z: 0, max_z: 0 }, elevations };
+    model.radars = [
+      { ...model.radars[0]!, position: { x: nodeCol, y: nodeRow, z: 2 }, groundZ: null },
+      { ...model.radars[0]!, index: 1, position: { x: nodeCol + 0.25, y: nodeRow + 0.25, z: 5 }, groundZ: 3 },
+    ];
+    model.aoi = { vertices: [
+      { x: nodeCol + 0.2, y: nodeRow + 0.2 }, { x: nodeCol + 0.8, y: nodeRow + 0.2 },
+      { x: nodeCol + 0.8, y: nodeRow + 0.8 }, { x: nodeCol + 0.2, y: nodeRow + 0.8 },
+    ], areaM2: 0.36 };
+    const h = harness();
+    await renderReportCover3d(model, { rendererFactory: () => h.renderer });
+    const radars = h.scene.children.filter((child) => child.name === "report-radar");
+    expect(radars).toHaveLength(1);
+    expect(radars[0]!.position.y).toBeCloseTo(3 + 513 * 0.003);
+    const contour = h.scene.getObjectByName("report-aoi") as THREE.LineSegments;
+    expect(contour.geometry.getAttribute("position").count).toBe(0);
+  });
+
   it("chooses the same 30-degree southwest camera for the same fixture", async () => {
     const a = harness(), b = harness();
     await renderReportCover3d(reportFixture3(), { rendererFactory: () => a.renderer });

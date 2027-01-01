@@ -283,24 +283,25 @@ export function generatePDFBlob(
     columnStyles: { 0: { fontStyle: "bold", cellWidth: 60 } },
   });
 
-  if (losResult.shadow_zones.length > 0) {
-    let zonesTop = (doc as any).lastAutoTable?.finalY ?? 100;
-    // Q3 · el título y la cabecera no quedan al pie sin filas: sin sitio para tres filas, la sección va a otra página.
-    if (!sectionFits(doc, zonesTop, ZONE_TITLE_TO_TABLE_MM, losResult.shadow_zones.length, ZONE_TABLE_FONT_PT)) {
-      doc.addPage();
-      zonesTop = ZONE_NEW_PAGE_TOP_MM;
-    }
-    doc.setFontSize(12);
-    doc.setTextColor(30, 40, 80);
-    doc.text("Zonas de sombra", 14, zonesTop + 10);
-    autoTable(doc, {
-      startY: zonesTop + 14,
-      head: [["Zona", "Celdas"]],
-      body: losResult.shadow_zones.map((zone) => [String(zone.zone_id), String(zone.cell_count)]),
-      styles: { fontSize: 9 },
-      headStyles: { fillColor: [160, 60, 60] },
-    });
+  const zoneRows = losResult.shadow_zones.length > 0
+    ? losResult.shadow_zones.map((zone) => [String(zone.zone_id), String(zone.cell_count)])
+    : [["Sin zonas", "0"]];
+  let zonesTop = (doc as any).lastAutoTable?.finalY ?? 100;
+  // Q3 · el título, la cabecera y al menos la fila de estado no quedan al pie.
+  if (!sectionFits(doc, zonesTop, ZONE_TITLE_TO_TABLE_MM, zoneRows.length, ZONE_TABLE_FONT_PT)) {
+    doc.addPage();
+    zonesTop = ZONE_NEW_PAGE_TOP_MM;
   }
+  doc.setFontSize(12);
+  doc.setTextColor(30, 40, 80);
+  doc.text("Zonas de sombra", 14, zonesTop + 10);
+  autoTable(doc, {
+    startY: zonesTop + 14,
+    head: [["Zona", "Celdas"]],
+    body: zoneRows,
+    styles: { fontSize: 9 },
+    headStyles: { fillColor: [160, 60, 60] },
+  });
 
   return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
 }

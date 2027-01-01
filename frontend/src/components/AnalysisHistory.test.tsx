@@ -194,6 +194,19 @@ describe("historial compacto", () => {
     expect(useAnalysisStore.getState().history[0]!.selected).toBe(false);
     expect(screen.getByRole("button", { name: /R 1/ })).toHaveAttribute("aria-expanded", "false");
   });
+  it("mantiene abierto el detalle de una entrada sin snapshot al cambiar su selección", () => {
+    setupCard();
+    const entry = { ...useAnalysisStore.getState().history[0]!, snapshot: undefined };
+    useAnalysisStore.setState({ history: [entry] });
+    render(<AnalysisHistory />);
+    const row = screen.getByRole("button", { name: /R 1/ });
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("checkbox", { name: /seleccionar radar 1/i }));
+
+    expect(useAnalysisStore.getState().history[0]!.selected).toBe(false);
+    expect(screen.getByRole("button", { name: /R 1/ })).toBe(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+  });
   it("abre el detalle sin cambiar la selección", () => {
     setupCard();
     render(<AnalysisHistory />);

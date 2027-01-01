@@ -57,6 +57,18 @@ async function placedText(blob: Blob): Promise<Placed[]> {
 
 interface ZoneSection { title: Placed; head: Placed; rows: Placed[]; pages: number }
 
+function emptyZoneSection(placed: readonly Placed[]): { title: Placed; head: Placed; empty: Placed } {
+  const title = placed.find((item) => item.text === "Zonas de sombra" && item.size === "12");
+  const zoneHead = placed.find((item) => item.text === "Zona" && item.size === "9");
+  const head = placed.find((item) => item.text === "Celdas" && item.size === "9");
+  const empty = placed.find((item) => item.text === "Sin zonas" && item.size === "9");
+  expect(title, "título de la sección").toBeDefined();
+  expect(zoneHead, "cabecera «Zona»").toBeDefined();
+  expect(head, "cabecera «Celdas»").toBeDefined();
+  expect(empty, "fila con estado vacío").toBeDefined();
+  return { title: title!, head: head!, empty: empty! };
+}
+
 function zoneSection(placed: readonly Placed[], zones: number): ZoneSection {
   // El título es el único «Zonas de sombra» de 12 pt; la fila del «Resumen» con ese nombre es de 10 pt.
   const title = placed.find((item) => item.text === "Zonas de sombra" && item.size === "12");
@@ -83,6 +95,16 @@ const CONFIGS: readonly (readonly [string, readonly Overrides[]])[] = [
 ];
 
 describe("Q3 · «Zonas de sombra» no queda huérfana", () => {
+  it("con cero zonas muestra el estado vacío junto a la cabecera en la página asignada", async () => {
+    const variants = CONFIGS[CONFIGS.length - 1]![1];
+    const placed = await placedText(generatePDFBlob(snapshot(variants), result(0), undefined, variants.map(() => "P")));
+    const section = emptyZoneSection(placed);
+
+    expect(section.head.page).toBe(section.title.page);
+    expect(section.empty.page).toBe(section.title.page);
+    expect(placed.filter((item) => item.text === "Sin zonas" && item.size === "9")).toHaveLength(1);
+  });
+
   it("la tabla «Resumen» que termina cerca del pie lleva título, cabecera y filas a la página nueva", async () => {
     const variants = CONFIGS[CONFIGS.length - 1]![1];
     const placed = await placedText(generatePDFBlob(snapshot(variants), result(30), undefined, variants.map(() => "P")));
@@ -200,10 +222,13 @@ describe("Q7 · «Resumen» no queda huérfano", () => {
     expect(orphans).toEqual([]);
   });
 
-  it("con espacio de sobra «Resumen» sigue en la primera página (sin página en blanco)", async () => {
+  it("mantiene «Resumen» en la primera página y lleva la fila vacía a una página completa", async () => {
     const placed = await placedText(withQuality([NONE], 0));
     const section = summarySection(placed);
+    const zones = emptyZoneSection(placed);
     expect(section.title.page).toBe(0);
-    expect(new Set(placed.map((item) => item.page)).size).toBe(1);
+    expect(zones.title.page).toBeGreaterThan(section.title.page);
+    expect(zones.head.page).toBe(zones.title.page);
+    expect(zones.empty.page).toBe(zones.title.page);
   });
 });

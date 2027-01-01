@@ -64,6 +64,7 @@ export async function renderReportCover3d(model: ReportModel, opts: CoverOptions
     const rows = Array.from({ length: nr }, (_, i) => nr === 1 ? 0 : Math.round(i * (t.rows - 1) / (nr - 1)));
     const cols = Array.from({ length: nc }, (_, i) => nc === 1 ? 0 : Math.round(i * (t.cols - 1) / (nc - 1)));
     const positions: number[] = [], colors: number[] = [], indices: number[] = [], framePoints: number[] = [];
+    const validCells = new Uint8Array(Math.max(0, nr - 1) * Math.max(0, nc - 1));
     const base = new THREE.Color("#d7dae0");
     for (const r of rows) for (const c of cols) {
       const i = r * t.cols + c, z = t.elevations[i]!;
@@ -81,7 +82,10 @@ export async function renderReportCover3d(model: ReportModel, opts: CoverOptions
       for (let y = rows[r]!; y <= rows[r + 1]! && valid; y++) for (let x = cols[c]!; x <= cols[c + 1]!; x++) {
         if (!Number.isFinite(t.elevations[y * t.cols + x])) { valid = false; break; }
       }
-      if (valid) { const a = r * nc + c, d = a + nc; indices.push(a, a + 1, d, a + 1, d + 1, d); }
+      if (valid) {
+        validCells[r * (nc - 1) + c] = 1;
+        const a = r * nc + c, d = a + nc; indices.push(a, a + 1, d, a + 1, d + 1, d);
+      }
     }
     const terrain = geometry(new THREE.BufferGeometry());
     terrain.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -91,27 +95,100 @@ export async function renderReportCover3d(model: ReportModel, opts: CoverOptions
     mesh.name = "report-terrain"; scene.add(mesh);
     const span = Math.max(b.max_x - b.min_x, b.max_y - b.min_y, 1);
     const offset = span * 0.003;
-    const elevationAt = (x: number, y: number): number | null => {
-      const fx = (x - b.min_x) / t.resolution, fy = (y - b.min_y) / t.resolution;
-      if (fx < 0 || fy < 0 || fx > t.cols - 1 || fy > t.rows - 1) return null;
-      const x0 = Math.floor(fx), x1 = Math.min(x0 + 1, t.cols - 1), y0 = Math.floor(fy), y1 = Math.min(y0 + 1, t.rows - 1);
-      const v = [t.elevations[y0 * t.cols + x0]!, t.elevations[y0 * t.cols + x1]!, t.elevations[y1 * t.cols + x0]!, t.elevations[y1 * t.cols + x1]!];
-      if (!v.every(Number.isFinite)) return null;
-      const u = fx - x0, w = fy - y0;
-      return (v[0]! * (1 - u) + v[1]! * u) * (1 - w) + (v[2]! * (1 - u) + v[3]! * u) * w;
+    type MeshCell = { row: number; col: number; r0: number; r1: number; c0: number; c1: number };
+    const intervalsAt = (samples: number[], value: number): number[] => {
+      if (samples.length < 2) return [];
+      const min = samples[0]!, max = samples[samples.length - 1]!;
+      const epsilon = 1e-8 * Math.max(1, Math.abs(value), Math.abs(max - min));
+      if (value < min - epsilon || value > max + epsilon) return [];
+      const bounded = Math.max(min, Math.min(max, value));
+      let low = 0, high = samples.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (samples[mid]! < bounded) low = mid + 1; else high = mid;
+      }
+      const exact = low < samples.length && Math.abs(samples[low]! - bounded) <= epsilon
+        ? low
+        : low > 0 && Math.abs(samples[low - 1]! - bounded) <= epsilon ? low - 1 : -1;
+      if (exact >= 0) return [exact - 1, exact].filter((index) => index >= 0 && index < samples.length - 1);
+      return low > 0 && low < samples.length ? [low - 1] : [];
+    };
+    const cellsAt = (fx: number, fy: number): MeshCell[] => {
+      const cellRows = intervalsAt(rows, fy), cellCols = intervalsAt(cols, fx), cells: MeshCell[] = [];
+      for (const row of cellRows) for (const col of cellCols) {
+        if (!validCells[row * (nc - 1) + col]) continue;
+        cells.push({ row, col, r0: rows[row]!, r1: rows[row + 1]!, c0: cols[col]!, c1: cols[col + 1]! });
+      }
+      return cells;
+    };
+    const elevationInCell = (cell: MeshCell, fx: number, fy: number): number => {
+      const u = Math.max(0, Math.min(1, (fx - cell.c0) / (cell.c1 - cell.c0)));
+      const v = Math.max(0, Math.min(1, (fy - cell.r0) / (cell.r1 - cell.r0)));
+      const a = t.elevations[cell.r0 * t.cols + cell.c0]!;
+      const right = t.elevations[cell.r0 * t.cols + cell.c1]!;
+      const down = t.elevations[cell.r1 * t.cols + cell.c0]!;
+      const diagonal = t.elevations[cell.r1 * t.cols + cell.c1]!;
+      // Match the two triangles emitted above: (a, right, down) and (right, diagonal, down).
+      return u + v <= 1
+        ? a * (1 - u - v) + right * u + down * v
+        : right * (1 - v) + diagonal * (u + v - 1) + down * (1 - u);
+    };
+    const elevationAtGrid = (fx: number, fy: number): number | null => {
+      for (const cell of cellsAt(fx, fy)) {
+        const z = elevationInCell(cell, fx, fy);
+        if (Number.isFinite(z)) return z;
+      }
+      return null;
+    };
+    const elevationAt = (x: number, y: number): number | null =>
+      elevationAtGrid((x - b.min_x) / t.resolution, (y - b.min_y) / t.resolution);
+
+    const addAxisCrossings = (samples: number[], start: number, delta: number, breaks: number[]) => {
+      if (delta === 0) return;
+      const end = start + delta, min = Math.min(start, end), max = Math.max(start, end);
+      let low = 0, high = samples.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (samples[mid]! < min) low = mid + 1; else high = mid;
+      }
+      for (let i = low; i < samples.length && samples[i]! <= max; i++) {
+        const at = (samples[i]! - start) / delta;
+        if (at > 0 && at < 1) breaks.push(at);
+      }
+    };
+    const traceAoiSegment = (a: { x: number; y: number }, d: { x: number; y: number }, points: number[]) => {
+      const ax = (a.x - b.min_x) / t.resolution, ay = (a.y - b.min_y) / t.resolution;
+      const dx = (d.x - a.x) / t.resolution, dy = (d.y - a.y) / t.resolution;
+      const breaks = [0, 1];
+      addAxisCrossings(cols, ax, dx, breaks); addAxisCrossings(rows, ay, dy, breaks);
+      breaks.sort((x, y) => x - y);
+      const uniqueBreaks = breaks.filter((value, index) => index === 0 || value - breaks[index - 1]! > 1e-10);
+      for (let i = 0; i < uniqueBreaks.length - 1; i++) {
+        const start = uniqueBreaks[i]!, end = uniqueBreaks[i + 1]!, middle = (start + end) / 2;
+        const cell = cellsAt(ax + dx * middle, ay + dy * middle)[0];
+        if (!cell) continue;
+        const diagonalAt = (at: number) => (ax + dx * at - cell.c0) / (cell.c1 - cell.c0)
+          + (ay + dy * at - cell.r0) / (cell.r1 - cell.r0) - 1;
+        const diagStart = diagonalAt(start), diagEnd = diagonalAt(end);
+        const pieces = [start];
+        if (diagStart * diagEnd < 0) pieces.push(start + (end - start) * (-diagStart) / (diagEnd - diagStart));
+        pieces.push(end);
+        for (let j = 0; j < pieces.length - 1; j++) {
+          const from = pieces[j]!, to = pieces[j + 1]!;
+          const fx0 = ax + dx * from, fy0 = ay + dy * from;
+          const fx1 = ax + dx * to, fy1 = ay + dy * to;
+          const z0 = elevationInCell(cell, fx0, fy0), z1 = elevationInCell(cell, fx1, fy1);
+          const p0 = toWorld(b.min_x + fx0 * t.resolution, b.min_y + fy0 * t.resolution, z0 + offset);
+          const p1 = toWorld(b.min_x + fx1 * t.resolution, b.min_y + fy1 * t.resolution, z1 + offset);
+          points.push(...p0.toArray(), ...p1.toArray());
+        }
+      }
     };
     if (model.aoi && model.aoi.vertices.length > 1) {
       const points: number[] = [], vertices = model.aoi.vertices;
       for (let i = 0; i < vertices.length; i++) {
         const a = vertices[i]!, d = vertices[(i + 1) % vertices.length]!;
-        const steps = Math.max(1, Math.ceil(Math.hypot(d.x - a.x, d.y - a.y) / t.resolution));
-        let previous: THREE.Vector3 | null = null;
-        for (let k = 0; k <= steps; k++) {
-          const x = a.x + (d.x - a.x) * k / steps, y = a.y + (d.y - a.y) * k / steps, z = elevationAt(x, y);
-          const next = z === null ? null : toWorld(x, y, z + offset);
-          if (previous && next) points.push(...previous.toArray(), ...next.toArray());
-          previous = next;
-        }
+        traceAoiSegment(a, d, points);
       }
       const lineGeometry = geometry(new THREE.BufferGeometry()); lineGeometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
       const line = new THREE.LineSegments(lineGeometry, material(new THREE.LineBasicMaterial({ color: "#2b2f36" })));
@@ -119,7 +196,7 @@ export async function renderReportCover3d(model: ReportModel, opts: CoverOptions
     }
     if (framePoints.length === 0) throw new Error("No hay terreno válido para la portada.");
     for (const radar of model.radars) {
-      const z = radar.groundZ ?? elevationAt(radar.position.x, radar.position.y);
+      const z = elevationAt(radar.position.x, radar.position.y) ?? radar.groundZ;
       if (z === null) continue;
       const pinHeight = span * 0.055, radius = span * 0.0025;
       const group = new THREE.Group(); group.name = "report-radar"; group.position.copy(toWorld(radar.position.x, radar.position.y, z + offset));
