@@ -1,11 +1,107 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { gridSha256, loadPlanSampleTerrain, nextPlanInstance } from "./planTerrains";
 import { sha256Hex } from "./sampleTerrain";
 import { runPlanWorkerJob } from "../workers/planWorker";
 import { loadRadarWasm } from "../wasm/loader";
-import { RetainedPlanLos, cancelPlanEvaluation, evaluatePlanPeriod } from "./planEvaluation";
+import { RetainedPlanLos, cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "./planEvaluation";
+import type { PlanEvaluationInput } from "./planEvaluation";
 import { createPlanPeriodTerrain, planEvaluationKey } from "../utils/planCalc";
-import type { Plan } from "../types/plan";
+import { LOSCellState } from "../types/api";
+import type { Plan, PlanPeriod, PlanPeriodTerrain, PlanRadar, PlanRadarId } from "../types/plan";
+import type { PlanWorkerMessage, PlanWorkerRequest } from "../workers/planWorker";
+
+const POLICY = { mediumMin: 0.4, highMin: 0.7 };
+const PARAMS: PlanRadar["params"] = {
+  modelId: "sintetico", modelName: "Sintético", scan: null,
+  overrides: { rangeMin: null, rangeMax: null, elMin: null, elMax: null, azCenter: null, azWidth: null },
+  effective: {
+    min_range_m: 0, max_range_m: 100, elevation_min_deg: -90, elevation_max_deg: 90,
+    h_beam_width_deg: 150, scan_pattern: "RAR", azimuth_range_deg: [-75, 75],
+  },
+};
+
+function fixture(teams: readonly PlanRadarId[] = ["R1"]): { plan: Plan; terrain: PlanPeriodTerrain } {
+  const terrain = createPlanPeriodTerrain(Array.from({ length: 3 }, () => [10, 10, 10]), {
+    format: "SAMPLE", sampleAsset: "base", fileSha256: "a".repeat(64), fileBytes: 8,
+    resolution: 1, rows: 3, cols: 3, bounds: { min_x: 0, min_y: 0, max_x: 2, max_y: 2, min_z: 10, max_z: 10 },
+    gridSha256: "b".repeat(64),
+  }, { terrain_id: "plan-cache-P1", epoch: 1 });
+  const plan: Plan = {
+    name: "Plan", minedThresholdM: 2, nextRadarNumber: teams.length + 1, nextPeriodNumber: 2,
+    radars: teams.map((id, i) => ({ id, number: i + 1, color: "#ff4444", params: PARAMS })),
+    periods: [{
+      id: "P1", name: "Actual", date: null, terrainRef: terrain.ref, areas: [],
+      placements: teams.map((radarId, i) => ({
+        radarId,
+        placement: {
+          kind: "installed", x: i, y: 0, installGroundZ: i === 0 ? 10 : 9,
+          heightAboveGroundM: 2, installedInPeriodId: "P1", azCenterDeg: null, source: "manual",
+        },
+      })),
+    }],
+  };
+  return { plan, terrain };
+}
+
+class ManualWorker {
+  request!: PlanWorkerRequest;
+  onmessage: ((event: MessageEvent<PlanWorkerMessage>) => void) | null = null;
+  terminate = vi.fn();
+  postMessage(request: PlanWorkerRequest): void { this.request = request; }
+  send(message: PlanWorkerMessage): void {
+    this.onmessage!({ data: message } as MessageEvent<PlanWorkerMessage>);
+  }
+  sendLos(radarId: PlanRadarId): void {
+    const { runId, rows, cols, jobs } = this.request;
+    const job = jobs.find((entry) => entry.radarId === radarId)!;
+    const size = rows * cols;
+    const quality = new Float32Array(size).fill(0.1);
+    const projection = new Float32Array(size).fill(0.1);
+    // El LOS simulado cambia con la posición, el alcance o el sector de R1.
+    if (radarId === "R2") {
+      quality[2] = 0.8;
+    } else if (job.x === 0 && job.radar.max_range_m === 100 && job.radar.azimuth_range_deg?.[0] === -75) {
+      quality.set([0.8, 0.5]);
+    } else {
+      quality.fill(0.8, 6);
+    }
+    projection.set([0.1, 0.1, 0.1, 0.7, 0.6]);
+    this.send({ type: "los", runId, radarId, cell_states: new Uint8Array(size).fill(LOSCellState.VISIBLE),
+      quality, projection, visible_count: size, shadow_count: 0, unknown_ray_count: 0 });
+  }
+  finish(): void {
+    const { runId, jobs } = this.request;
+    jobs.forEach(({ radarId }, index) => {
+      this.sendLos(radarId);
+      this.send({ type: "progress", runId, done: index + 1, total: jobs.length });
+    });
+    this.send({ type: "done", runId });
+  }
+}
+
+function channel() {
+  const workers: ManualWorker[] = [];
+  const workerFactory = vi.fn(() => {
+    const worker = new ManualWorker();
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const start = (
+    { plan, terrain }: ReturnType<typeof fixture>,
+    options: Partial<Pick<PlanEvaluationInput, "policy" | "metric" | "currentKey" | "onProgress">> = {},
+  ) => {
+    const { policy = POLICY, metric = "INCIDENCE" } = options;
+    return evaluatePlanPeriod({
+      plan, terrain, periodId: "P1", policy, metric, workerFactory,
+      currentKey: () => planEvaluationKey(plan, "P1", terrain, policy, metric), ...options,
+    });
+  };
+  return { start, workerFactory, workers };
+}
+
+function withPeriod(plan: Plan, patch: Partial<PlanPeriod>): Plan {
+  return { ...plan, periods: [{ ...plan.periods[0]!, ...patch }] };
+}
 
 describe("assets reales del plan", () => {
   it("verifica y carga los nueve assets, con identidad y revisión independientes", async () => {
@@ -34,43 +130,193 @@ describe("assets reales del plan", () => {
 });
 
 describe("canal del plan", () => {
-  it("cancelar termina el Worker y resuelve sin publicar", async () => {
-    const terrain = createPlanPeriodTerrain([[10, 10], [10, 10]], {
-      format: "SAMPLE", sampleAsset: "base", fileSha256: "a".repeat(64), fileBytes: 8,
-      resolution: 1, rows: 2, cols: 2, bounds: { min_x: 0, min_y: 0, max_x: 1, max_y: 1, min_z: 10, max_z: 10 },
-      gridSha256: "b".repeat(64),
-    }, { terrain_id: "plan-1-P1", epoch: 1 });
-    const plan: Plan = { name: "p", minedThresholdM: 2, radars: [], nextRadarNumber: 1, nextPeriodNumber: 2,
-      periods: [{ id: "P1", name: "Actual", date: null, terrainRef: terrain.ref, areas: [], placements: [] }] };
-    let terminated = false;
-    const worker = { postMessage: () => undefined, terminate: () => { terminated = true; },
-      onmessage: null, onerror: null } as unknown as Worker;
-    const pending = evaluatePlanPeriod({ plan, periodId: "P1", terrain, policy: { mediumMin: 0.4, highMin: 0.7 },
-      metric: "INCIDENCE", currentKey: () => "actual", workerFactory: () => worker });
+  afterEach(() => {
     cancelPlanEvaluation();
-    expect(terminated).toBe(true);
+    retainedPlanLos.clear();
+  });
+
+  it("cancelar termina el Worker y resuelve sin publicar", async () => {
+    const { start, workers } = channel();
+    const pending = start(fixture());
+    cancelPlanEvaluation();
+    expect(workers[0]!.terminate).toHaveBeenCalledOnce();
     expect(await pending).toBeNull();
   });
+
   it("descarta done si cambió la clave, aunque lleguen mensajes de otra corrida", async () => {
-    const terrain = createPlanPeriodTerrain([[10, 10], [10, 10]], {
-      format: "SAMPLE", sampleAsset: "base", fileSha256: "a".repeat(64), fileBytes: 8,
-      resolution: 1, rows: 2, cols: 2, bounds: { min_x: 0, min_y: 0, max_x: 1, max_y: 1, min_z: 10, max_z: 10 },
-      gridSha256: "b".repeat(64),
-    }, { terrain_id: "plan-2-P1", epoch: 2 });
-    const plan: Plan = { name: "p", minedThresholdM: 2, radars: [], nextRadarNumber: 1, nextPeriodNumber: 2,
-      periods: [{ id: "P1", name: "Actual", date: null, terrainRef: terrain.ref, areas: [], placements: [] }] };
-    const policy = { mediumMin: 0.4, highMin: 0.7 };
-    let key = planEvaluationKey(plan, "P1", terrain, policy, "INCIDENCE");
-    let request: { runId: string } | undefined;
-    const fake = { postMessage: (value: {runId: string}) => { request = value; }, terminate: () => undefined,
-      onmessage: null, onerror: null } as unknown as Worker;
-    const pending = evaluatePlanPeriod({ plan, periodId: "P1", terrain, policy, metric: "INCIDENCE",
-      currentKey: () => key, workerFactory: () => fake });
-    fake.onmessage!({ data: { type: "done", runId: "otra" } } as MessageEvent);
+    const { plan, terrain } = fixture();
+    const { start, workers } = channel();
+    let key = planEvaluationKey(plan, "P1", terrain, POLICY, "INCIDENCE");
+    const pending = start({ plan, terrain }, { currentKey: () => key });
+    const worker = workers[0]!;
+    worker.send({ type: "done", runId: "otra" });
     key = "cambiada";
-    fake.onmessage!({ data: { type: "done", runId: request!.runId } } as MessageEvent);
+    worker.finish();
     expect(await pending).toBeNull();
   });
+
+  it("reclasifica umbrales, métrica y área con el mismo LOS y una clave vigente", async () => {
+    const { plan, terrain } = fixture();
+    const { start, workers, workerFactory } = channel();
+    const pending = start({ plan, terrain });
+    workers[0]!.finish();
+    const initial = (await pending)!;
+    expect(initial.result.union?.usefulPct).toBeCloseTo(200 / 9);
+
+    const policy = { mediumMin: 0.55, highMin: 0.85 };
+    const reclassified = (await start({ plan, terrain }, { policy }))!;
+    expect(reclassified.result.union?.usefulPct).toBeCloseTo(100 / 9);
+    expect(reclassified.result.evaluationKey).not.toBe(initial.result.evaluationKey);
+
+    const projected = (await start({ plan, terrain }, { policy, metric: "PROJECTION" }))!;
+    expect(projected.result.union?.usefulPct).toBeCloseTo(200 / 9);
+    expect(projected.result.evaluationKey).not.toBe(reclassified.result.evaluationKey);
+
+    const areaPlan = withPeriod(plan, { areas: [{
+      name: "Área a monitorear",
+      vertices: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+    }] });
+    const withArea = (await start({ plan: areaPlan, terrain }, { policy, metric: "PROJECTION" }))!;
+    expect(withArea.result.union?.areaUsefulPct).toBe(50);
+    expect(withArea.result.evaluationKey).not.toBe(projected.result.evaluationKey);
+    const retained = retainedPlanLos.get("P1", withArea.result.evaluationKey);
+    expect(retained?.los.get("R1")?.flat_projection_grid).toBe(initial.los.get("R1")?.flat_projection_grid);
+    expect(workerFactory).toHaveBeenCalledOnce();
+  });
+
+  it.each(["versión", "huella"] as const)("recalcula el LOS si cambia la %s del terreno", async (changed) => {
+    const { plan, terrain } = fixture(["R1", "R2"]);
+    const { start, workers } = channel();
+    const initial = start({ plan, terrain });
+    workers[0]!.finish();
+    await initial;
+
+    const nextTerrain = changed === "versión"
+      ? { ...terrain, key: { ...terrain.key, epoch: terrain.key.epoch + 1 } }
+      : { ...terrain, ref: { ...terrain.ref, gridSha256: "c".repeat(64) } };
+    const next = start({ plan: withPeriod(plan, { terrainRef: nextTerrain.ref }), terrain: nextTerrain });
+    expect(workers[1]?.request.jobs.map(({ radarId }) => radarId)).toEqual(["R1", "R2"]);
+    workers[1]!.finish();
+    expect((await next)?.result.operationalCount).toBe(2);
+  });
+
+  it.each(["posición", "alcance", "azimut"] as const)("recalcula solo el radar cuyo %s cambia", async (changed) => {
+    const { plan, terrain } = fixture(["R1", "R2"]);
+    const { start, workers } = channel();
+    const initial = start({ plan, terrain });
+    workers[0]!.finish();
+    const warm = (await initial)!;
+    const [r1, r2] = plan.radars;
+    const [placement, second] = plan.periods[0]!.placements;
+    if (placement?.placement.kind !== "installed") throw new Error("Falta el radar instalado.");
+    const nextPlan: Plan = changed === "alcance"
+      ? { ...plan, radars: [{ ...r1!, params: { ...PARAMS, effective: { ...PARAMS.effective, max_range_m: 80 } } }, r2!] }
+      : withPeriod(plan, { placements: [{
+        ...placement, placement: changed === "posición"
+          ? { ...placement.placement, x: 2 }
+          : { ...placement.placement, azCenterDeg: 45 },
+      }, second!] });
+
+    const onProgress = vi.fn();
+    const next = start({ plan: nextPlan, terrain }, { onProgress });
+    expect(workers[1]?.request.jobs.map(({ radarId }) => radarId)).toEqual(["R1"]);
+    workers[1]!.finish();
+    const output = (await next)!;
+    expect(output.los.get("R2")).toBe(warm.los.get("R2"));
+    expect(warm.result.union?.usefulPct).toBeCloseTo(300 / 9);
+    expect(output.result.union?.usefulPct).toBeCloseTo(400 / 9);
+    expect(onProgress).toHaveBeenNthCalledWith(1, 1, 2);
+    expect(onProgress).toHaveBeenLastCalledWith(2, 2);
+  });
+
+  it("actualiza la unión si el umbral minado saca y reincorpora un radar", async () => {
+    const { plan, terrain } = fixture(["R1", "R2"]);
+    const { start, workers, workerFactory } = channel();
+    const initial = start({ plan, terrain });
+    workers[0]!.finish();
+    const both = (await initial)!;
+    expect(both.result.union?.usefulPct).toBeCloseTo(300 / 9);
+    const retainedBoth = retainedPlanLos.get("P1", both.result.evaluationKey)!;
+
+    const stillBoth = (await start({ plan: { ...plan, minedThresholdM: 3 }, terrain }))!;
+    expect(stillBoth.result.union).toEqual(both.result.union);
+    expect(retainedPlanLos.get("P1", stillBoth.result.evaluationKey)?.union).toBe(retainedBoth.union);
+
+    const one = (await start({ plan: { ...plan, minedThresholdM: 0.5 }, terrain }))!;
+    expect(one.result.operationalCount).toBe(1);
+    expect(one.result.radars[1]).toMatchObject({ status: "FILLED", coverage: null });
+    expect(one.result.union?.usefulPct).toBeCloseTo(200 / 9);
+    expect(one.los.has("R2")).toBe(false);
+    expect(retainedPlanLos.get("P1", one.result.evaluationKey)?.los.has("R2")).toBe(false);
+    expect(workerFactory).toHaveBeenCalledOnce();
+
+    const next = start({ plan: { ...plan, minedThresholdM: 3 }, terrain });
+    expect(workers[1]?.request.jobs.map(({ radarId }) => radarId)).toEqual(["R2"]);
+    workers[1]!.finish();
+    const restored = (await next)!;
+    expect(restored.result.operationalCount).toBe(2);
+    expect(restored.result.union).toEqual(both.result.union);
+  });
+
+  it("descarta un acierto completo si su clave ya no está vigente", async () => {
+    const input = fixture();
+    const { start, workers, workerFactory } = channel();
+    const pending = start(input);
+    workers[0]!.finish();
+    await pending;
+
+    const policy = { mediumMin: 0.6, highMin: 0.8 };
+    const key = planEvaluationKey(input.plan, "P1", input.terrain, policy, "INCIDENCE");
+    expect(await start(input, { policy, currentKey: () => null })).toBeNull();
+    expect(retainedPlanLos.get("P1", key)).toBeNull();
+    expect(workerFactory).toHaveBeenCalledOnce();
+  });
+
+  it("cancela un acierto completo pendiente sin publicar bajo la clave nueva", async () => {
+    const input = fixture();
+    const { start, workers, workerFactory } = channel();
+    const initial = start(input);
+    workers[0]!.finish();
+    await initial;
+
+    const policy = { mediumMin: 0.6, highMin: 0.8 };
+    const key = planEvaluationKey(input.plan, "P1", input.terrain, policy, "INCIDENCE");
+    const pending = start(input, { policy });
+    cancelPlanEvaluation();
+    expect(await pending).toBeNull();
+    expect(retainedPlanLos.get("P1", key)).toBeNull();
+    expect(workerFactory).toHaveBeenCalledOnce();
+  });
+
+  it("descarta un LOS nuevo recibido antes de cancelar una evaluación parcial", async () => {
+    const { start, workers } = channel();
+    const firstInput = fixture();
+    const initial = start(firstInput);
+    workers[0]!.finish();
+    await initial;
+
+    const secondInput = fixture(["R1", "R2"]);
+    const cancelled = start(secondInput);
+    const worker = workers[1]!;
+    expect(worker.request.jobs.map(({ radarId }) => radarId)).toEqual(["R2"]);
+    worker.sendLos("R2");
+    cancelPlanEvaluation();
+    worker.send({ type: "done", runId: worker.request.runId });
+    expect(await cancelled).toBeNull();
+
+    const retry = start(secondInput);
+    expect(workers[2]?.request.jobs.map(({ radarId }) => radarId)).toEqual(["R2"]);
+    workers[2]!.finish();
+    expect((await retry)?.result.operationalCount).toBe(2);
+  });
+
+  it("calcula un período sin equipos operativos sin iniciar el Worker", async () => {
+    const { start, workerFactory } = channel();
+    const output = await start(fixture([]));
+    expect(output?.result).toMatchObject({ operationalCount: 0, radars: [], union: null });
+    expect(workerFactory).not.toHaveBeenCalled();
+  });
+
   it("la LRU descarta el período menos reciente según bytes reales", () => {
     const cache = new RetainedPlanLos(2);
     const response = (n: number) => ({ cell_states: new Uint8Array(n) }) as import("../types/api").LOSResponse;
@@ -80,6 +326,36 @@ describe("canal del plan", () => {
     cache.set("P3", "c", new Map([["R1", response(1)]]), null);
     expect(cache.get("P2", "b")).toBeNull();
     expect(cache.get("P1", "a")).not.toBeNull();
+  });
+
+  it("cuenta una sola vez los buffers compartidos y omite un resultado demasiado grande", () => {
+    const cache = new RetainedPlanLos(5);
+    const buffer = new ArrayBuffer(5);
+    const response = {
+      cell_states: new Uint8Array(buffer, 4),
+      flat_quality_grid: new Float32Array(buffer, 0, 1),
+    } as import("../types/api").LOSResponse;
+    cache.set("P1", "compartido", new Map([["R1", response]]), response);
+    expect(cache.get("P1", "compartido")?.union).toBe(response);
+
+    const large = { cell_states: new Uint8Array(6) } as import("../types/api").LOSResponse;
+    cache.set("P2", "grande", new Map([["R1", large]]), null);
+    expect(cache.get("P2", "grande")).toBeNull();
+    expect(cache.get("P1", "compartido")).not.toBeNull();
+  });
+
+  it("conserva geometría parcial dentro del límite sin ofrecerla como resultado completo al informe", () => {
+    const cache = new RetainedPlanLos(5);
+    const r1 = { cell_states: new Uint8Array(3) } as import("../types/api").LOSResponse;
+    const r2 = { cell_states: new Uint8Array(3) } as import("../types/api").LOSResponse;
+    cache.set("P1", "resultado", new Map([["R1", r1], ["R2", r2]]), null, {
+      terrainKey: "terreno", radarKeys: new Map([["R1", "radar1"], ["R2", "radar2"]]), unionKey: "red",
+    });
+    expect(cache.get("P1", "resultado")).toBeNull();
+    expect(cache.getGeometry("P1", "terreno")?.los).toEqual(new Map([["R1", r1]]));
+
+    cache.set("P2", "resultado", new Map([["R1", r2]]), null);
+    expect(cache.getGeometry("P1", "terreno")).toBeNull();
   });
 });
 

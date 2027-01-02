@@ -1,7 +1,17 @@
 import { LOSCellState } from "../types/api";
 import type { LOSResponse } from "../types/api";
 
-export function mergeResults(results: LOSResponse[]): LOSResponse {
+const UNION_PRIORITY: Readonly<Partial<Record<number, number>>> = {
+  [LOSCellState.OUT_OF_RANGE]: 1,
+  [LOSCellState.OUTSIDE_FOV]: 2,
+  [LOSCellState.SHADOW]: 3,
+  [LOSCellState.UNKNOWN_RAY]: 4,
+  [LOSCellState.VISIBLE]: 5,
+};
+
+export function mergeResults(
+  results: LOSResponse[], { materializeLayers = true }: { materializeLayers?: boolean } = {},
+): LOSResponse {
   if (results.length === 0) throw new Error("No hay resultados que combinar.");
   if (results.length === 1) return results[0]!;
 
@@ -26,21 +36,28 @@ export function mergeResults(results: LOSResponse[]): LOSResponse {
   const flat_projection_grid = new Float32Array(size);
   flat_projection_grid.fill(Number.NaN);
   const allVersioned = results.every((result) => result.quality_model === "geometric-v2");
-  const shadow_grid: boolean[][] = Array.from({ length: rows }, () => Array(cols).fill(false));
-  const quality_grid: number[][] = Array.from({ length: rows }, () => Array(cols).fill(0));
+  const shadow_grid: boolean[][] = materializeLayers ? Array.from({ length: rows }, () => Array(cols).fill(false)) : [];
+  const quality_grid: number[][] | undefined = materializeLayers
+    ? Array.from({ length: rows }, () => Array(cols).fill(0)) : undefined;
   let visibleCount = 0;
   let shadowCount = 0;
   let unknownRayCount = 0;
 
   for (let idx = 0; idx < size; idx++) {
-    const states = results.map((result) => result.cell_states[idx]!);
-    let mergedState: number;
-    if (states.includes(LOSCellState.NODATA)) mergedState = LOSCellState.NODATA;
-    else if (states.includes(LOSCellState.VISIBLE)) mergedState = LOSCellState.VISIBLE;
-    else if (states.includes(LOSCellState.UNKNOWN_RAY)) mergedState = LOSCellState.UNKNOWN_RAY;
-    else if (states.includes(LOSCellState.SHADOW)) mergedState = LOSCellState.SHADOW;
-    else if (states.includes(LOSCellState.OUTSIDE_FOV)) mergedState = LOSCellState.OUTSIDE_FOV;
-    else mergedState = LOSCellState.OUT_OF_RANGE;
+    let mergedState: number = LOSCellState.OUT_OF_RANGE;
+    let priority = 1;
+    for (const result of results) {
+      const state = result.cell_states[idx]!;
+      if (state === LOSCellState.NODATA) {
+        mergedState = state;
+        break;
+      }
+      const rank = UNION_PRIORITY[state] ?? 0;
+      if (rank > priority) {
+        mergedState = state;
+        priority = rank;
+      }
+    }
 
     cell_states[idx] = mergedState;
     const row = Math.floor(idx / cols);
@@ -71,28 +88,50 @@ export function mergeResults(results: LOSResponse[]): LOSResponse {
         }
       }
       const mergedQuality = bestQuality ?? Number.NaN;
-      quality_grid[row]![col] = mergedQuality;
+      if (quality_grid) quality_grid[row]![col] = mergedQuality;
       flat_quality_grid[idx] = mergedQuality;
       flat_projection_grid[idx] = projectionContributors > 0
         ? Math.sqrt(projectionSumSquares / projectionContributors)
         : Number.NaN;
     } else if (mergedState === LOSCellState.SHADOW) {
       shadowCount++;
-      shadow_grid[row]![col] = true;
+      if (materializeLayers) shadow_grid[row]![col] = true;
     } else if (mergedState === LOSCellState.UNKNOWN_RAY) {
       unknownRayCount++;
     }
   }
 
-  const coverage_polygon = results
+  const coverage_polygon = materializeLayers ? results
     .flatMap((result) => result.coverage_polygon)
     .filter(([x, y], index, points) => points.findIndex(([otherX, otherY]) => otherX === x && otherY === y) === index)
-    .slice(0, 500);
+    .slice(0, 500) : [];
 
+  const candidateCount = visibleCount + shadowCount + unknownRayCount;
+  return {
+    shadow_grid,
+    cell_states,
+    grid_rows: rows,
+    grid_cols: cols,
+    resolution,
+    ...(quality_grid ? { quality_grid } : {}),
+    flat_quality_grid,
+    ...(allVersioned ? { quality_model: "geometric-v2" as const } : {}),
+    flat_projection_grid,
+    coverage_pct: candidateCount > 0 ? Number(((visibleCount / candidateCount) * 100).toFixed(2)) : null,
+    completeness_pct: candidateCount > 0
+      ? Number((((visibleCount + shadowCount) / candidateCount) * 100).toFixed(2))
+      : null,
+    visible_area_m2: visibleCount * resolution * resolution,
+    coverage_polygon,
+    shadow_zones: materializeLayers ? collectShadowZones(cell_states, rows, cols) : [],
+  };
+}
+
+function collectShadowZones(cell_states: Uint8Array, rows: number, cols: number): LOSResponse["shadow_zones"] {
   const shadow_zones: Array<{ zone_id: number; cell_count: number }> = [];
-  const visited = new Uint8Array(size);
+  const visited = new Uint8Array(cell_states.length);
   let zoneId = 0;
-  for (let idx = 0; idx < size; idx++) {
+  for (let idx = 0; idx < cell_states.length; idx++) {
     if (cell_states[idx] !== LOSCellState.SHADOW || visited[idx]) continue;
     zoneId++;
     const queue = [idx];
@@ -116,23 +155,5 @@ export function mergeResults(results: LOSResponse[]): LOSResponse {
     shadow_zones.push({ zone_id: zoneId, cell_count: cellCount });
   }
 
-  const candidateCount = visibleCount + shadowCount + unknownRayCount;
-  return {
-    shadow_grid,
-    cell_states,
-    grid_rows: rows,
-    grid_cols: cols,
-    resolution,
-    quality_grid,
-    flat_quality_grid,
-    ...(allVersioned ? { quality_model: "geometric-v2" as const } : {}),
-    flat_projection_grid,
-    coverage_pct: candidateCount > 0 ? Number(((visibleCount / candidateCount) * 100).toFixed(2)) : null,
-    completeness_pct: candidateCount > 0
-      ? Number((((visibleCount + shadowCount) / candidateCount) * 100).toFixed(2))
-      : null,
-    visible_area_m2: visibleCount * resolution * resolution,
-    coverage_polygon,
-    shadow_zones,
-  };
+  return shadow_zones;
 }

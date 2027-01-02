@@ -1,5 +1,4 @@
 import { createModuleWorker, revokeModuleWorkerBootstrap } from "../services/moduleWorker";
-import { DEFAULT_LOS_PERFORMANCE_MODE, type LOSPerformanceMode } from "../services/losPerformance";
 import type { LosTerrain } from "../wasm/pkg/radar_wasm";
 import losPartitionWorkerUrl from "./losPartitionWorker.ts?worker&url";
 
@@ -27,65 +26,11 @@ export interface LOSPartitionRequest {
 
 type LOSPartitionReply = LOSPartitionBuffers | { error: string };
 
+export { selectLOSPartitionCount } from "../utils/losParallelPolicy";
 export class LOSPartitionUnavailableError extends Error {}
-
-// These children belong to the coordinator and live as long as its resident DEM.
-const partitionWorkers: Worker[] = [];
-
-export function discardLOSPartitionWorkers(): void {
-  trimLOSPartitionWorkers(0);
-}
-
-function trimLOSPartitionWorkers(children: number): void {
-  for (const worker of partitionWorkers.splice(children)) {
-    worker.onmessage = null;
-    worker.onerror = null;
-    worker.onmessageerror = null;
-    worker.terminate();
-    revokeModuleWorkerBootstrap(worker);
-  }
-}
 
 export function losTimeNow(): number {
   return performance.timeOrigin + performance.now();
-}
-
-export function selectLOSPartitionCount(
-  [rows, cols, minX, minY, resolution]: LOSGridArgs,
-  [rx, ry, , , maxRange, , , azimuthLimited, azimuthStart, azimuthEnd]: LOSRadarArgs,
-  mode: LOSPerformanceMode = DEFAULT_LOS_PERFORMANCE_MODE,
-): number {
-  const hardware = globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined;
-  const logicalThreads = hardware?.hardwareConcurrency;
-  const threads = logicalThreads !== undefined && Number.isFinite(logicalThreads) ? Math.floor(logicalThreads) : 1;
-  const memoryHint = hardware?.deviceMemory;
-  const memoryGiB = memoryHint !== undefined && Number.isFinite(memoryHint) && memoryHint > 0 ? memoryHint : 4;
-  const cells = rows * cols;
-  if (typeof Worker !== "function" || threads < 3 || memoryGiB < 4 || cells < 25_000 || rows < 2 || cols < 2) return 1;
-
-  // A cost estimate only controls dispatch. Aim to avoid startup and DEM copies for short
-  // ranges or narrow sectors while keeping the same monotonic deadline for all inputs.
-  const ranger = maxRange / resolution;
-  const overlap = (start: number, length: number) => Math.max(
-    0, Math.min(length - 1, start + ranger) - Math.max(0, start - ranger) + 1,
-  );
-  const possibleTargets = overlap((rx - minX) / resolution, cols) * overlap((ry - minY) / resolution, rows);
-  const sector = azimuthLimited && Number.isFinite(azimuthStart) && Number.isFinite(azimuthEnd)
-    ? Math.min(1, (azimuthStart <= azimuthEnd ? azimuthEnd - azimuthStart : 360 + azimuthEnd - azimuthStart) / 360)
-    : 1;
-  const estimatedWork = possibleTargets * Math.min(ranger, rows + cols) * sector;
-  if (!(estimatedWork >= 8_000_000)) return 1;
-  const workLimit = Math.floor(estimatedWork / 4_000_000);
-  const threadLimit = mode === "max" ? threads - 1 : Math.floor(threads / 2);
-  const modeLimit = mode === "eco" ? 2 : 12;
-
-  // deviceMemory is a coarse device RAM hint. Allow 1/32 of it for extra children,
-  // conservatively assuming 4 GiB without a hint. Budget two DEM copies (transfer and
-  // WASM resident) per child and an allowance for its runtime and small allocations.
-  const mib = 1024 ** 2;
-  const bytesPerChild = 4 * mib + 2 * Float64Array.BYTES_PER_ELEMENT * cells;
-  const memoryLimit = 1 + Math.floor((memoryGiB * 32 * mib) / bytesPerChild);
-  return Math.max(1, Math.min(threadLimit, modeLimit, workLimit, memoryLimit));
 }
 
 function postPartition(worker: Worker, request: LOSPartitionRequest): Promise<LOSPartitionBuffers> {
@@ -119,66 +64,108 @@ function postPartition(worker: Worker, request: LOSPartitionRequest): Promise<LO
   });
 }
 
-export async function computeLOSPartitions(
-  handle: LosTerrain,
-  newValues: Float64Array | undefined,
-  grid: LOSGridArgs,
-  radar: LOSRadarArgs,
-  count: number,
-  expiresAt: number,
-  deadline: number,
-  timeoutError: () => Error,
-): Promise<LOSPartitionBuffers> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const childCount = count - 1;
-    trimLOSPartitionWorkers(childCount);
-    const existingChildren = partitionWorkers.length;
-    const addedChildren = childCount - existingChildren;
-    const copies: Float64Array[] = [];
-    if (addedChildren > 0) {
+/** Each coordinator owns its children and installs a DEM for the current handle only. */
+export class LOSPartitionPool {
+  private readonly workers: Worker[] = [];
+  private terrain?: LosTerrain;
+
+  dispose(): void {
+    this.trim(0);
+    this.terrain = undefined;
+  }
+
+  private trim(children: number): void {
+    for (const worker of this.workers.splice(children)) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      worker.terminate();
+      revokeModuleWorkerBootstrap(worker);
+    }
+  }
+
+  async compute(
+    handle: LosTerrain,
+    newValues: Float64Array | undefined,
+    grid: LOSGridArgs,
+    radar: LOSRadarArgs,
+    count: number,
+    expiresAt: number,
+    deadline: number,
+    timeoutError: () => Error,
+  ): Promise<LOSPartitionBuffers[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const childCount = count - 1;
+      this.trim(childCount);
+      const residentChildren = this.terrain === handle ? this.workers.length : 0;
+      const copies: Float64Array[] = [];
       try {
-        // Allocate all DEMs before posting anything so an allocation failure can retry serially.
-        const values = newValues ?? handle.copy_elevations();
-        for (let index = 1; index < addedChildren; index++) copies.push(values.slice());
-        copies.push(values);
-        for (let index = 0; index < addedChildren; index++) {
-          partitionWorkers.push(createModuleWorker(losPartitionWorkerUrl, import.meta.url));
+        const needed = childCount - residentChildren;
+        if (needed > 0) {
+          // Allocate all DEMs before posting anything so an allocation failure can retry serially.
+          const values = newValues ?? handle.copy_elevations();
+          for (let index = 1; index < needed; index++) copies.push(values.slice());
+          copies.push(values);
+        }
+        while (this.workers.length < childCount) {
+          this.workers.push(createModuleWorker(losPartitionWorkerUrl, import.meta.url));
         }
       } catch (error) {
         throw new LOSPartitionUnavailableError(String(error));
       }
+      const pending = this.workers.map((worker, index) => postPartition(worker, {
+        values: copies[index - residentChildren], grid, radar, index: index + 1, count, expiresAt, deadline,
+      }));
+      const local = Promise.resolve().then(() =>
+        handle.compute_partition(...radar, 0, count, expiresAt, deadline) as LOSPartitionBuffers,
+      );
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(timeoutError()), Math.max(0, expiresAt - losTimeNow()));
+      });
+      const partitions = await Promise.race([Promise.all([local, ...pending]), timeout]);
+      if (losTimeNow() > expiresAt) throw timeoutError();
+      this.terrain = handle;
+      for (const worker of this.workers) {
+        worker.onmessage = null;
+        worker.onerror = (event) => { event.preventDefault(); this.dispose(); };
+        worker.onmessageerror = () => this.dispose();
+      }
+      return partitions;
+    } catch (error) {
+      this.dispose();
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    const pending = partitionWorkers.map((worker, index) => postPartition(worker, {
-      values: copies[index - existingChildren], grid, radar, index: index + 1, count, expiresAt, deadline,
-    }));
-    const local = Promise.resolve().then(() =>
-      handle.compute_partition(...radar, 0, count, expiresAt, deadline) as LOSPartitionBuffers,
-    );
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(timeoutError()), Math.max(0, expiresAt - losTimeNow()));
-    });
-    const partitions = await Promise.race([Promise.all([local, ...pending]), timeout]);
-    if (losTimeNow() > expiresAt) throw timeoutError();
-    for (const worker of partitionWorkers) {
-      worker.onmessage = null;
-      worker.onerror = (event) => { event.preventDefault(); discardLOSPartitionWorkers(); };
-      worker.onmessageerror = discardLOSPartitionWorkers;
-    }
-    return mergeLOSPartitions(partitions, grid[0] * grid[1]);
-  } catch (error) {
-    discardLOSPartitionWorkers();
-    throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
-function mergeLOSPartitions(partitions: LOSPartitionBuffers[], cells: number): LOSPartitionBuffers {
+const viewerPartitions = new LOSPartitionPool();
+
+export function discardLOSPartitionWorkers(): void {
+  viewerPartitions.dispose();
+}
+
+export async function computeLOSPartitions(
+  handle: LosTerrain, newValues: Float64Array | undefined, grid: LOSGridArgs, radar: LOSRadarArgs,
+  count: number, expiresAt: number, deadline: number, timeoutError: () => Error,
+): Promise<LOSPartitionBuffers> {
+  const partitions = await viewerPartitions.compute(handle, newValues, grid, radar, count, expiresAt, deadline, timeoutError);
+  return mergeLOSPartitions(partitions, grid[0] * grid[1]);
+}
+
+type LOSGeometryBuffers = Omit<LOSPartitionBuffers, "incidence">;
+
+export function mergeLOSPartitions(partitions: LOSPartitionBuffers[], cells: number): LOSPartitionBuffers;
+export function mergeLOSPartitions(partitions: LOSPartitionBuffers[], cells: number, includeIncidence: false): LOSGeometryBuffers;
+export function mergeLOSPartitions(
+  partitions: LOSPartitionBuffers[], cells: number, includeIncidence = true,
+): LOSPartitionBuffers | LOSGeometryBuffers {
   const cellStates = new Uint8Array(cells);
   const quality = new Float32Array(cells);
   const projection = new Float32Array(cells);
-  const incidence = new Float64Array(cells);
+  const incidence = includeIncidence ? new Float64Array(cells) : undefined;
   // Copy the float32 bits directly, including the NaN values used for missing data.
   const qualityBits = new Uint32Array(quality.buffer);
   const projectionBits = new Uint32Array(projection.buffer);
@@ -189,8 +176,9 @@ function mergeLOSPartitions(partitions: LOSPartitionBuffers[], cells: number): L
       cellStates[target] = part.cell_states[source]!;
       qualityBits[target] = partQualityBits[source]!;
       projectionBits[target] = partProjectionBits[source]!;
-      incidence[target] = part.incidence[source]!;
+      if (incidence) incidence[target] = part.incidence[source]!;
     }
   });
-  return { cell_states: cellStates, quality, projection, incidence };
+  const buffers = { cell_states: cellStates, quality, projection };
+  return incidence ? { ...buffers, incidence } : buffers;
 }

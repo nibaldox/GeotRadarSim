@@ -9,8 +9,10 @@ let terrain: LosTerrain | undefined;
 self.onmessage = async ({ data }: MessageEvent<LOSPartitionRequest>) => {
   try {
     if (data.values) {
-      if (terrain) throw new Error("LOS partition worker already has a terrain");
       const wasm = await loadRadarWasm();
+      const previous = terrain;
+      terrain = undefined;
+      previous?.free();
       terrain = new wasm.LosTerrain(data.values, ...data.grid);
     }
     if (!terrain) throw new Error("LOS partition worker needs a terrain");

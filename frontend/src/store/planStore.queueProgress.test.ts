@@ -1,7 +1,7 @@
 /**
  * R4 y R5 · el `total` de la evaluación del plan: en una corrida de un período cuenta EQUIPOS y no cambia cuando se
  * suman o se quitan períodos de la cola; solo en una corrida de varios (`several`) cuenta períodos. Cierra la brecha
- * B-1 (la guarda de `joinLiveRun`) y fija la de `removePeriod`. Solo datos sintéticos (terrenos planos de 30 × 30).
+ * B-1 (la guarda de `joinLiveRun`) y fija la de `removePeriod`. Las pruebas usan terrenos planos sintéticos.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlanStore } from "./planStore";
@@ -9,6 +9,7 @@ import type { PlanEvaluationState } from "./planStore";
 import { useAnalysisStore } from "./analysisStore";
 import { useQualityPolicyStore } from "./qualityPolicyStore";
 import { useTerrainStore } from "./terrainStore";
+import { setLOSPerformanceMode } from "../services/losPerformance";
 import { createPlanPeriodTerrain } from "../utils/planCalc";
 import type { PlanWorkerRequest } from "../workers/planWorker";
 import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } from "../types/plan";
@@ -36,8 +37,7 @@ class FakeWorker {
   send(message: unknown): void {
     this.onmessage?.({ data: message } as MessageEvent);
   }
-  finish(): void {
-    const request = this.requests[0]!;
+  finish(request = this.requests[this.requests.length - 1]!): void {
     const n = request.rows * request.cols;
     for (const job of request.jobs) {
       this.send({
@@ -50,15 +50,16 @@ class FakeWorker {
   }
   /** Progreso por equipo, como el Worker real: solo al terminar cada equipo. */
   progress(done: number, total: number): void {
-    this.send({ type: "progress", runId: this.requests[0]!.runId, done, total });
+    this.send({ type: "progress", runId: this.requests[this.requests.length - 1]!.runId, done, total });
   }
 }
 
-function tiny(id: PlanPeriodId, epoch: number): PlanPeriodTerrain {
-  const grid = Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => 100));
+function terrainFor(id: PlanPeriodId, epoch: number, rows: number, cols: number, z: number): PlanPeriodTerrain {
+  const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => z));
   const ref = {
     format: "SAMPLE" as const, sampleAsset: "base" as const, fileSha256: "a".repeat(64), fileBytes: 8,
-    resolution: 10, rows: 30, cols: 30, bounds: { min_x: 0, min_y: 0, max_x: 290, max_y: 290, min_z: 100, max_z: 100 },
+    resolution: 10, rows, cols,
+    bounds: { min_x: 0, min_y: 0, max_x: (cols - 1) * 10, max_y: (rows - 1) * 10, min_z: z, max_z: z },
     gridSha256: id === "P1" ? "b".repeat(64) : "c".repeat(64),
   };
   return createPlanPeriodTerrain(grid, ref, { terrain_id: `plan-test-${id}`, epoch });
@@ -76,18 +77,21 @@ const installed = (x: number, y: number, period: PlanPeriodId): PlanPlacement =>
 });
 
 /** Plan con `periods` períodos con terreno y `radars` equipos instalados en todos. */
-function seed(periods: number, radars: number): void {
+function seed(periods: number, radars: number, large = false): void {
   const radarList: PlanRadar[] = Array.from({ length: radars }, (_, i): PlanRadar => ({
     id: `R${i + 1}` as PlanRadar["id"], number: i + 1, color: `#ff44${i}${i}`, params: RADAR_PARAMS,
   }));
   const ids = Array.from({ length: periods }, (_, i) => `P${i + 1}` as PlanPeriodId);
-  const terrains = new Map(ids.map((id, i) => [id, tiny(id, i + 1)] as const));
+  const terrains = new Map(ids.map((id, i) => [
+    id, large ? terrainFor(id, i + 1, 240, 400, 100 + i) : terrainFor(id, i + 1, 30, 30, 100),
+  ] as const));
   const plan: Plan = {
     name: "Semilla", minedThresholdM: 2, radars: radarList, nextRadarNumber: radars + 1, nextPeriodNumber: periods + 1,
     periods: ids.map((id, i) => ({
       id, name: `Período ${i + 1}`, date: null, terrainRef: terrains.get(id)!.ref, areas: [],
       placements: radarList.map((radar, k) => ({
-        radarId: radar.id, placement: installed(k === 0 ? 150 : 120, 150 + k * 30, id),
+        radarId: radar.id,
+        placement: large ? installed(2000 + 30 * k, 1200, id) : installed(k === 0 ? 150 : 120, 150 + k * 30, id),
       })),
     })),
   };
@@ -170,5 +174,48 @@ describe("R4 y R5 · `total` de la evaluación con la cola", () => {
     await all;
     await waitIdle();
     expect(keysOf()).toEqual(["P1", "P2"]);
+  });
+
+  it("usa la preferencia de rendimiento y cambia de DEM en el mismo coordinador durante Calcular todos", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 24, deviceMemory: 8 });
+    setLOSPerformanceMode("max");
+    seed(2, 2, true);
+    const pending = store().evaluateAll();
+    const coordinator = await workerAt(0);
+    const first = coordinator.requests[0]!;
+    expect(first).toMatchObject({ periodId: "P1", performanceMode: "max" });
+    expect(first.values[0]).toBe(100);
+    coordinator.progress(1, 2);
+    expect(store().evaluation).toMatchObject({ periodId: "P1", done: 0, total: 2 });
+    coordinator.finish(first);
+
+    await vi.waitFor(() => expect(coordinator.requests).toHaveLength(2));
+    const second = coordinator.requests[1]!;
+    expect(second).toMatchObject({ periodId: "P2", performanceMode: "max" });
+    expect(second.runId).not.toBe(first.runId);
+    expect(second.values[0]).toBe(101);
+    expect(store().evaluation).toMatchObject({ periodId: "P2", done: 1, total: 2 });
+    expect(keysOf()).toEqual(["P1"]);
+
+    coordinator.finish(first);
+    expect(keysOf()).toEqual(["P1"]);
+    store().cancelEvaluation();
+    await pending;
+    expect(coordinator.terminated).toBe(true);
+    coordinator.finish(second);
+    expect(keysOf()).toEqual(["P1"]);
+    expect(store().evaluation).toEqual(IDLE);
+
+    const retry = store().evaluateAll();
+    const restarted = await workerAt(1);
+    expect(restarted.requests.map(({ periodId }) => periodId)).toEqual(["P2"]);
+    restarted.finish();
+    await retry;
+    expect(keysOf()).toEqual(["P1", "P2"]);
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(restarted.terminated).toBe(true);
+    setLOSPerformanceMode("eco");
+    await store().evaluateAll();
+    expect(FakeWorker.instances).toHaveLength(2);
   });
 });

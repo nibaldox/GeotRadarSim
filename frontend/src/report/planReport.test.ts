@@ -5,6 +5,7 @@ import {
 } from "./planReport";
 import type { PlanReportInput } from "./planReport";
 import { PlanExportError, preparePlanReport } from "./planReportAction";
+import { preparePlanCsv } from "../services/planCsvAction";
 import { LOSCellState } from "../types/api";
 import type { LOSResponse } from "../types/api";
 import type {
@@ -458,6 +459,25 @@ describe("preparePlanReport", () => {
     expect(workers).toBe(3);
     await preparePlanReport();
     expect(FakeWorker.instances).toHaveLength(workers);
+  }, 60_000);
+  it("exporta PDF y CSV con las cifras reclasificadas usando el LOS de la evaluación anterior", async () => {
+    seedStore();
+    await usePlanStore.getState().evaluateAll();
+    const previousKey = usePlanStore.getState().results.get("P1")!.evaluationKey;
+    const previousCoverage = planPeriodUnion("P1")!.usefulPct!;
+    const workers = FakeWorker.instances.length;
+    expect(workers).toBe(3);
+
+    useQualityPolicyStore.getState().setPolicy({ mediumMin: 0, highMin: 0.7 });
+    const pdf = await preparePlanReport();
+    const csv = await preparePlanCsv();
+
+    expect(FakeWorker.instances).toHaveLength(workers);
+    expect(usePlanStore.getState().results.get("P1")!.evaluationKey).not.toBe(previousKey);
+    expect(planPeriodUnion("P1")!.usefulPct).toBeGreaterThan(previousCoverage);
+    expect(pdf.blob.type).toBe("application/pdf");
+    expect(pdf.blob.size).toBeGreaterThan(1000);
+    expect(await csv.blob.text()).toContain("# Umbrales de clasificación,media >= 0; alta >= 0.7");
   }, 60_000);
   it("sin LOS retenido lo recalcula para los mapas y no cambia las cifras publicadas", async () => {
     seedStore();

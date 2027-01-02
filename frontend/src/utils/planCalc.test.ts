@@ -10,7 +10,7 @@ import { LOSCellState } from "../types/api";
 import type { LOSResponse } from "../types/api";
 import { sampleTerrainAtCoordinates } from "./terrainSample";
 import type { Plan, PlanPeriodTerrain, PlanPlacement } from "../types/plan";
-import { planAzimuthInputs } from "./planCalc";
+import { planAzimuthInputs, planNetworkLos } from "./planCalc";
 import type { AnalysisRadarOverrides } from "../types/api";
 import { normalizeAzimuthRange } from "../services/api";
 import { parsePlanDocument, serializePlanDocument } from "../services/planDocument";
@@ -120,12 +120,21 @@ describe("cálculo geométrico del plan", () => {
     const mk=(x:number,y:number)=>losResponseFromWasm(wasm.compute_los_analysis(
       flattenGridForWasm(grid),8,11,0,0,1,x,y,20,0,100,-90,90,false,NaN,NaN,120000),8,11,1);
     const a=mk(2,2),b=mk(8,5);
+    const radars = [{ number: 2, result: b }, { number: 1, result: a }];
+    const full = mergeResults([a, b]);
+    const compact = planNetworkLos(radars)!;
+    for (const key of ["cell_states", "flat_quality_grid", "flat_projection_grid"] as const) {
+      const bytes = ({ buffer, byteOffset, byteLength }: Uint8Array | Float32Array) =>
+        new Uint8Array(buffer, byteOffset, byteLength);
+      expect(bytes(compact[key]!)).toEqual(bytes(full[key]!));
+    }
+    expect(compact).toMatchObject({ shadow_grid: [], shadow_zones: [], coverage_polygon: [] });
+    expect(compact.quality_grid).toBeUndefined();
     const area={name:"Área a monitorear" as const,vertices:[{x:1,y:1},{x:8,y:1},{x:8,y:6},{x:1,y:6}]};
     const outside={...area,vertices:[{x:30,y:30},{x:32,y:30},{x:30,y:32}]};
     const snapshot={terrainKey:t.key,analysisId:null,sourceAnalysisIds:[],generation:0,radars:[]};
     for(const metric of ["INCIDENCE","PROJECTION"] as const) for(const polygon of [null,area,outside]) {
-      for(const [response,items] of [[a,[{number:1,result:a}]],
-        [mergeResults([a,b]),[{number:2,result:b},{number:1,result:a}]]] as const) {
+      for(const [response,items] of [[a,[{number:1,result:a}]], [full,radars]] as const) {
         const ctx={metric,terrainGrid:t.grid,terrainResolution:1,terrainKey:t.key,snapshot};
         const summary=computeQualitySummary({...ctx,policy:DEFAULT_QUALITY_POLICY,losResult:response});
         const expectedArea=polygon===area ? computeAoiCoverage(response,aoiMaskForGrid(
@@ -137,6 +146,26 @@ describe("cálculo geométrico del plan", () => {
         expect(actual).toEqual(expected);
       }
     }
+  });
+  it("conserva prioridades de estados, métricas y proyección RMS en la unión del plan", () => {
+    const { VISIBLE, UNKNOWN_RAY, SHADOW, OUTSIDE_FOV, OUT_OF_RANGE, NODATA } = LOSCellState;
+    const a = losResponseFromWasm({
+      cell_states: new Uint8Array([VISIBLE, UNKNOWN_RAY, SHADOW, OUTSIDE_FOV, OUT_OF_RANGE, VISIBLE]),
+      quality: new Float32Array([0.7, -1, -1, -1, -1, 0.2]),
+      projection: new Float32Array([0.6, NaN, NaN, NaN, NaN, 0.2]),
+      visible_count: 2, shadow_count: 1, unknown_ray_count: 1,
+    }, 2, 3, 2);
+    const b = losResponseFromWasm({
+      cell_states: new Uint8Array([NODATA, SHADOW, OUTSIDE_FOV, OUT_OF_RANGE, OUT_OF_RANGE, VISIBLE]),
+      quality: new Float32Array([-1, -1, -1, -1, -1, 0.8]),
+      projection: new Float32Array([NaN, NaN, NaN, NaN, NaN, 0.8]),
+      visible_count: 1, shadow_count: 1, unknown_ray_count: 0,
+    }, 2, 3, 2);
+    const union = planNetworkLos([{ number: 1, result: a }, { number: 2, result: b }])!;
+    expect(union.cell_states).toEqual(new Uint8Array([NODATA, UNKNOWN_RAY, SHADOW, OUTSIDE_FOV, OUT_OF_RANGE, VISIBLE]));
+    expect(union.flat_quality_grid).toEqual(new Float32Array([-1, -1, -1, -1, -1, 0.8]));
+    expect(union.flat_projection_grid?.[5]).toBeCloseTo(Math.sqrt((0.2 ** 2 + 0.8 ** 2) / 2));
+    expect(union).toMatchObject({ coverage_pct: 33.33, completeness_pct: 66.67, visible_area_m2: 4 });
   });
   it("usa ejes correctos y la extensión cerrada", () => {
     const grid = Array.from({length: 536}, (_, r) => Array.from({length: 680}, (_, c) => r * 1000 + c));

@@ -1,0 +1,1993 @@
+{
+  "chromium": "159.0.8154.6",
+  "node": "v22.23.0",
+  "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+  "logical_cores": 24,
+  "load_average_before": [
+    2.81,
+    2.69,
+    2.81
+  ],
+  "load_average_after": [
+    2.52,
+    2.65,
+    2.79
+  ],
+  "pairs": 1,
+  "order": [
+    [
+      "candidate"
+    ]
+  ],
+  "assets": {
+    "baseline": {
+      "entry_sha256": "5c0b31a8d1a21adbb894a010fd5771695910b556416571f11775da2741386472",
+      "plan_worker_sha256": "78c87705dc8b345cf653d813b0939e092971815b14d9b2cbcfd3a57e31dd43a0",
+      "wasm_sha256": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+      "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735",
+      "samples_sha256": {
+        "rajo-sintetico-2m.bin": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+        "rajo-sintetico-2m.json": "14e0176a7216b05aaaa1d165cc720790f783512cc04dbe60c6abcf0cb9ec1940",
+        "rajo-sintetico-a1-2m.bin": "419083b7b53e0937c9d045c14a15cab3aee7d5395a0012e6d739a04247452318",
+        "rajo-sintetico-a1-2m.json": "d1d952fafbdb02b611154b67b72c4e1426c3c91b0a41d685c0762daacfa49072",
+        "rajo-sintetico-a2-2m.bin": "8465b7f3dd265678509a9f347d79fd17b075f3232f1c524e02174104963978c1",
+        "rajo-sintetico-a2-2m.json": "83b8cd9fe3e4fc573a190a7fca816586c490fca1a50f54ff4dc6f1a441df3915",
+        "rajo-sintetico-a3-2m.bin": "d650e4d18142f674c9bd25eb05295dab89fb6d4bbf2d4c9fbedb8b8b33ae575c",
+        "rajo-sintetico-a3-2m.json": "bd600339ae34b743a11d2f7ccce2b34b7fe77c3b656d2c2ece2590fa1ee68a91",
+        "rajo-sintetico-a4-2m.bin": "2960355d1b7f588feef0ae36db1807ca0184294bb977244e56f56bea3cbdaac8",
+        "rajo-sintetico-a4-2m.json": "7b11534f4aebdaad9f7f347a406e791cc7b67f1f80367b56d66ffd5da2cba982",
+        "rajo-sintetico-a5-2m.bin": "4a537bd08f18c1ee5f178bf3382f42784492cab00dfe8c010f61de2cc636eecd",
+        "rajo-sintetico-a5-2m.json": "f49420ae6877f2938b5b5cfad7295ef790354137c6d7db011cfdc936a34d2969",
+        "rajo-sintetico-t1-2m.bin": "97c2a9f805c52d36e7e1d8cdd80f2e15c88402ed7001675727ee393683c1e08f",
+        "rajo-sintetico-t1-2m.json": "c989093bfefc0bef697610b4dda42c9888fef36c9859f45d9a87ae3c2c984462",
+        "rajo-sintetico-t2-2m.bin": "6f7687f4f3cbd35b5ddb9a8406a282820bba58299fb276735e5d3b963ed15f70",
+        "rajo-sintetico-t2-2m.json": "7c92dba21c39f4e2f88c6a1cfbbf2b97976cd085171b028fe0a21a7107c87949",
+        "rajo-sintetico-t3-2m.bin": "7b7cb0a82cdee311d4a9a84ad5620a9294c7d498a7890cc002e7ad2ab04c7e89",
+        "rajo-sintetico-t3-2m.json": "f51cbdf875ac69a5893bd0ae46803e747d63ac5eea4f16ceaf9c5fb0fe6624ec"
+      }
+    },
+    "candidate": {
+      "entry_sha256": "602d17a3a677d3cf40fe986a19bca46f4bff5b35e81af631e544275917993955",
+      "plan_worker_sha256": "78c87705dc8b345cf653d813b0939e092971815b14d9b2cbcfd3a57e31dd43a0",
+      "wasm_sha256": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+      "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735",
+      "samples_sha256": {
+        "rajo-sintetico-2m.bin": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+        "rajo-sintetico-2m.json": "14e0176a7216b05aaaa1d165cc720790f783512cc04dbe60c6abcf0cb9ec1940",
+        "rajo-sintetico-a1-2m.bin": "419083b7b53e0937c9d045c14a15cab3aee7d5395a0012e6d739a04247452318",
+        "rajo-sintetico-a1-2m.json": "d1d952fafbdb02b611154b67b72c4e1426c3c91b0a41d685c0762daacfa49072",
+        "rajo-sintetico-a2-2m.bin": "8465b7f3dd265678509a9f347d79fd17b075f3232f1c524e02174104963978c1",
+        "rajo-sintetico-a2-2m.json": "83b8cd9fe3e4fc573a190a7fca816586c490fca1a50f54ff4dc6f1a441df3915",
+        "rajo-sintetico-a3-2m.bin": "d650e4d18142f674c9bd25eb05295dab89fb6d4bbf2d4c9fbedb8b8b33ae575c",
+        "rajo-sintetico-a3-2m.json": "bd600339ae34b743a11d2f7ccce2b34b7fe77c3b656d2c2ece2590fa1ee68a91",
+        "rajo-sintetico-a4-2m.bin": "2960355d1b7f588feef0ae36db1807ca0184294bb977244e56f56bea3cbdaac8",
+        "rajo-sintetico-a4-2m.json": "7b11534f4aebdaad9f7f347a406e791cc7b67f1f80367b56d66ffd5da2cba982",
+        "rajo-sintetico-a5-2m.bin": "4a537bd08f18c1ee5f178bf3382f42784492cab00dfe8c010f61de2cc636eecd",
+        "rajo-sintetico-a5-2m.json": "f49420ae6877f2938b5b5cfad7295ef790354137c6d7db011cfdc936a34d2969",
+        "rajo-sintetico-t1-2m.bin": "97c2a9f805c52d36e7e1d8cdd80f2e15c88402ed7001675727ee393683c1e08f",
+        "rajo-sintetico-t1-2m.json": "c989093bfefc0bef697610b4dda42c9888fef36c9859f45d9a87ae3c2c984462",
+        "rajo-sintetico-t2-2m.bin": "6f7687f4f3cbd35b5ddb9a8406a282820bba58299fb276735e5d3b963ed15f70",
+        "rajo-sintetico-t2-2m.json": "7c92dba21c39f4e2f88c6a1cfbbf2b97976cd085171b028fe0a21a7107c87949",
+        "rajo-sintetico-t3-2m.bin": "7b7cb0a82cdee311d4a9a84ad5620a9294c7d498a7890cc002e7ad2ab04c7e89",
+        "rajo-sintetico-t3-2m.json": "f51cbdf875ac69a5893bd0ae46803e747d63ac5eea4f16ceaf9c5fb0fe6624ec"
+      }
+    }
+  },
+  "sessions": {
+    "baseline": [
+      {
+        "phases": {
+          "example_load": {
+            "elapsed_ms": 5033.800000011921,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 2
+          },
+          "cold": {
+            "elapsed_ms": 58994.19999998808,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              },
+              {
+                "period": "P2",
+                "radar": "R1"
+              },
+              {
+                "period": "P2",
+                "radar": "R2"
+              },
+              {
+                "period": "P3",
+                "radar": "R1"
+              },
+              {
+                "period": "P3",
+                "radar": "R2"
+              },
+              {
+                "period": "P4",
+                "radar": "R1"
+              },
+              {
+                "period": "P4",
+                "radar": "R2"
+              },
+              {
+                "period": "P5",
+                "radar": "R1"
+              },
+              {
+                "period": "P5",
+                "radar": "R2"
+              },
+              {
+                "period": "P6",
+                "radar": "R1"
+              },
+              {
+                "period": "P6",
+                "radar": "R2"
+              },
+              {
+                "period": "P7",
+                "radar": "R1"
+              },
+              {
+                "period": "P7",
+                "radar": "R2"
+              },
+              {
+                "period": "P8",
+                "radar": "R1"
+              },
+              {
+                "period": "P8",
+                "radar": "R2"
+              },
+              {
+                "period": "P9",
+                "radar": "R1"
+              },
+              {
+                "period": "P9",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 18
+          },
+          "thresholds": {
+            "elapsed_ms": 59202.59999999404,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              },
+              {
+                "period": "P2",
+                "radar": "R1"
+              },
+              {
+                "period": "P2",
+                "radar": "R2"
+              },
+              {
+                "period": "P3",
+                "radar": "R1"
+              },
+              {
+                "period": "P3",
+                "radar": "R2"
+              },
+              {
+                "period": "P4",
+                "radar": "R1"
+              },
+              {
+                "period": "P4",
+                "radar": "R2"
+              },
+              {
+                "period": "P5",
+                "radar": "R1"
+              },
+              {
+                "period": "P5",
+                "radar": "R2"
+              },
+              {
+                "period": "P6",
+                "radar": "R1"
+              },
+              {
+                "period": "P6",
+                "radar": "R2"
+              },
+              {
+                "period": "P7",
+                "radar": "R1"
+              },
+              {
+                "period": "P7",
+                "radar": "R2"
+              },
+              {
+                "period": "P8",
+                "radar": "R1"
+              },
+              {
+                "period": "P8",
+                "radar": "R2"
+              },
+              {
+                "period": "P9",
+                "radar": "R1"
+              },
+              {
+                "period": "P9",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 18
+          },
+          "metric": {
+            "elapsed_ms": 60167.40000000596,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              },
+              {
+                "period": "P2",
+                "radar": "R1"
+              },
+              {
+                "period": "P2",
+                "radar": "R2"
+              },
+              {
+                "period": "P3",
+                "radar": "R1"
+              },
+              {
+                "period": "P3",
+                "radar": "R2"
+              },
+              {
+                "period": "P4",
+                "radar": "R1"
+              },
+              {
+                "period": "P4",
+                "radar": "R2"
+              },
+              {
+                "period": "P5",
+                "radar": "R1"
+              },
+              {
+                "period": "P5",
+                "radar": "R2"
+              },
+              {
+                "period": "P6",
+                "radar": "R1"
+              },
+              {
+                "period": "P6",
+                "radar": "R2"
+              },
+              {
+                "period": "P7",
+                "radar": "R1"
+              },
+              {
+                "period": "P7",
+                "radar": "R2"
+              },
+              {
+                "period": "P8",
+                "radar": "R1"
+              },
+              {
+                "period": "P8",
+                "radar": "R2"
+              },
+              {
+                "period": "P9",
+                "radar": "R1"
+              },
+              {
+                "period": "P9",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 18
+          },
+          "radar_move": {
+            "elapsed_ms": 7676.5999999940395,
+            "completed_los": [
+              {
+                "period": "P9",
+                "radar": "R1"
+              },
+              {
+                "period": "P9",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 2
+          }
+        },
+        "hardware_concurrency": 24,
+        "workers_created": 29
+      }
+    ],
+    "candidate": [
+      {
+        "phases": {
+          "example_load": {
+            "elapsed_ms": 5080.800000011921,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 2
+          },
+          "cold": {
+            "elapsed_ms": 58789.59999999404,
+            "completed_los": [
+              {
+                "period": "P1",
+                "radar": "R1"
+              },
+              {
+                "period": "P1",
+                "radar": "R2"
+              },
+              {
+                "period": "P2",
+                "radar": "R1"
+              },
+              {
+                "period": "P2",
+                "radar": "R2"
+              },
+              {
+                "period": "P3",
+                "radar": "R1"
+              },
+              {
+                "period": "P3",
+                "radar": "R2"
+              },
+              {
+                "period": "P4",
+                "radar": "R1"
+              },
+              {
+                "period": "P4",
+                "radar": "R2"
+              },
+              {
+                "period": "P5",
+                "radar": "R1"
+              },
+              {
+                "period": "P5",
+                "radar": "R2"
+              },
+              {
+                "period": "P6",
+                "radar": "R1"
+              },
+              {
+                "period": "P6",
+                "radar": "R2"
+              },
+              {
+                "period": "P7",
+                "radar": "R1"
+              },
+              {
+                "period": "P7",
+                "radar": "R2"
+              },
+              {
+                "period": "P8",
+                "radar": "R1"
+              },
+              {
+                "period": "P8",
+                "radar": "R2"
+              },
+              {
+                "period": "P9",
+                "radar": "R1"
+              },
+              {
+                "period": "P9",
+                "radar": "R2"
+              }
+            ],
+            "los_count": 18
+          },
+          "thresholds": {
+            "elapsed_ms": 94.2999999821186,
+            "completed_los": [],
+            "los_count": 0
+          },
+          "metric": {
+            "elapsed_ms": 144.30000001192093,
+            "completed_los": [],
+            "los_count": 0
+          },
+          "radar_move": {
+            "elapsed_ms": 3451.5,
+            "completed_los": [
+              {
+                "period": "P9",
+                "radar": "R1"
+              }
+            ],
+            "los_count": 1
+          }
+        },
+        "hardware_concurrency": 24,
+        "workers_created": 11
+      }
+    ]
+  },
+  "summary": {
+    "baseline": {
+      "example_load": {
+        "median_ms": 5033.800000011921,
+        "min_ms": 5033.800000011921,
+        "max_ms": 5033.800000011921,
+        "completed_los_per_session": [
+          2
+        ]
+      },
+      "cold": {
+        "median_ms": 58994.19999998808,
+        "min_ms": 58994.19999998808,
+        "max_ms": 58994.19999998808,
+        "completed_los_per_session": [
+          18
+        ]
+      },
+      "thresholds": {
+        "median_ms": 59202.59999999404,
+        "min_ms": 59202.59999999404,
+        "max_ms": 59202.59999999404,
+        "completed_los_per_session": [
+          18
+        ]
+      },
+      "metric": {
+        "median_ms": 60167.40000000596,
+        "min_ms": 60167.40000000596,
+        "max_ms": 60167.40000000596,
+        "completed_los_per_session": [
+          18
+        ]
+      },
+      "radar_move": {
+        "median_ms": 7676.5999999940395,
+        "min_ms": 7676.5999999940395,
+        "max_ms": 7676.5999999940395,
+        "completed_los_per_session": [
+          2
+        ]
+      }
+    },
+    "candidate": {
+      "example_load": {
+        "median_ms": 5080.800000011921,
+        "min_ms": 5080.800000011921,
+        "max_ms": 5080.800000011921,
+        "completed_los_per_session": [
+          2
+        ]
+      },
+      "cold": {
+        "median_ms": 58789.59999999404,
+        "min_ms": 58789.59999999404,
+        "max_ms": 58789.59999999404,
+        "completed_los_per_session": [
+          18
+        ]
+      },
+      "thresholds": {
+        "median_ms": 94.2999999821186,
+        "min_ms": 94.2999999821186,
+        "max_ms": 94.2999999821186,
+        "completed_los_per_session": [
+          0
+        ]
+      },
+      "metric": {
+        "median_ms": 144.30000001192093,
+        "min_ms": 144.30000001192093,
+        "max_ms": 144.30000001192093,
+        "completed_los_per_session": [
+          0
+        ]
+      },
+      "radar_move": {
+        "median_ms": 3451.5,
+        "min_ms": 3451.5,
+        "max_ms": 3451.5,
+        "completed_los_per_session": [
+          1
+        ]
+      }
+    }
+  },
+  "baseline_run": {
+    "order": [
+      [
+        "baseline"
+      ]
+    ],
+    "load_average_before": [
+      2.01,
+      2.21,
+      2.71
+    ],
+    "load_average_after": [
+      3.04,
+      2.73,
+      2.83
+    ]
+  },
+  "candidate_speedup": {
+    "example_load": 0.9907494882695855,
+    "cold": 1.0034802073835178,
+    "thresholds": 627.8112408400867,
+    "metric": 416.96049892609426,
+    "radar_move": 2.224134434302199
+  },
+  "figures_identical_across_sessions": true,
+  "figures": {
+    "cold": [
+      {
+        "id": "P1",
+        "name": "Actual",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 4.940989382766094,
+              "usefulAreaM2": 63384,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 17.65485414945199,
+              "usefulAreaM2": 226480,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 21.474875664551536,
+          "usefulAreaM2": 275484,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P2",
+        "name": "T1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 4.940989382766094,
+              "usefulAreaM2": 63384,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 17.649241514787732,
+              "usefulAreaM2": 226408,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 21.46926302988728,
+          "usefulAreaM2": 275412,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P3",
+        "name": "T2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 4.940989382766094,
+              "usefulAreaM2": 63384,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.03,
+              "usefulPct": 17.635209928127097,
+              "usefulAreaM2": 226228,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.43,
+          "usefulPct": 21.45523144322664,
+          "usefulAreaM2": 275232,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P4",
+        "name": "T3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 4.940989382766094,
+              "usefulAreaM2": 63384,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.06,
+              "usefulPct": 17.613071202506976,
+              "usefulAreaM2": 225944,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.46,
+          "usefulPct": 21.433092717606524,
+          "usefulAreaM2": 274948,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P5",
+        "name": "Año 1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.04,
+              "usefulPct": 11.43480768930949,
+              "usefulAreaM2": 146688,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 45.81,
+              "usefulPct": 17.343976551659626,
+              "usefulAreaM2": 222492,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.89,
+          "usefulPct": 19.33147284887981,
+          "usefulAreaM2": 247988,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P6",
+        "name": "Año 2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.2,
+              "usefulPct": 11.093684226937528,
+              "usefulAreaM2": 142312,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.33,
+              "usefulPct": 17.10294507413355,
+              "usefulAreaM2": 219400,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 47.22,
+          "usefulPct": 18.932040348606975,
+          "usefulAreaM2": 242864,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P7",
+        "name": "Año 3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 27.78,
+              "usefulPct": 10.901295583168332,
+              "usefulAreaM2": 139844,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.47,
+              "usefulPct": 17.008777536988823,
+              "usefulAreaM2": 218192,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.2,
+          "usefulPct": 18.68508442337974,
+          "usefulAreaM2": 239696,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P8",
+        "name": "Año 4",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 25.74,
+              "usefulPct": 11.120500148111192,
+              "usefulAreaM2": 142656,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 46.53,
+              "usefulPct": 17.1790274551379,
+              "usefulAreaM2": 220376,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 45.51,
+          "usefulPct": 18.850657145975273,
+          "usefulAreaM2": 241820,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P9",
+        "name": "Año 5",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 24.5,
+              "usefulPct": 11.203754228964314,
+              "usefulAreaM2": 143724,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 44.7,
+              "usefulPct": 17.47556165323272,
+              "usefulAreaM2": 224180,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 43.61,
+          "usefulPct": 19.147191344070098,
+          "usefulAreaM2": 245624,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      }
+    ],
+    "thresholds": [
+      {
+        "id": "P1",
+        "name": "Actual",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 3.501660404421509,
+              "usefulAreaM2": 44920,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 14.69387755102041,
+              "usefulAreaM2": 188496,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 17.530128934690758,
+          "usefulAreaM2": 224880,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P2",
+        "name": "T1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 3.501660404421509,
+              "usefulAreaM2": 44920,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 14.693253924946603,
+              "usefulAreaM2": 188488,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 17.52950530861695,
+          "usefulAreaM2": 224872,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P3",
+        "name": "T2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 3.501660404421509,
+              "usefulAreaM2": 44920,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.03,
+              "usefulPct": 14.68389953383951,
+              "usefulAreaM2": 188368,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.43,
+          "usefulPct": 17.52015091750986,
+          "usefulAreaM2": 224752,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P4",
+        "name": "T3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 3.501660404421509,
+              "usefulAreaM2": 44920,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.06,
+              "usefulPct": 14.668932508068162,
+              "usefulAreaM2": 188176,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.46,
+          "usefulPct": 17.50518389173851,
+          "usefulAreaM2": 224560,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P5",
+        "name": "Año 1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.04,
+              "usefulPct": 9.53524266849597,
+              "usefulAreaM2": 122320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 45.81,
+              "usefulPct": 14.459082334232395,
+              "usefulAreaM2": 185484,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.89,
+          "usefulPct": 16.30532732573549,
+          "usefulAreaM2": 209168,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P6",
+        "name": "Año 2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.2,
+              "usefulPct": 9.373099889306372,
+              "usefulAreaM2": 120240,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.33,
+              "usefulPct": 14.31034751562963,
+              "usefulAreaM2": 183576,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 47.22,
+          "usefulPct": 16.045587065995228,
+          "usefulAreaM2": 205836,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P7",
+        "name": "Año 3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 27.78,
+              "usefulPct": 9.293275751859186,
+              "usefulAreaM2": 119216,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.47,
+              "usefulPct": 14.233953321588375,
+              "usefulAreaM2": 182596,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.2,
+          "usefulPct": 15.864111878517642,
+          "usefulAreaM2": 203508,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P8",
+        "name": "Año 4",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 25.74,
+              "usefulPct": 9.567047598260084,
+              "usefulAreaM2": 122728,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 46.53,
+              "usefulPct": 14.376140066416177,
+              "usefulAreaM2": 184420,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 45.51,
+          "usefulPct": 16.038103553109558,
+          "usefulAreaM2": 205740,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P9",
+        "name": "Año 5",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 24.5,
+              "usefulPct": 9.686783804430863,
+              "usefulAreaM2": 124264,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 44.7,
+              "usefulPct": 14.647729221558754,
+              "usefulAreaM2": 187904,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 43.61,
+          "usefulPct": 16.32372429491277,
+          "usefulAreaM2": 209404,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      }
+    ],
+    "metric": [
+      {
+        "id": "P1",
+        "name": "Actual",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 20.949470697369858,
+              "usefulAreaM2": 268744,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 24.049515910260208,
+          "usefulAreaM2": 308512,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P2",
+        "name": "T1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 20.96319047099359,
+              "usefulAreaM2": 268920,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 24.063235683883942,
+          "usefulAreaM2": 308688,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P3",
+        "name": "T2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.03,
+              "usefulPct": 20.964749536178108,
+              "usefulAreaM2": 268940,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.43,
+          "usefulPct": 24.064794749068458,
+          "usefulAreaM2": 308708,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P4",
+        "name": "T3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.06,
+              "usefulPct": 20.967244040473332,
+              "usefulAreaM2": 268972,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.46,
+          "usefulPct": 24.067289253363683,
+          "usefulAreaM2": 308740,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P5",
+        "name": "Año 1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.04,
+              "usefulPct": 14.50741335495237,
+              "usefulAreaM2": 186104,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 45.81,
+              "usefulPct": 21.072948659983474,
+              "usefulAreaM2": 270328,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.89,
+          "usefulPct": 22.80756458427527,
+          "usefulAreaM2": 292580,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P6",
+        "name": "Año 2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.2,
+              "usefulPct": 14.594409192248328,
+              "usefulAreaM2": 187220,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.33,
+              "usefulPct": 21.13936483684383,
+              "usefulAreaM2": 271180,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 47.22,
+          "usefulPct": 22.841552205297702,
+          "usefulAreaM2": 293016,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P7",
+        "name": "Año 3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 27.78,
+              "usefulPct": 13.957063344818446,
+              "usefulAreaM2": 179044,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.47,
+              "usefulPct": 20.73369607583293,
+              "usefulAreaM2": 265976,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.2,
+          "usefulPct": 22.247236556960445,
+          "usefulAreaM2": 285392,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P8",
+        "name": "Año 4",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 25.74,
+              "usefulPct": 14.049983629815562,
+              "usefulAreaM2": 180236,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 46.53,
+              "usefulPct": 21.209834583183923,
+              "usefulAreaM2": 272084,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 45.51,
+          "usefulPct": 22.815359910197845,
+          "usefulAreaM2": 292680,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P9",
+        "name": "Año 5",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 24.5,
+              "usefulPct": 14.043123743003694,
+              "usefulAreaM2": 180148,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 44.7,
+              "usefulPct": 21.402846853026926,
+              "usefulAreaM2": 274560,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 43.61,
+          "usefulPct": 23.02676914921813,
+          "usefulAreaM2": 295392,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      }
+    ],
+    "radar_move": [
+      {
+        "id": "P1",
+        "name": "Actual",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P1",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 20.949470697369858,
+              "usefulAreaM2": 268744,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 24.049515910260208,
+          "usefulAreaM2": 308512,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P2",
+        "name": "T1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P2",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 42.97,
+              "usefulPct": 20.96319047099359,
+              "usefulAreaM2": 268920,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.37,
+          "usefulPct": 24.063235683883942,
+          "usefulAreaM2": 308688,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P3",
+        "name": "T2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P3",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.03,
+              "usefulPct": 20.964749536178108,
+              "usefulAreaM2": 268940,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.43,
+          "usefulPct": 24.064794749068458,
+          "usefulAreaM2": 308708,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P4",
+        "name": "T3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 963.6268566227009,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 54.55,
+              "usefulPct": 5.169860151852949,
+              "usefulAreaM2": 66320,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P4",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 43.06,
+              "usefulPct": 20.967244040473332,
+              "usefulAreaM2": 268972,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 50.46,
+          "usefulPct": 24.067289253363683,
+          "usefulAreaM2": 308740,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P5",
+        "name": "Año 1",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.04,
+              "usefulPct": 14.50741335495237,
+              "usefulAreaM2": 186104,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P5",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 45.81,
+              "usefulPct": 21.072948659983474,
+              "usefulAreaM2": 270328,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.89,
+          "usefulPct": 22.80756458427527,
+          "usefulAreaM2": 292580,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P6",
+        "name": "Año 2",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 30.2,
+              "usefulPct": 14.594409192248328,
+              "usefulAreaM2": 187220,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P6",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.33,
+              "usefulPct": 21.13936483684383,
+              "usefulAreaM2": 271180,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 47.22,
+          "usefulPct": 22.841552205297702,
+          "usefulAreaM2": 293016,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P7",
+        "name": "Año 3",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 27.78,
+              "usefulPct": 13.957063344818446,
+              "usefulAreaM2": 179044,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P7",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 47.47,
+              "usefulPct": 20.73369607583293,
+              "usefulAreaM2": 265976,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 46.2,
+          "usefulPct": 22.247236556960445,
+          "usefulAreaM2": 285392,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P8",
+        "name": "Año 4",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5550221500441,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 25.74,
+              "usefulPct": 14.049983629815562,
+              "usefulAreaM2": 180236,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P8",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 46.53,
+              "usefulPct": 21.209834583183923,
+              "usefulAreaM2": 272084,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 45.51,
+          "usefulPct": 22.815359910197845,
+          "usefulAreaM2": 292680,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      },
+      {
+        "id": "P9",
+        "name": "Año 5",
+        "radars": [
+          {
+            "radarId": "R1",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 988.5850221500442,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 25.69,
+              "usefulPct": 14.749692084626059,
+              "usefulAreaM2": 189212,
+              "areaUsefulPct": null
+            }
+          },
+          {
+            "radarId": "R2",
+            "periodId": "P9",
+            "status": "OPERATIONAL",
+            "groundZ": 954.4928508853959,
+            "deltaZ": 0,
+            "coverage": {
+              "visiblePct": 44.7,
+              "usefulPct": 21.402846853026926,
+              "usefulAreaM2": 274560,
+              "areaUsefulPct": null
+            }
+          }
+        ],
+        "union": {
+          "visiblePct": 43.9,
+          "usefulPct": 23.15055892486865,
+          "usefulAreaM2": 296980,
+          "areaUsefulPct": null
+        },
+        "operationalCount": 2
+      }
+    ]
+  }
+}

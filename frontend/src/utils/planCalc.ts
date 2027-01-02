@@ -217,9 +217,15 @@ export function planUnionCoverage(
   results: readonly { number: number; result: LOSResponse }[], terrain: PlanPeriodTerrain,
   policy: QualityPolicy, metric: QualityMetric, area: PlanArea | null,
 ): PlanCoverage | null {
+  const union = planNetworkLos(results);
+  return union && planCoverage(union, terrain, policy, metric, area);
+}
+
+/** El orden de equipo fija la suma de proyecciones, incluso si los LOS llegan en otro orden. */
+export function planNetworkLos(results: readonly { number: number; result: LOSResponse }[]): LOSResponse | null {
   if (!results.length) return null;
   const sorted = [...results].sort((a, b) => a.number - b.number).map((item) => item.result);
-  return planCoverage(mergeResults(sorted), terrain, policy, metric, area);
+  return mergeResults(sorted, { materializeLayers: false });
 }
 
 export function usefulLossPts(current: PlanCoverage | null, installation: PlanCoverage | null): number | null {
@@ -230,7 +236,7 @@ export function usefulLossPts(current: PlanCoverage | null, installation: PlanCo
 export function planPeriodResult(
   plan: Plan, periodId: PlanPeriodId, terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>,
   los: ReadonlyMap<PlanRadarId, LOSResponse>, _previous: ReadonlyMap<PlanPeriodId, PlanPeriodResult>,
-  policy: QualityPolicy, metric: QualityMetric,
+  policy: QualityPolicy, metric: QualityMetric, networkLos?: LOSResponse | null,
 ): PlanPeriodResult {
   const index = plan.periods.findIndex((p) => p.id === periodId);
   const terrain = terrains.get(periodId);
@@ -254,8 +260,9 @@ export function planPeriodResult(
     }
     return Object.freeze({ radarId: radar.id, periodId, ...geometry, coverage: coverage && Object.freeze(coverage) });
   });
-  const union = operationalCount > 0 && operational.length === operationalCount
-    ? planUnionCoverage(operational, terrain, policy, metric, period.areas[0] ?? null) : null;
+  const unionLos = operationalCount > 0 && operational.length === operationalCount
+    ? networkLos ?? planNetworkLos(operational) : null;
+  const union = unionLos && planCoverage(unionLos, terrain, policy, metric, period.areas[0] ?? null);
   return Object.freeze({
     periodId, evaluationKey: planEvaluationKey(plan, periodId, terrain, policy, metric),
     radars: Object.freeze(radars), union: union && Object.freeze(union), operationalCount,

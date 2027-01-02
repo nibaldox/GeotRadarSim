@@ -12,7 +12,7 @@ import { PlanDocumentError, parsePlanDocument, serializePlanDocument } from "../
 import {
   IMPORT_FAILED, UNSUPPORTED_FORMAT, loadPlanFileTerrain, loadPlanSampleTerrain, nextPlanInstance, terrainFileFormat,
 } from "../services/planTerrains";
-import { cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "../services/planEvaluation";
+import { cancelPlanEvaluation, evaluatePlanPeriod, PlanEvaluationBatch, retainedPlanLos } from "../services/planEvaluation";
 import { previewTerrainBounds, resolveRadar } from "../services/api";
 import {
   SAMPLE_QUINQUENNIUM_ASSETS, SAMPLE_TERRAIN_BASE_RESOLUTION, sampleQuinquenniumDates, sampleTerrainResolution,
@@ -104,7 +104,7 @@ export interface PlanState {
   setMinedThreshold: (meters: number) => void;
   setPeriodArea: (periodId: PlanPeriodId, area: "drawn" | null) => void;
   selectPeriod: (id: PlanPeriodId) => Promise<void>;
-  viewPeriod: (id: PlanPeriodId) => Promise<void>;
+  viewPeriod: (id: PlanPeriodId, initialEvaluation?: boolean) => Promise<void>;
   evaluatePeriod: (id: PlanPeriodId) => Promise<void>;
   evaluateAll: () => Promise<void>;
   cancelEvaluation: () => void;
@@ -138,6 +138,7 @@ interface RunQueue {
   token: number;
   pending: PlanPeriodId[];
   several: boolean;
+  batch?: PlanEvaluationBatch;
   done: Promise<void>;
 }
 let runQueue: RunQueue | null = null;
@@ -441,12 +442,13 @@ export const usePlanStore = create<PlanState>((set, get) => {
         const operational = period.placements.some(({ placement }) => placement.kind === "installed" &&
           planRadarStatus(placement, terrain, plan.minedThresholdM).status === "OPERATIONAL");
         set({ evaluation: { ...get().evaluation, periodId: id, done: several ? completed : 0 } });
+        if (stale()) return;
         let result: PlanPeriodResult | null;
         if (!operational) {
           result = planPeriodResult(plan, id, new Map([[id, terrain]]), new Map(), new Map(), policy, metric);
         } else {
           const output = await evaluatePlanPeriod({
-            plan, periodId: id, terrain, policy, metric,
+            plan, periodId: id, terrain, policy, metric, batch: queue.batch,
             currentKey: () => (stale() ? null : planEvaluationKey(id)),
             onProgress: several ? undefined : (done, total) => {
               if (!stale()) set({ evaluation: { ...get().evaluation, done, total } });
@@ -463,6 +465,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const message = error instanceof Error ? error.message : "No se pudo calcular el plan.";
       set({ evaluation: { ...IDLE, status: "error", runId, message }, error: message });
     } finally {
+      queue.batch?.dispose();
       if (runQueue === queue) runQueue = null;
       // Toda salida de la corrida dueña deja un estado terminal: nunca `running` tras resolverse la promesa.
       if (!stale() && get().evaluation.status === "running") set({ evaluation: IDLE });
@@ -473,7 +476,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
    * Evalúa los períodos dados, en orden y de a uno (una sola corrida activa en el canal). Con una corrida viva,
    * `auto` se suma a ella; `command` también si no trae nada que la corrida no cubra. Si no, empieza una nueva.
    */
-  const evaluate = (ids: readonly PlanPeriodId[], mode: EvaluateMode): Promise<void> => {
+  const evaluate = (ids: readonly PlanPeriodId[], mode: EvaluateMode, batch = false): Promise<void> => {
     const todo = withoutFigure(ids, mode);
     if (todo.length === 0) return Promise.resolve();
     const joined = joinLiveRun(todo, mode);
@@ -481,7 +484,9 @@ export const usePlanStore = create<PlanState>((set, get) => {
     const gen = generation;
     const token = ++evalToken;
     const several = todo.length > 1;
-    const queue: RunQueue = { token, pending: todo.slice(1), several, done: Promise.resolve() };
+    cancelPlanEvaluation();
+    const queue: RunQueue = { token, pending: todo.slice(1), several, done: Promise.resolve(),
+      batch: batch ? new PlanEvaluationBatch() : undefined };
     runQueue = queue;
     set({ evaluation: { status: "running", runId: `plan-eval-${token}`, done: 0, total: several ? todo.length : 0,
       periodId: todo[0]!, message: null }, error: null });
@@ -654,11 +659,11 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const current = (): boolean => gen === generation && planInstance === instance;
       let viewError: string | null = null;
       if (current() && canViewPeriodWithoutConfirm()) {
-        await get().viewPeriod("P1");
+        await get().viewPeriod("P1", true);
         if (!current()) return;
         if (get().viewed === null) viewError = get().error;
       }
-      await evaluate(["P1"], "command");
+      await evaluate(["P1"], "command", true);
       // `evaluate` limpia el error al empezar: si falló la vista y la evaluación no trajo uno propio, el de la vista queda.
       if (viewError !== null && current() && get().error === null) set({ error: viewError });
     },
@@ -942,7 +947,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       return evaluate([id], "auto");
     },
 
-    viewPeriod: async (id) => {
+    viewPeriod: async (id, initialEvaluation = false) => {
       const state = get();
       const terrain = state.terrains.get(id);
       if (!state.plan || !terrain) return fail("Carga el terreno de este período para verlo.");
@@ -966,7 +971,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         };
         set({ viewed: shown, error: null });
         // La cifra del período se calcula con la misma evaluación que «Calcular»; la cobertura del visor no la espera.
-        void evaluate([id], "auto");
+        void evaluate([id], "auto", initialEvaluation);
       } else {
         set({
           viewed: null,
@@ -977,7 +982,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
     },
 
     evaluatePeriod: (id) => evaluate([id], "command"),
-    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], "command"),
+    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], "command", true),
     cancelEvaluation: () => {
       evalToken++;
       cancelPlanEvaluation();

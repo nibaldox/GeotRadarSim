@@ -21,6 +21,8 @@ La salida por defecto es `${TMPDIR:-/tmp}/geot-bench-<timestamp>` y se rechazan 
 
 Puertas: `npx tsc -p bench/tsconfig.json --noEmit`, `npx vitest run --config bench/vitest.config.ts bench/harness.test.ts`, `npm test`, smoke, golden y full.
 
+El banco del Plan mide los nueve períodos del ejemplo en Chromium, verifica la paridad de las cifras y cuantifica los efectos de la caché y del cálculo paralelo. [Método y reproducción](plan-los-chromium.md).
+
 ## Reutilización del worker LOS en Chromium
 
 El benchmark compila una entrada de prueba con la configuración de Vite y la política CSP de producción de cada versión. Carga el rajo sintético de ejemplo a 2 m y ejecuta `runLOSAnalysis` y `getLOSJob` de `src/services/api.ts` con el motor WASM explícito. Usa un GroundProbe SSR-FX a 2 m sobre el nodo (fila 366, columna 536), con un sector `[168°, −42°]`, alcance de 50 a 2500 m y elevación de −60° a 60°.

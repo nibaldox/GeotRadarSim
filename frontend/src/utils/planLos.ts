@@ -1,4 +1,13 @@
 import type { LOSResponse } from "../types/api";
+import type { LOSRadarArgs } from "../workers/losParallel";
+import type { OptimizerRadar } from "../workers/optimizerWorker";
+
+export function planRadarArgs({ x, y, z, radar }: { x: number; y: number; z: number; radar: OptimizerRadar }): LOSRadarArgs {
+  const azimuth = radar.scan_pattern === "SAR360" ? null : radar.azimuth_range_deg;
+  return [x, y, z, radar.min_range_m, radar.max_range_m, radar.elevation_min_deg, radar.elevation_max_deg,
+    !!azimuth, azimuth?.[0] ?? NaN, azimuth?.[1] ?? NaN];
+}
+
 export interface PlanWasmLos {
   readonly cell_states: Uint8Array;
   readonly quality: Float32Array;
