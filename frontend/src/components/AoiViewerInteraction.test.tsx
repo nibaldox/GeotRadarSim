@@ -10,10 +10,11 @@ vi.mock('@react-three/fiber', async () => {
   const three = await import('three');
   const canvas = document.createElement('canvas');
   const camera = new three.PerspectiveCamera();
+  const invalidate = vi.fn();
   const terrain = new three.Mesh();
   return {
     Canvas: ({children}: {children: import('react').ReactNode}) => React.createElement('div', {'data-testid':'scene'}, children),
-    useThree: () => ({camera, gl:{domElement:canvas}, scene:{getObjectByName:()=>terrain}}),
+    useThree: () => ({camera, invalidate, gl:{domElement:canvas}, scene:{getObjectByName:()=>terrain}}),
   };
 });
 vi.mock('@react-three/drei', () => ({OrbitControls:()=>null,GizmoHelper:()=>null,GizmoViewport:()=>null,Line:()=>null}));

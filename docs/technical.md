@@ -363,5 +363,5 @@ Browser (static site, no analysis backend)
 - LOS is a straight geometric ray over the sampled grid. It does not model RF propagation, attenuation, SNR,
   detection probability, radar resolution or field performance.
 - Coordinates use the terrain's own frame; the app does not store a datum or zone.
-- Browser memory and WebGL limits depend on the device. No runtime benchmark is claimed.
+- Browser memory and WebGL limits depend on the device. The [Chromium viewer benchmark](../frontend/bench/viewer-render-chromium.md) provides a reference for the tested device and scenario.
 - DXF entities with missing or zero elevation can produce a flat or unsuitable surface.

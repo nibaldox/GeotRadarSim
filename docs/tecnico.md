@@ -368,5 +368,5 @@ Navegador (sitio estático, sin backend de análisis)
 - El LOS es un rayo geométrico recto sobre la grilla muestreada. No modela propagación RF, atenuación, SNR,
   probabilidad de detección, resolución del radar ni desempeño en terreno.
 - Las coordenadas usan el marco propio del terreno; la aplicación no guarda datum ni zona.
-- La memoria del navegador y los límites de WebGL dependen del equipo. No se declara ningún benchmark de rendimiento.
+- La memoria del navegador y los límites de WebGL dependen del equipo. La [medición del visor en Chromium](../frontend/bench/viewer-render-chromium.md) sirve como referencia para el equipo y el escenario probados.
 - Las entidades DXF sin elevación o con elevación cero pueden generar una superficie plana o inadecuada.

@@ -414,7 +414,7 @@ function Scene({
   cameraView,
   onCameraViewApplied,
 }: SceneProps) {
-  const { camera } = useThree();
+  const { camera, clock, invalidate } = useThree();
   const hasAoiVertices = useAoiStore(s => s.vertices.length > 0);
   const controlsRef = useRef<any>(null);
   const coordinator = useMemo(
@@ -422,7 +422,8 @@ function Scene({
     [camera],
   );
 
-  // Auto-fit camera to terrain extent on first load
+  // Fiber redraws scene props and resizes, and drei drives damping and gizmo
+  // tweens. Only these imperative camera changes need an explicit frame.
   useEffect(() => {
     if (!grid || grid.length === 0 || !grid[0]) return;
 
@@ -432,7 +433,8 @@ function Scene({
     coordinator.applyPreset(pose);
     camera.far = Math.max(10000, Math.max(extent.width, extent.depth) * 10);
     camera.updateProjectionMatrix();
-  }, [grid, resolution, coordinator]);
+    invalidate();
+  }, [grid, resolution, camera, coordinator, invalidate]);
 
   // Listen to cameraView changes from AutoCAD toolbar
   useEffect(() => {
@@ -443,10 +445,11 @@ function Scene({
     // Cancels orbit inertia and wins over a running gizmo tween (cameraPreset.ts).
     coordinator.applyPreset(pose);
     camera.updateProjectionMatrix();
+    invalidate();
 
     // Reset parent cameraView selection once applied
     onCameraViewApplied();
-  }, [cameraView, grid, resolution, camera, coordinator, onCameraViewApplied]);
+  }, [cameraView, grid, resolution, camera, coordinator, invalidate, onCameraViewApplied]);
 
   return (
     <>
@@ -474,7 +477,11 @@ function Scene({
       <GizmoHelper
         alignment="bottom-right"
         margin={[60, 60]}
-        onTarget={() => coordinator.gizmoTweenStarted()}
+        onTarget={() => {
+          // Discard idle time so the first tween step only counts time since the click.
+          clock.getDelta();
+          return coordinator.gizmoTweenStarted();
+        }}
         onUpdate={() => coordinator.gizmoTweenFrame()}
       >
         <GizmoViewport
@@ -556,6 +563,7 @@ export function TerrainViewer({
   return (
     <div style={{ width: "100%", height: "100%", position: "relative" }}>
       <Canvas
+        frameloop="demand"
         camera={{ fov: 50, near: 0.1, far: 500000 }}
         gl={{ preserveDrawingBuffer: true }}
       >

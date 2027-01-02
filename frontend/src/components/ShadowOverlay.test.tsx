@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { LOSCellState, type AnalysisSnapshot, type LOSResponse, type SensitivityMapResponse } from "../types/api";
 import * as THREE from "three";
+import { applyProps } from "@react-three/fiber";
 import {
   ShadowOverlay,
   classifyOverlayCellState,
@@ -122,34 +123,14 @@ interface CapturedMaterial {
   uniforms: ShaderUniforms;
 }
 
-declare global {
-  interface HTMLElement {
-    /** R3F binds shader uniforms as element properties; jsdom renders the
-     * intrinsic as a plain element, so tests provide this material stand-in. */
-    uniforms?: Record<string, { value: unknown }>;
-    __uniforms?: Record<string, { value: unknown }>;
-  }
+// jsdom stringifies object-valued attributes. As in AoiViewerInteraction,
+// read the React props before coercion and let Fiber bind them to a real material.
+function readShaderMaterial(element: HTMLElement): THREE.ShaderMaterial {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"));
+  if (!key) throw new Error("Cannot read shaderMaterial props in jsdom");
+  const props: Record<string, unknown> = Reflect.get(element, key);
+  return applyProps(new THREE.ShaderMaterial(), props);
 }
-
-Object.defineProperty(HTMLElement.prototype, "uniforms", {
-  configurable: true,
-  get(this: HTMLElement) {
-    if (!this.__uniforms) {
-      this.__uniforms = new Proxy({}, {
-        get: (target, prop: string | symbol) => {
-          const slots = target as Record<string, { value: unknown }>;
-          const key = String(prop);
-          if (!(key in slots)) slots[key] = { value: undefined };
-          return slots[key];
-        },
-      });
-    }
-    return this.__uniforms;
-  },
-  set(this: HTMLElement, value: Record<string, { value: unknown }>) {
-    this.__uniforms = value;
-  },
-});
 
 class DiscardSignal extends Error {}
 
@@ -267,23 +248,24 @@ function renderOverlayMaterial(fixture: OverlayFixture): CapturedMaterial | null
     unmount();
     return null;
   }
+  const material = readShaderMaterial(element);
   const readUniform = (name: string): ShaderTexture | null =>
-    (element.uniforms?.[name]?.value as ShaderTexture | undefined) ?? null;
+    (material.uniforms[name]?.value as ShaderTexture | undefined) ?? null;
   const captured: CapturedMaterial = {
-    fragmentShader: element.getAttribute("fragmentshader") ?? "",
+    fragmentShader: material.fragmentShader,
     uniforms: {
       qualityTexture: readUniform("qualityTexture"),
       cellStateTexture: readUniform("cellStateTexture"),
       observerCountTexture: readUniform("observerCountTexture"),
-      // The material's `opacity` uniform default from the component's uniforms prop.
-      opacity: 0.6,
-      mapMode: (element.uniforms?.mapMode?.value as number | undefined) ?? Number.NaN,
+      opacity: material.uniforms.opacity!.value,
+      mapMode: (material.uniforms.mapMode?.value as number | undefined) ?? Number.NaN,
       // GPU samplers/uniforms are float32: round like WebGL uploads to keep
       // exact-threshold boundaries faithful to the real shader.
-      mediumMin: Math.fround((element.uniforms?.mediumMin?.value as number | undefined) ?? Number.NaN),
-      highMin: Math.fround((element.uniforms?.highMin?.value as number | undefined) ?? Number.NaN),
+      mediumMin: Math.fround((material.uniforms.mediumMin?.value as number | undefined) ?? Number.NaN),
+      highMin: Math.fround((material.uniforms.highMin?.value as number | undefined) ?? Number.NaN),
     },
   };
+  material.dispose();
   unmount();
   return captured;
 }

@@ -45,6 +45,8 @@ export function applyCameraPose(camera: THREE.Camera, controls: PresetControls |
     updateWithoutDamping(controls); // nothing pending now: only re-derives the orbit and lookAt
   }
   camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+  // GizmoHelper reads the local matrix before the renderer updates it.
+  camera.updateMatrixWorld();
 }
 
 /** Orders presets and gizmo tweens: whichever was requested last decides the pose. */

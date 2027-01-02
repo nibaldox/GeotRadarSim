@@ -14,7 +14,10 @@ import type { AnalysisSnapshot, LOSResponse } from "../types/api";
 
 vi.mock("@react-three/fiber", async () => {
   const React = await import("react");
-  return { Canvas: ({ children }: { children: import("react").ReactNode }) => React.createElement("div", { "data-testid": "scene" }, children), useThree: () => ({ camera: { position: { set: () => undefined }, up: { set: () => undefined }, lookAt: () => undefined, updateProjectionMatrix: () => undefined } }) };
+  const { PerspectiveCamera } = await import("three");
+  const camera = new PerspectiveCamera();
+  const invalidate = vi.fn();
+  return { Canvas: ({ children }: { children: import("react").ReactNode }) => React.createElement("div", { "data-testid": "scene" }, children), useThree: () => ({ camera, invalidate }) };
 });
 vi.mock("@react-three/drei", () => ({ OrbitControls: () => null, GizmoHelper: () => null, GizmoViewport: () => null }));
 

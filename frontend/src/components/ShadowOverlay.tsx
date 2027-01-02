@@ -10,7 +10,7 @@
  * Overlay sits slightly above terrain to prevent z-fighting.
  */
 
-import { useMemo, useEffect, useRef } from "react";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useVectorStore } from "../store/vectorStore";
@@ -145,7 +145,6 @@ export function ShadowOverlay({ grid, resolution }: ShadowOverlayProps) {
   const visualizationMode = useVectorStore((s) => s.visualizationMode);
   const sensitivityMap = useVectorStore((s) => s.sensitivityMap);
   const policy = useQualityPolicyStore((s) => s.policy);
-  const materialRef = useRef<THREE.ShaderMaterial>(null);
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   const sensitivityMapIsCurrent = sensitivityMapMatchesSnapshot(sensitivityMap, activeSnapshot, rows, cols, resolution);
@@ -268,19 +267,6 @@ export function ShadowOverlay({ grid, resolution }: ShadowOverlayProps) {
     return texture;
   }, [losResult, rows, cols, resolution, visualizationMode, sensitivityMapIsCurrent, sensitivityMap]);
 
-  useEffect(() => {
-    if (materialRef.current && qualityTexture) {
-      const uniforms = (materialRef.current as any).uniforms;
-      uniforms.qualityTexture.value = qualityTexture;
-      if (cellStateTexture) uniforms.cellStateTexture.value = cellStateTexture;
-      if (observerCountTexture) uniforms.observerCountTexture.value = observerCountTexture;
-      uniforms.mapMode.value = visualizationMode === "SENSITIVITY" ? 1.0 : 0.0;
-      uniforms.mediumMin.value = policy.mediumMin;
-      uniforms.highMin.value = policy.highMin;
-      materialRef.current.needsUpdate = true;
-    }
-  }, [qualityTexture, cellStateTexture, observerCountTexture, visualizationMode, policy]);
-
   // Unique react key for overlay re-mount
   const overlayKey = useMemo(() => {
     if (!losResult) return "empty";
@@ -295,7 +281,6 @@ export function ShadowOverlay({ grid, resolution }: ShadowOverlayProps) {
   return (
     <mesh key={overlayKey} geometry={geometry}>
       <shaderMaterial
-        ref={materialRef}
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
         transparent

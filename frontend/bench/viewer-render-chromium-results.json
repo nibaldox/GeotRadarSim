@@ -1,0 +1,3535 @@
+{
+  "startedAt": "2027-01-02T10:34:09.844Z",
+  "completedAt": "2027-01-02T10:37:07.058Z",
+  "backend": "egl",
+  "launchArgs": [
+    "--use-angle=gl",
+    "--ozone-platform=headless"
+  ],
+  "kernel": "7.4.0-6-cachyos",
+  "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+  "logicalCpus": 24,
+  "startLoad": [
+    10.57,
+    16.99,
+    9.95
+  ],
+  "endLoad": [
+    2.15,
+    10.16,
+    8.51
+  ],
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "durations": {
+    "warmup": 6000,
+    "idle": 6500,
+    "orbit": 3000,
+    "settle": 3000,
+    "finalIdle": 2500
+  },
+  "geometryIndices": 1916940,
+  "builds": {
+    "before": {
+      "entry": "89240612b92a957cacf517e2bec2f7b20a85b8bf2c226ed22cc2394a243376c5",
+      "wasm": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+      "dem": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+      "manifest": "14e0176a7216b05aaaa1d165cc720790f783512cc04dbe60c6abcf0cb9ec1940"
+    },
+    "after": {
+      "entry": "aa3f7c8a463f6411bb4f85c6691949c710d7a6db9ec85c24513960282a3384ca",
+      "wasm": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+      "dem": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+      "manifest": "14e0176a7216b05aaaa1d165cc720790f783512cc04dbe60c6abcf0cb9ec1940"
+    }
+  },
+  "maxFinalMatrixDifference": 0.006927490234375,
+  "nvidiaBoardIndex": "0",
+  "nvidiaSampleMs": 500,
+  "summary": {
+    "before": {
+      "idleDraws": 390.5,
+      "idleCpuOneCorePercent": 28.668663979203306,
+      "idlePssMiB": 580.248046875,
+      "orbitDraws": 185,
+      "orbitDrawsPerSecond": 59.944053707796684,
+      "orbitP95IntervalMs": 17.100000023841858,
+      "firstChangedDrawMs": 6.5,
+      "orbitCpuOneCorePercent": 35.153623368087814,
+      "settleDraws": 180.5,
+      "finalIdleDraws": 150,
+      "finalIdleCpuOneCorePercent": 28.77535666621683,
+      "gpuBoard": {
+        "idle": {
+          "utilizationPercent": 32.75,
+          "powerWatts": 19.46,
+          "vramMiB": 2068.5,
+          "graphicsMHz": 457.5,
+          "memoryMHz": 810
+        },
+        "orbit": {
+          "utilizationPercent": 34.5,
+          "powerWatts": 20.115000000000002,
+          "vramMiB": 2085.5,
+          "graphicsMHz": 472.5,
+          "memoryMHz": 810
+        },
+        "settle": {
+          "utilizationPercent": 35.75,
+          "powerWatts": 20.4275,
+          "vramMiB": 2082.75,
+          "graphicsMHz": 495,
+          "memoryMHz": 810
+        },
+        "finalIdle": {
+          "utilizationPercent": 35,
+          "powerWatts": 20.075000000000003,
+          "vramMiB": 2088,
+          "graphicsMHz": 472.5,
+          "memoryMHz": 810
+        }
+      }
+    },
+    "after": {
+      "idleDraws": 0,
+      "idleCpuOneCorePercent": 0.07688035603500767,
+      "idlePssMiB": 576.85693359375,
+      "orbitDraws": 181,
+      "orbitDrawsPerSecond": 58.49198435634088,
+      "orbitP95IntervalMs": 17.099999994039536,
+      "firstChangedDrawMs": 7.399999991059303,
+      "orbitCpuOneCorePercent": 40.51046108054754,
+      "settleDraws": 173,
+      "finalIdleDraws": 0,
+      "finalIdleCpuOneCorePercent": 0,
+      "gpuBoard": {
+        "idle": {
+          "utilizationPercent": 19.5,
+          "powerWatts": 13.545000000000002,
+          "vramMiB": 2050.5,
+          "graphicsMHz": 232.5,
+          "memoryMHz": 405
+        },
+        "orbit": {
+          "utilizationPercent": 23.75,
+          "powerWatts": 24.955,
+          "vramMiB": 2060,
+          "graphicsMHz": 1061.25,
+          "memoryMHz": 4078
+        },
+        "settle": {
+          "utilizationPercent": 27,
+          "powerWatts": 19.29,
+          "vramMiB": 2051.5,
+          "graphicsMHz": 573.75,
+          "memoryMHz": 810
+        },
+        "finalIdle": {
+          "utilizationPercent": 12.5,
+          "powerWatts": 16.63,
+          "vramMiB": 2042.5,
+          "graphicsMHz": 397.5,
+          "memoryMHz": 607.5
+        }
+      }
+    }
+  },
+  "samples": [
+    {
+      "pair": 1,
+      "variant": "before",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 391,
+        "drawsPerSecond": 60.12979423620681,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 17.19999998807907,
+        "cpu": {
+          "elapsedMs": 6504.926009999999,
+          "cpuSeconds": 2.2199999999999998,
+          "oneCorePercent": 34.12798234118577
+        },
+        "pss": {
+          "totalMiB": 574.2509765625,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 104.3251953125
+            },
+            {
+              "type": "renderer",
+              "mib": 16.4140625
+            },
+            {
+              "type": "renderer",
+              "mib": 172.462890625
+            },
+            {
+              "type": "renderer",
+              "mib": 47.232421875
+            },
+            {
+              "type": "GPU",
+              "mib": 182.408203125
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 41.94921875
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.458984375
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 75.89813099999992,
+            "utilizationPercent": 23,
+            "powerWatts": 19.26,
+            "vramMiB": 2075,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 576.081365,
+            "utilizationPercent": 37,
+            "powerWatts": 18.24,
+            "vramMiB": 2075,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1077.4095770000004,
+            "utilizationPercent": 43,
+            "powerWatts": 16.37,
+            "vramMiB": 2074,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1577.378779999999,
+            "utilizationPercent": 39,
+            "powerWatts": 15.26,
+            "vramMiB": 2074,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2077.657691999999,
+            "utilizationPercent": 41,
+            "powerWatts": 15.29,
+            "vramMiB": 2073,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2577.798311999999,
+            "utilizationPercent": 40,
+            "powerWatts": 15.39,
+            "vramMiB": 2073,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3078.014421,
+            "utilizationPercent": 40,
+            "powerWatts": 15.41,
+            "vramMiB": 2073,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3578.2201430000005,
+            "utilizationPercent": 41,
+            "powerWatts": 15.38,
+            "vramMiB": 2073,
+            "graphicsMHz": 390,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4078.600634999999,
+            "utilizationPercent": 42,
+            "powerWatts": 15.31,
+            "vramMiB": 2073,
+            "graphicsMHz": 390,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4578.652636999999,
+            "utilizationPercent": 41,
+            "powerWatts": 15.31,
+            "vramMiB": 2073,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5078.8290369999995,
+            "utilizationPercent": 41,
+            "powerWatts": 15.21,
+            "vramMiB": 2073,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5579.037307999999,
+            "utilizationPercent": 26,
+            "powerWatts": 15.45,
+            "vramMiB": 2073,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 6079.218870999999,
+            "utilizationPercent": 27,
+            "powerWatts": 17.04,
+            "vramMiB": 2073,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 186,
+        "drawsPerSecond": 59.96131528046422,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 17.100000023841858,
+        "moves": 90,
+        "gestureMs": 3057.326742000001,
+        "firstChangedDrawMs": 5.699999988079071,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585217833518982,
+          0.2271878570318222,
+          -0.1721094399690628,
+          0,
+          0,
+          0.6038519740104675,
+          0.7970964908599854,
+          0,
+          0.28501924872398376,
+          -0.7640343308448792,
+          0.5788052678108215,
+          0,
+          -498.3509826660156,
+          -653.8563842773438,
+          -2295.194580078125,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3103.352384,
+          "cpuSeconds": 1.1399999999999997,
+          "oneCorePercent": 36.73446837289619
+        },
+        "gpu": [
+          {
+            "offsetMs": 62.22602999999981,
+            "utilizationPercent": 26,
+            "powerWatts": 18.58,
+            "vramMiB": 2086,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 562.3563110000014,
+            "utilizationPercent": 27,
+            "powerWatts": 18.66,
+            "vramMiB": 2084,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1062.6204880000005,
+            "utilizationPercent": 41,
+            "powerWatts": 17.77,
+            "vramMiB": 2084,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1562.846176000001,
+            "utilizationPercent": 40,
+            "powerWatts": 16.23,
+            "vramMiB": 2083,
+            "graphicsMHz": 375,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2063.051628000001,
+            "utilizationPercent": 29,
+            "powerWatts": 16.19,
+            "vramMiB": 2082,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2563.1776449999998,
+            "utilizationPercent": 26,
+            "powerWatts": 17.8,
+            "vramMiB": 2081,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3063.391125,
+            "utilizationPercent": 26,
+            "powerWatts": 18.85,
+            "vramMiB": 2076,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 180,
+        "drawsPerSecond": 59.966019255397846,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3001.7524520000006,
+          "cpuSeconds": 1,
+          "oneCorePercent": 33.313873012204
+        },
+        "gpu": [
+          {
+            "offsetMs": 460.37676900000224,
+            "utilizationPercent": 25,
+            "powerWatts": 18.94,
+            "vramMiB": 2075,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 960.4700900000025,
+            "utilizationPercent": 40,
+            "powerWatts": 17.29,
+            "vramMiB": 2076,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1460.6636160000016,
+            "utilizationPercent": 40,
+            "powerWatts": 15.52,
+            "vramMiB": 2076,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1960.8735730000008,
+            "utilizationPercent": 39,
+            "powerWatts": 15.6,
+            "vramMiB": 2084,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2461.035232000002,
+            "utilizationPercent": 23,
+            "powerWatts": 17.3,
+            "vramMiB": 2082,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2961.218392999999,
+            "utilizationPercent": 41,
+            "powerWatts": 19.22,
+            "vramMiB": 2085,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 150,
+        "drawsPerSecond": 59.95922772543261,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 2501.806550000001,
+          "cpuSeconds": 0.7199999999999998,
+          "oneCorePercent": 28.779203571914838
+        },
+        "gpu": [
+          {
+            "offsetMs": 459.74601899999834,
+            "utilizationPercent": 30,
+            "powerWatts": 19.58,
+            "vramMiB": 2083,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 959.8734599999989,
+            "utilizationPercent": 39,
+            "powerWatts": 20.07,
+            "vramMiB": 2091,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1460.0315870000013,
+            "utilizationPercent": 37,
+            "powerWatts": 20.23,
+            "vramMiB": 2091,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1960.2391859999989,
+            "utilizationPercent": 36,
+            "powerWatts": 20.39,
+            "vramMiB": 2091,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2460.4139060000016,
+            "utilizationPercent": 39,
+            "powerWatts": 20.75,
+            "vramMiB": 2090,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 1,
+      "variant": "after",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 6503.611921000003,
+          "cpuSeconds": 0.010000000000000009,
+          "oneCorePercent": 0.15376071207001535
+        },
+        "pss": {
+          "totalMiB": 569.373046875,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 104.3369140625
+            },
+            {
+              "type": "renderer",
+              "mib": 16.5390625
+            },
+            {
+              "type": "renderer",
+              "mib": 169.3115234375
+            },
+            {
+              "type": "renderer",
+              "mib": 46.771484375
+            },
+            {
+              "type": "GPU",
+              "mib": 179.8955078125
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.9873046875
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.53125
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 420.07214300000123,
+            "utilizationPercent": 10,
+            "powerWatts": 18.24,
+            "vramMiB": 2142,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 920.2540340000014,
+            "utilizationPercent": 12,
+            "powerWatts": 16.28,
+            "vramMiB": 2368,
+            "graphicsMHz": 390,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1420.4504930000003,
+            "utilizationPercent": 22,
+            "powerWatts": 14.88,
+            "vramMiB": 2280,
+            "graphicsMHz": 345,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1920.6227780000008,
+            "utilizationPercent": 17,
+            "powerWatts": 13.9,
+            "vramMiB": 2193,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2420.847611000001,
+            "utilizationPercent": 26,
+            "powerWatts": 13.63,
+            "vramMiB": 2189,
+            "graphicsMHz": 285,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2921.11866,
+            "utilizationPercent": 29,
+            "powerWatts": 13.75,
+            "vramMiB": 2157,
+            "graphicsMHz": 270,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3421.311246000001,
+            "utilizationPercent": 31,
+            "powerWatts": 13.92,
+            "vramMiB": 2147,
+            "graphicsMHz": 255,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3921.492731999999,
+            "utilizationPercent": 28,
+            "powerWatts": 13.98,
+            "vramMiB": 2144,
+            "graphicsMHz": 240,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4421.713162,
+            "utilizationPercent": 27,
+            "powerWatts": 13.9,
+            "vramMiB": 2147,
+            "graphicsMHz": 225,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4921.909727999999,
+            "utilizationPercent": 33,
+            "powerWatts": 13.79,
+            "vramMiB": 2147,
+            "graphicsMHz": 225,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5422.100956000002,
+            "utilizationPercent": 35,
+            "powerWatts": 13.79,
+            "vramMiB": 2147,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5922.283228,
+            "utilizationPercent": 23,
+            "powerWatts": 13.82,
+            "vramMiB": 2147,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 6422.582476000003,
+            "utilizationPercent": 36,
+            "powerWatts": 13.73,
+            "vramMiB": 2057,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 181,
+        "drawsPerSecond": 58.59122102775874,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 17.099999994039536,
+        "moves": 90,
+        "gestureMs": 3056.517555999999,
+        "firstChangedDrawMs": 7.5,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585245251655579,
+          0.2271798849105835,
+          -0.17210480570793152,
+          0,
+          0,
+          0.6038550734519958,
+          0.7970941066741943,
+          0,
+          0.28501009941101074,
+          -0.7640342712402344,
+          0.5788098573684692,
+          0,
+          -498.35772705078125,
+          -653.8513793945312,
+          -2295.19482421875,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3090.175196999997,
+          "cpuSeconds": 0.8500000000000001,
+          "oneCorePercent": 27.50653104798708
+        },
+        "gpu": [
+          {
+            "offsetMs": 410.91157699999894,
+            "utilizationPercent": 85,
+            "powerWatts": 14.16,
+            "vramMiB": 2068,
+            "graphicsMHz": 225,
+            "memoryMHz": 405,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 911.1154419999948,
+            "utilizationPercent": 8,
+            "powerWatts": 26.21,
+            "vramMiB": 2068,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1411.2702989999962,
+            "utilizationPercent": 9,
+            "powerWatts": 38.5,
+            "vramMiB": 2068,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1911.4931609999985,
+            "utilizationPercent": 8,
+            "powerWatts": 41.3,
+            "vramMiB": 2068,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2411.702258999998,
+            "utilizationPercent": 9,
+            "powerWatts": 38.54,
+            "vramMiB": 2067,
+            "graphicsMHz": 1005,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 2911.8764139999985,
+            "utilizationPercent": 16,
+            "powerWatts": 30.42,
+            "vramMiB": 2065,
+            "graphicsMHz": 810,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 173,
+        "drawsPerSecond": 57.62632823701525,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3002.1427980000008,
+          "cpuSeconds": 0.6999999999999998,
+          "oneCorePercent": 23.316679022274798
+        },
+        "gpu": [
+          {
+            "offsetMs": 321.8885870000013,
+            "utilizationPercent": 18,
+            "powerWatts": 21.95,
+            "vramMiB": 2059,
+            "graphicsMHz": 750,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 822.1736180000007,
+            "utilizationPercent": 23,
+            "powerWatts": 19.81,
+            "vramMiB": 2065,
+            "graphicsMHz": 645,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1322.3872790000023,
+            "utilizationPercent": 19,
+            "powerWatts": 19.6,
+            "vramMiB": 2055,
+            "graphicsMHz": 600,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1822.5554970000012,
+            "utilizationPercent": 21,
+            "powerWatts": 19.56,
+            "vramMiB": 2055,
+            "graphicsMHz": 525,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2322.8218170000036,
+            "utilizationPercent": 23,
+            "powerWatts": 19.31,
+            "vramMiB": 2050,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2822.9493230000007,
+            "utilizationPercent": 23,
+            "powerWatts": 19.01,
+            "vramMiB": 2050,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 2502.1246630000023,
+          "cpuSeconds": 0.010000000000000009,
+          "oneCorePercent": 0.3996603425830186
+        },
+        "gpu": [
+          {
+            "offsetMs": 321.05822900000203,
+            "utilizationPercent": 7,
+            "powerWatts": 17.66,
+            "vramMiB": 2049,
+            "graphicsMHz": 390,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 821.2273639999985,
+            "utilizationPercent": 9,
+            "powerWatts": 15.02,
+            "vramMiB": 2047,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1321.4323250000016,
+            "utilizationPercent": 8,
+            "powerWatts": 12.98,
+            "vramMiB": 2042,
+            "graphicsMHz": 270,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1821.7265009999974,
+            "utilizationPercent": 11,
+            "powerWatts": 12.88,
+            "vramMiB": 2042,
+            "graphicsMHz": 225,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2321.8785970000026,
+            "utilizationPercent": 11,
+            "powerWatts": 12.92,
+            "vramMiB": 2042,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 2,
+      "variant": "after",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 6502.889999999999,
+          "cpuSeconds": 0.020000000000000018,
+          "oneCorePercent": 0.3075555637570376
+        },
+        "pss": {
+          "totalMiB": 577.1240234375,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 103.615234375
+            },
+            {
+              "type": "renderer",
+              "mib": 16.53515625
+            },
+            {
+              "type": "renderer",
+              "mib": 176.16015625
+            },
+            {
+              "type": "renderer",
+              "mib": 47.1767578125
+            },
+            {
+              "type": "GPU",
+              "mib": 181.6357421875
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.3251953125
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.67578125
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 264.9348880000034,
+            "utilizationPercent": 11,
+            "powerWatts": 12.58,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 765.1340370000034,
+            "utilizationPercent": 11,
+            "powerWatts": 12.55,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1265.2974420000028,
+            "utilizationPercent": 11,
+            "powerWatts": 12.58,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1765.4769379999998,
+            "utilizationPercent": 11,
+            "powerWatts": 12.72,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2265.7065260000018,
+            "utilizationPercent": 11,
+            "powerWatts": 12.72,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2765.963947000004,
+            "utilizationPercent": 10,
+            "powerWatts": 12.61,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3266.1306420000037,
+            "utilizationPercent": 11,
+            "powerWatts": 12.57,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3766.3230949999997,
+            "utilizationPercent": 12,
+            "powerWatts": 12.57,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4266.556165000002,
+            "utilizationPercent": 12,
+            "powerWatts": 12.54,
+            "vramMiB": 2027,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4766.822294999998,
+            "utilizationPercent": 11,
+            "powerWatts": 12.55,
+            "vramMiB": 2032,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5267.039967999997,
+            "utilizationPercent": 12,
+            "powerWatts": 12.68,
+            "vramMiB": 2032,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5767.258854,
+            "utilizationPercent": 11,
+            "powerWatts": 12.78,
+            "vramMiB": 2032,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 6267.511143000003,
+            "utilizationPercent": 11,
+            "powerWatts": 12.76,
+            "vramMiB": 2033,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 181,
+        "drawsPerSecond": 58.37956392712296,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 17,
+        "moves": 90,
+        "gestureMs": 3068.116639,
+        "firstChangedDrawMs": 7.299999982118607,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585245847702026,
+          0.2271796613931656,
+          -0.17210467159748077,
+          0,
+          2.7755575615628914e-17,
+          0.6038551330566406,
+          0.7970940470695496,
+          0,
+          0.28500986099243164,
+          -0.7640342712402344,
+          0.5788100361824036,
+          0,
+          -498.35791015625,
+          -653.8512573242188,
+          -2295.19482421875,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3101.9693310000002,
+          "cpuSeconds": 1.6600000000000001,
+          "oneCorePercent": 53.514391113108005
+        },
+        "gpu": [
+          {
+            "offsetMs": 254.30879000000277,
+            "utilizationPercent": 49,
+            "powerWatts": 12.88,
+            "vramMiB": 2061,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 754.509957000002,
+            "utilizationPercent": 38,
+            "powerWatts": 13.96,
+            "vramMiB": 2060,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1254.8350520000022,
+            "utilizationPercent": 38,
+            "powerWatts": 15.16,
+            "vramMiB": 2060,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1754.8876090000049,
+            "utilizationPercent": 43,
+            "powerWatts": 15.36,
+            "vramMiB": 2060,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2255.0940880000053,
+            "utilizationPercent": 39,
+            "powerWatts": 15.4,
+            "vramMiB": 2058,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2755.270083000003,
+            "utilizationPercent": 38,
+            "powerWatts": 15.44,
+            "vramMiB": 2058,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 173,
+        "drawsPerSecond": 57.59946728816381,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3003.617818999999,
+          "cpuSeconds": 1.0099999999999998,
+          "oneCorePercent": 33.626115600028676
+        },
+        "gpu": [
+          {
+            "offsetMs": 153.5440110000054,
+            "utilizationPercent": 41,
+            "powerWatts": 15.52,
+            "vramMiB": 2040,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 653.7561840000053,
+            "utilizationPercent": 42,
+            "powerWatts": 15.39,
+            "vramMiB": 2040,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1153.9732360000053,
+            "utilizationPercent": 38,
+            "powerWatts": 15.32,
+            "vramMiB": 2026,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1654.2792040000058,
+            "utilizationPercent": 42,
+            "powerWatts": 15.47,
+            "vramMiB": 2006,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2154.3879000000015,
+            "utilizationPercent": 40,
+            "powerWatts": 15.61,
+            "vramMiB": 2001,
+            "graphicsMHz": 390,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2654.592804,
+            "utilizationPercent": 24,
+            "powerWatts": 15.94,
+            "vramMiB": 1981,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 2501.949754000001,
+          "cpuSeconds": 0,
+          "oneCorePercent": 0
+        },
+        "gpu": [
+          {
+            "offsetMs": 151.13671100000647,
+            "utilizationPercent": 7,
+            "powerWatts": 17.26,
+            "vramMiB": 1981,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 651.3114720000012,
+            "utilizationPercent": 5,
+            "powerWatts": 17.73,
+            "vramMiB": 1987,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1151.6199680000063,
+            "utilizationPercent": 6,
+            "powerWatts": 17.06,
+            "vramMiB": 2011,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1651.7163480000017,
+            "utilizationPercent": 20,
+            "powerWatts": 16.21,
+            "vramMiB": 2000,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2151.890440000003,
+            "utilizationPercent": 16,
+            "powerWatts": 14.44,
+            "vramMiB": 2008,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 2,
+      "variant": "before",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 390,
+        "drawsPerSecond": 59.978776740702905,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 6505.099033999999,
+          "cpuSeconds": 1.8700000000000003,
+          "oneCorePercent": 28.74667995408109
+        },
+        "pss": {
+          "totalMiB": 580.068359375,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 105.04296875
+            },
+            {
+              "type": "renderer",
+              "mib": 16.4892578125
+            },
+            {
+              "type": "renderer",
+              "mib": 177.7373046875
+            },
+            {
+              "type": "renderer",
+              "mib": 47.251953125
+            },
+            {
+              "type": "GPU",
+              "mib": 181.5693359375
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.2626953125
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.71484375
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 109.10239800000272,
+            "utilizationPercent": 35,
+            "powerWatts": 18.65,
+            "vramMiB": 1997,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 609.3464049999893,
+            "utilizationPercent": 40,
+            "powerWatts": 16.83,
+            "vramMiB": 1995,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1109.5812159999914,
+            "utilizationPercent": 25,
+            "powerWatts": 15.98,
+            "vramMiB": 1994,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1609.696247999993,
+            "utilizationPercent": 24,
+            "powerWatts": 17.55,
+            "vramMiB": 1993,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2109.926211999991,
+            "utilizationPercent": 26,
+            "powerWatts": 18.6,
+            "vramMiB": 1977,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2610.1315919999906,
+            "utilizationPercent": 26,
+            "powerWatts": 18.55,
+            "vramMiB": 2027,
+            "graphicsMHz": 300,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3110.286269999997,
+            "utilizationPercent": 23,
+            "powerWatts": 18.47,
+            "vramMiB": 2028,
+            "graphicsMHz": 525,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3610.450245999993,
+            "utilizationPercent": 35,
+            "powerWatts": 19.12,
+            "vramMiB": 2025,
+            "graphicsMHz": 525,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 4110.657712999993,
+            "utilizationPercent": 29,
+            "powerWatts": 19.82,
+            "vramMiB": 2025,
+            "graphicsMHz": 525,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 4610.870429999995,
+            "utilizationPercent": 22,
+            "powerWatts": 19.43,
+            "vramMiB": 2021,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5111.095090999996,
+            "utilizationPercent": 41,
+            "powerWatts": 19.51,
+            "vramMiB": 2021,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5611.254361999992,
+            "utilizationPercent": 38,
+            "powerWatts": 20.18,
+            "vramMiB": 2020,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 6111.436025999996,
+            "utilizationPercent": 42,
+            "powerWatts": 20.4,
+            "vramMiB": 2020,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 185,
+        "drawsPerSecond": 59.92679213512915,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 17.100000023841858,
+        "moves": 90,
+        "gestureMs": 3052.9987649999966,
+        "firstChangedDrawMs": 6.200000017881393,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585217833518982,
+          0.2271878570318222,
+          -0.1721094399690628,
+          0,
+          0,
+          0.6038519740104675,
+          0.7970964908599854,
+          0,
+          0.28501924872398376,
+          -0.7640343308448792,
+          0.5788052678108215,
+          0,
+          -498.3509826660156,
+          -653.8563842773438,
+          -2295.194580078125,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3088.2877609999996,
+          "cpuSeconds": 1.0699999999999998,
+          "oneCorePercent": 34.647030419650065
+        },
+        "gpu": [
+          {
+            "offsetMs": 97.90791300000274,
+            "utilizationPercent": 33,
+            "powerWatts": 20.27,
+            "vramMiB": 2029,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 598.0454880000034,
+            "utilizationPercent": 39,
+            "powerWatts": 20.32,
+            "vramMiB": 2029,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1098.2292679999955,
+            "utilizationPercent": 25,
+            "powerWatts": 20.06,
+            "vramMiB": 2026,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1598.405786000003,
+            "utilizationPercent": 26,
+            "powerWatts": 19.39,
+            "vramMiB": 2025,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2098.6312349999935,
+            "utilizationPercent": 32,
+            "powerWatts": 19.12,
+            "vramMiB": 2023,
+            "graphicsMHz": 630,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2598.792367000002,
+            "utilizationPercent": 36,
+            "powerWatts": 20,
+            "vramMiB": 2022,
+            "graphicsMHz": 630,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 181,
+        "drawsPerSecond": 60.25299600532623,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3003.880017000003,
+          "cpuSeconds": 0.7600000000000002,
+          "oneCorePercent": 25.300611066317416
+        },
+        "gpu": [
+          {
+            "offsetMs": 10.67001600000367,
+            "utilizationPercent": 32,
+            "powerWatts": 20.85,
+            "vramMiB": 2017,
+            "graphicsMHz": 630,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 510.89553799999703,
+            "utilizationPercent": 29,
+            "powerWatts": 20.68,
+            "vramMiB": 2091,
+            "graphicsMHz": 630,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1011.0795849999995,
+            "utilizationPercent": 34,
+            "powerWatts": 20.5,
+            "vramMiB": 2089,
+            "graphicsMHz": 525,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1511.2490359999938,
+            "utilizationPercent": 38,
+            "powerWatts": 20.57,
+            "vramMiB": 2089,
+            "graphicsMHz": 510,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2011.408850000007,
+            "utilizationPercent": 37,
+            "powerWatts": 20.72,
+            "vramMiB": 2084,
+            "graphicsMHz": 510,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2511.6075160000037,
+            "utilizationPercent": 36,
+            "powerWatts": 20.7,
+            "vramMiB": 2081,
+            "graphicsMHz": 510,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 150,
+        "drawsPerSecond": 59.901761111206355,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 2504.3521579999942,
+          "cpuSeconds": 0.7400000000000002,
+          "oneCorePercent": 29.54855999928433
+        },
+        "gpu": [
+          {
+            "offsetMs": 7.843985999992583,
+            "utilizationPercent": 36,
+            "powerWatts": 20.67,
+            "vramMiB": 2085,
+            "graphicsMHz": 495,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 508.0995489999914,
+            "utilizationPercent": 21,
+            "powerWatts": 19.92,
+            "vramMiB": 2085,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1008.2998609999922,
+            "utilizationPercent": 41,
+            "powerWatts": 19.27,
+            "vramMiB": 2085,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1508.4862489999941,
+            "utilizationPercent": 40,
+            "powerWatts": 19.91,
+            "vramMiB": 2085,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2008.6985149999964,
+            "utilizationPercent": 42,
+            "powerWatts": 20.83,
+            "vramMiB": 2084,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 3,
+      "variant": "before",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 391,
+        "drawsPerSecond": 60.12239751536634,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 6505.623796,
+          "cpuSeconds": 1.8600000000000003,
+          "oneCorePercent": 28.590648004325523
+        },
+        "pss": {
+          "totalMiB": 580.591796875,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 104.3466796875
+            },
+            {
+              "type": "renderer",
+              "mib": 16.224609375
+            },
+            {
+              "type": "renderer",
+              "mib": 177.6474609375
+            },
+            {
+              "type": "renderer",
+              "mib": 47.2158203125
+            },
+            {
+              "type": "GPU",
+              "mib": 183.046875
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.62890625
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.4814453125
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 1.4737409999943338,
+            "utilizationPercent": 33,
+            "powerWatts": 21.26,
+            "vramMiB": 2070,
+            "graphicsMHz": 585,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 501.8916590000008,
+            "utilizationPercent": 21,
+            "powerWatts": 20.59,
+            "vramMiB": 2064,
+            "graphicsMHz": 540,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1001.971188999989,
+            "utilizationPercent": 21,
+            "powerWatts": 19.5,
+            "vramMiB": 2064,
+            "graphicsMHz": 495,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1502.1543889999884,
+            "utilizationPercent": 40,
+            "powerWatts": 19.59,
+            "vramMiB": 2064,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2002.356614999997,
+            "utilizationPercent": 37,
+            "powerWatts": 20.29,
+            "vramMiB": 2064,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2502.5455879999936,
+            "utilizationPercent": 39,
+            "powerWatts": 20.53,
+            "vramMiB": 2064,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3002.728701,
+            "utilizationPercent": 36,
+            "powerWatts": 20.53,
+            "vramMiB": 2064,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3502.911393999995,
+            "utilizationPercent": 24,
+            "powerWatts": 19.89,
+            "vramMiB": 2064,
+            "graphicsMHz": 435,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 4003.126357999994,
+            "utilizationPercent": 36,
+            "powerWatts": 18.82,
+            "vramMiB": 2064,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4503.308771999989,
+            "utilizationPercent": 39,
+            "powerWatts": 18.97,
+            "vramMiB": 2096,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5003.503059999988,
+            "utilizationPercent": 38,
+            "powerWatts": 19.42,
+            "vramMiB": 2088,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5503.6667619999935,
+            "utilizationPercent": 35,
+            "powerWatts": 20.25,
+            "vramMiB": 2080,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 6003.882730999991,
+            "utilizationPercent": 39,
+            "powerWatts": 20.56,
+            "vramMiB": 2080,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 6504.101435999997,
+            "utilizationPercent": 40,
+            "powerWatts": 20.49,
+            "vramMiB": 2080,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 185,
+        "drawsPerSecond": 60.00064865542916,
+        "p50IntervalMs": 16.600000023841858,
+        "p95IntervalMs": 17.099999994039536,
+        "moves": 90,
+        "gestureMs": 3047.472756999996,
+        "firstChangedDrawMs": 17.400000005960464,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585217833518982,
+          0.2271878570318222,
+          -0.1721094399690628,
+          0,
+          -5.551115123125783e-17,
+          0.6038519740104675,
+          0.7970964908599854,
+          0,
+          0.28501924872398376,
+          -0.7640343308448792,
+          0.5788052678108215,
+          0,
+          -498.3509826660156,
+          -653.8563842773438,
+          -2295.194580078125,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3084.670014999996,
+          "cpuSeconds": 1.1,
+          "oneCorePercent": 35.66021631652556
+        },
+        "gpu": [
+          {
+            "offsetMs": 487.3724110000039,
+            "utilizationPercent": 31,
+            "powerWatts": 20.42,
+            "vramMiB": 2089,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 987.5773719999997,
+            "utilizationPercent": 21,
+            "powerWatts": 19.7,
+            "vramMiB": 2089,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1487.8555389999965,
+            "utilizationPercent": 36,
+            "powerWatts": 19.23,
+            "vramMiB": 2089,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1988.3909480000002,
+            "utilizationPercent": 39,
+            "powerWatts": 19.98,
+            "vramMiB": 2087,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2488.2320860000036,
+            "utilizationPercent": 41,
+            "powerWatts": 20.67,
+            "vramMiB": 2087,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2988.4425610000035,
+            "utilizationPercent": 37,
+            "powerWatts": 20.74,
+            "vramMiB": 2065,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 180,
+        "drawsPerSecond": 59.974011262143875,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3001.456739000001,
+          "cpuSeconds": 0.8000000000000003,
+          "oneCorePercent": 26.653724160173546
+        },
+        "gpu": [
+          {
+            "offsetMs": 404.0593729999964,
+            "utilizationPercent": 34,
+            "powerWatts": 20.72,
+            "vramMiB": 2065,
+            "graphicsMHz": 465,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 904.2358879999956,
+            "utilizationPercent": 26,
+            "powerWatts": 19.93,
+            "vramMiB": 2065,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1404.419578000001,
+            "utilizationPercent": 36,
+            "powerWatts": 18.55,
+            "vramMiB": 2065,
+            "graphicsMHz": 450,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1904.6419980000064,
+            "utilizationPercent": 37,
+            "powerWatts": 19.11,
+            "vramMiB": 2066,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2404.8722949999938,
+            "utilizationPercent": 40,
+            "powerWatts": 20.4,
+            "vramMiB": 2063,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2905.120185000007,
+            "utilizationPercent": 37,
+            "powerWatts": 20.55,
+            "vramMiB": 2063,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 151,
+        "drawsPerSecond": 60.33724926019398,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 2502.475560000006,
+          "cpuSeconds": 0.7199999999999998,
+          "oneCorePercent": 28.771509760518818
+        },
+        "gpu": [
+          {
+            "offsetMs": 403.86414999999397,
+            "utilizationPercent": 33,
+            "powerWatts": 20.55,
+            "vramMiB": 2063,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 904.1065110000054,
+            "utilizationPercent": 24,
+            "powerWatts": 19.77,
+            "vramMiB": 2063,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1404.3897889999935,
+            "utilizationPercent": 59,
+            "powerWatts": 18.96,
+            "vramMiB": 2066,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1904.6589010000025,
+            "utilizationPercent": 33,
+            "powerWatts": 19.32,
+            "vramMiB": 2079,
+            "graphicsMHz": 540,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2404.847066000002,
+            "utilizationPercent": 37,
+            "powerWatts": 20.13,
+            "vramMiB": 2079,
+            "graphicsMHz": 540,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 3,
+      "variant": "after",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 6504.141126000002,
+          "cpuSeconds": 0,
+          "oneCorePercent": 0
+        },
+        "pss": {
+          "totalMiB": 576.58984375,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 105.9931640625
+            },
+            {
+              "type": "renderer",
+              "mib": 16.4677734375
+            },
+            {
+              "type": "renderer",
+              "mib": 175.734375
+            },
+            {
+              "type": "renderer",
+              "mib": 46.982421875
+            },
+            {
+              "type": "GPU",
+              "mib": 179.1552734375
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.7001953125
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.556640625
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 364.4954940000025,
+            "utilizationPercent": 14,
+            "powerWatts": 15.22,
+            "vramMiB": 2075,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 864.7399070000101,
+            "utilizationPercent": 30,
+            "powerWatts": 14.08,
+            "vramMiB": 2074,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1364.9027910000004,
+            "utilizationPercent": 29,
+            "powerWatts": 14.26,
+            "vramMiB": 2078,
+            "graphicsMHz": 300,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1865.085653000002,
+            "utilizationPercent": 54,
+            "powerWatts": 14.53,
+            "vramMiB": 2080,
+            "graphicsMHz": 285,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2365.2733850000077,
+            "utilizationPercent": 21,
+            "powerWatts": 14.81,
+            "vramMiB": 2080,
+            "graphicsMHz": 375,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2865.4779379999964,
+            "utilizationPercent": 15,
+            "powerWatts": 14.61,
+            "vramMiB": 2078,
+            "graphicsMHz": 375,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3365.686189,
+            "utilizationPercent": 8,
+            "powerWatts": 13.78,
+            "vramMiB": 2075,
+            "graphicsMHz": 375,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3865.893981000001,
+            "utilizationPercent": 33,
+            "powerWatts": 13.48,
+            "vramMiB": 2054,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4366.180336999998,
+            "utilizationPercent": 32,
+            "powerWatts": 13.67,
+            "vramMiB": 2054,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4866.33726700001,
+            "utilizationPercent": 30,
+            "powerWatts": 13.88,
+            "vramMiB": 2053,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5366.515977000003,
+            "utilizationPercent": 12,
+            "powerWatts": 13.74,
+            "vramMiB": 2054,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5866.755579999997,
+            "utilizationPercent": 28,
+            "powerWatts": 13.54,
+            "vramMiB": 2054,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 6366.923892999999,
+            "utilizationPercent": 30,
+            "powerWatts": 13.73,
+            "vramMiB": 2054,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 181,
+        "drawsPerSecond": 58.59311773667063,
+        "p50IntervalMs": 16.600000023841858,
+        "p95IntervalMs": 17.099999994039536,
+        "moves": 90,
+        "gestureMs": 3056.5172840000014,
+        "firstChangedDrawMs": 10.599999994039536,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585245251655579,
+          0.2271798849105835,
+          -0.17210480570793152,
+          0,
+          0,
+          0.6038550734519958,
+          0.7970941066741943,
+          0,
+          0.28501009941101074,
+          -0.7640342712402344,
+          0.5788098573684692,
+          0,
+          -498.35772705078125,
+          -653.8513793945312,
+          -2295.19482421875,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3090.907791000005,
+          "cpuSeconds": 0.8500000000000001,
+          "oneCorePercent": 27.50001156537247
+        },
+        "gpu": [
+          {
+            "offsetMs": 353.7233290000004,
+            "utilizationPercent": 75,
+            "powerWatts": 14.21,
+            "vramMiB": 2069,
+            "graphicsMHz": 225,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 853.8820860000124,
+            "utilizationPercent": 8,
+            "powerWatts": 23.84,
+            "vramMiB": 2054,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1354.1735380000027,
+            "utilizationPercent": 8,
+            "powerWatts": 36.25,
+            "vramMiB": 2054,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1854.3991800000076,
+            "utilizationPercent": 5,
+            "powerWatts": 41,
+            "vramMiB": 2054,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2354.527184000006,
+            "utilizationPercent": 10,
+            "powerWatts": 39.27,
+            "vramMiB": 2054,
+            "graphicsMHz": 915,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 2854.742689000006,
+            "utilizationPercent": 17,
+            "powerWatts": 32.48,
+            "vramMiB": 2054,
+            "graphicsMHz": 780,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 173,
+        "drawsPerSecond": 57.61673216499911,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3002.4365689999977,
+          "cpuSeconds": 0.7200000000000001,
+          "oneCorePercent": 23.980523266801466
+        },
+        "gpu": [
+          {
+            "offsetMs": 264.017795000007,
+            "utilizationPercent": 23,
+            "powerWatts": 24.64,
+            "vramMiB": 2048,
+            "graphicsMHz": 705,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 764.2438410000032,
+            "utilizationPercent": 25,
+            "powerWatts": 22.35,
+            "vramMiB": 2048,
+            "graphicsMHz": 645,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1264.426369000008,
+            "utilizationPercent": 19,
+            "powerWatts": 20.7,
+            "vramMiB": 2048,
+            "graphicsMHz": 615,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1764.5969049999985,
+            "utilizationPercent": 31,
+            "powerWatts": 20.51,
+            "vramMiB": 2048,
+            "graphicsMHz": 555,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2264.8560850000067,
+            "utilizationPercent": 31,
+            "powerWatts": 20.57,
+            "vramMiB": 2046,
+            "graphicsMHz": 540,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2765.0312419999973,
+            "utilizationPercent": 31,
+            "powerWatts": 20.69,
+            "vramMiB": 2046,
+            "graphicsMHz": 510,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 2502.143704000002,
+          "cpuSeconds": 0,
+          "oneCorePercent": 0
+        },
+        "gpu": [
+          {
+            "offsetMs": 262.78443700000935,
+            "utilizationPercent": 13,
+            "powerWatts": 19.99,
+            "vramMiB": 2048,
+            "graphicsMHz": 480,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 762.9432560000132,
+            "utilizationPercent": 16,
+            "powerWatts": 18.72,
+            "vramMiB": 2047,
+            "graphicsMHz": 405,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1263.2699229999998,
+            "utilizationPercent": 18,
+            "powerWatts": 16.2,
+            "vramMiB": 2043,
+            "graphicsMHz": 375,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1763.4730140000029,
+            "utilizationPercent": 19,
+            "powerWatts": 14.59,
+            "vramMiB": 2042,
+            "graphicsMHz": 330,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2263.6189420000155,
+            "utilizationPercent": 9,
+            "powerWatts": 14.08,
+            "vramMiB": 2042,
+            "graphicsMHz": 300,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 4,
+      "variant": "after",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 6503.294016999978,
+          "cpuSeconds": 0,
+          "oneCorePercent": 0
+        },
+        "pss": {
+          "totalMiB": 578.0478515625,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 103.9091796875
+            },
+            {
+              "type": "renderer",
+              "mib": 16.6435546875
+            },
+            {
+              "type": "renderer",
+              "mib": 177.173828125
+            },
+            {
+              "type": "renderer",
+              "mib": 47.111328125
+            },
+            {
+              "type": "GPU",
+              "mib": 181.4462890625
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.017578125
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.74609375
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 222.42089899998973,
+            "utilizationPercent": 11,
+            "powerWatts": 13.28,
+            "vramMiB": 2033,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 722.7593939999933,
+            "utilizationPercent": 12,
+            "powerWatts": 13.17,
+            "vramMiB": 2033,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1222.8798499999975,
+            "utilizationPercent": 12,
+            "powerWatts": 13.11,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1723.1525259999908,
+            "utilizationPercent": 11,
+            "powerWatts": 13.16,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2223.318235999992,
+            "utilizationPercent": 12,
+            "powerWatts": 13.18,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2723.480691999983,
+            "utilizationPercent": 11,
+            "powerWatts": 13.21,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3223.6662199999846,
+            "utilizationPercent": 13,
+            "powerWatts": 13.23,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 3723.8697129999928,
+            "utilizationPercent": 13,
+            "powerWatts": 13.21,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4224.142232999991,
+            "utilizationPercent": 11,
+            "powerWatts": 13.12,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 4724.315571999992,
+            "utilizationPercent": 12,
+            "powerWatts": 13.23,
+            "vramMiB": 2025,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5224.538602999994,
+            "utilizationPercent": 11,
+            "powerWatts": 13.31,
+            "vramMiB": 2030,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 5724.697197000001,
+            "utilizationPercent": 12,
+            "powerWatts": 13.33,
+            "vramMiB": 2030,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 6224.939214999991,
+            "utilizationPercent": 11,
+            "powerWatts": 13.32,
+            "vramMiB": 2034,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 181,
+        "drawsPerSecond": 58.39274768492301,
+        "p50IntervalMs": 16.599999994039536,
+        "p95IntervalMs": 17.80000001192093,
+        "moves": 90,
+        "gestureMs": 3066.458025,
+        "firstChangedDrawMs": 4.9000000059604645,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585245847702026,
+          0.2271796613931656,
+          -0.17210467159748077,
+          0,
+          2.7755575615628914e-17,
+          0.6038551330566406,
+          0.7970940470695496,
+          0,
+          0.28500986099243164,
+          -0.7640342712402344,
+          0.5788100361824036,
+          0,
+          -498.35791015625,
+          -653.8512573242188,
+          -2295.19482421875,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3101.397450999997,
+          "cpuSeconds": 1.68,
+          "oneCorePercent": 54.1691294502841
+        },
+        "gpu": [
+          {
+            "offsetMs": 208.79661099999794,
+            "utilizationPercent": 12,
+            "powerWatts": 13.41,
+            "vramMiB": 2063,
+            "graphicsMHz": 210,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 709.0011409999861,
+            "utilizationPercent": 44,
+            "powerWatts": 14.33,
+            "vramMiB": 2061,
+            "graphicsMHz": 315,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1209.19229799998,
+            "utilizationPercent": 37,
+            "powerWatts": 15.36,
+            "vramMiB": 2061,
+            "graphicsMHz": 345,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 1709.3712429999723,
+            "utilizationPercent": 42,
+            "powerWatts": 15.76,
+            "vramMiB": 2059,
+            "graphicsMHz": 345,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2209.5666499999934,
+            "utilizationPercent": 37,
+            "powerWatts": 15.79,
+            "vramMiB": 2057,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 2709.7364599999855,
+            "utilizationPercent": 40,
+            "powerWatts": 15.73,
+            "vramMiB": 2057,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 173,
+        "drawsPerSecond": 57.5975496072524,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3003.4226109999872,
+          "cpuSeconds": 0.8,
+          "oneCorePercent": 26.636278127161088
+        },
+        "gpu": [
+          {
+            "offsetMs": 108.57749699999113,
+            "utilizationPercent": 37,
+            "powerWatts": 15.67,
+            "vramMiB": 2046,
+            "graphicsMHz": 360,
+            "memoryMHz": 405,
+            "pstate": "P8"
+          },
+          {
+            "offsetMs": 608.7782349999761,
+            "utilizationPercent": 79,
+            "powerWatts": 16.05,
+            "vramMiB": 2069,
+            "graphicsMHz": 720,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1108.975338999997,
+            "utilizationPercent": 27,
+            "powerWatts": 18.19,
+            "vramMiB": 2073,
+            "graphicsMHz": 720,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1609.2094099999813,
+            "utilizationPercent": 25,
+            "powerWatts": 19.99,
+            "vramMiB": 2070,
+            "graphicsMHz": 720,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2109.448762999993,
+            "utilizationPercent": 25,
+            "powerWatts": 20.07,
+            "vramMiB": 2065,
+            "graphicsMHz": 720,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2609.617976999987,
+            "utilizationPercent": 25,
+            "powerWatts": 19.81,
+            "vramMiB": 2065,
+            "graphicsMHz": 540,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 0,
+        "drawsPerSecond": 0,
+        "p50IntervalMs": null,
+        "p95IntervalMs": null,
+        "cpu": {
+          "elapsedMs": 2502.910051999992,
+          "cpuSeconds": 0,
+          "oneCorePercent": 0
+        },
+        "gpu": [
+          {
+            "offsetMs": 106.40934300000663,
+            "utilizationPercent": 25,
+            "powerWatts": 19.51,
+            "vramMiB": 2056,
+            "graphicsMHz": 495,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 606.5883770000073,
+            "utilizationPercent": 9,
+            "powerWatts": 18.35,
+            "vramMiB": 2083,
+            "graphicsMHz": 420,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1106.8383029999968,
+            "utilizationPercent": 31,
+            "powerWatts": 19.45,
+            "vramMiB": 2199,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1607.0099139999948,
+            "utilizationPercent": 19,
+            "powerWatts": 30.89,
+            "vramMiB": 2148,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2107.182169000007,
+            "utilizationPercent": 21,
+            "powerWatts": 42.44,
+            "vramMiB": 2208,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          }
+        ]
+      }
+    },
+    {
+      "pair": 4,
+      "variant": "before",
+      "browser": "159.0.8154.6",
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 9989,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "620.85.02"
+        },
+        {
+          "vendorId": 4098,
+          "deviceId": 5056,
+          "vendorString": "",
+          "deviceString": "",
+          "driverVendor": "",
+          "driverVersion": ""
+        }
+      ],
+      "canvas": {
+        "width": 1140,
+        "height": 1000
+      },
+      "idle": {
+        "draws": 390,
+        "drawsPerSecond": 59.97416497497771,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 6505.038968000008,
+          "cpuSeconds": 1.3099999999999998,
+          "oneCorePercent": 20.138234473985985
+        },
+        "pss": {
+          "totalMiB": 580.427734375,
+          "processes": [
+            {
+              "type": "browser",
+              "mib": 106.7138671875
+            },
+            {
+              "type": "renderer",
+              "mib": 16.3466796875
+            },
+            {
+              "type": "renderer",
+              "mib": 178.55078125
+            },
+            {
+              "type": "renderer",
+              "mib": 47.0654296875
+            },
+            {
+              "type": "GPU",
+              "mib": 180.0673828125
+            },
+            {
+              "type": "network.mojom.NetworkService",
+              "mib": 42.30859375
+            },
+            {
+              "type": "storage.mojom.StorageService",
+              "mib": 9.375
+            }
+          ]
+        },
+        "gpu": [
+          {
+            "offsetMs": 115.91790800000308,
+            "utilizationPercent": 42,
+            "powerWatts": 28.08,
+            "vramMiB": 2147,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 616.0948840000201,
+            "utilizationPercent": 16,
+            "powerWatts": 35.51,
+            "vramMiB": 2115,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1116.2681850000226,
+            "utilizationPercent": 16,
+            "powerWatts": 42.18,
+            "vramMiB": 2112,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1616.4784040000231,
+            "utilizationPercent": 17,
+            "powerWatts": 43.51,
+            "vramMiB": 2110,
+            "graphicsMHz": 2640,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2116.6496430000116,
+            "utilizationPercent": 21,
+            "powerWatts": 40.69,
+            "vramMiB": 2110,
+            "graphicsMHz": 1365,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 2616.831341000012,
+            "utilizationPercent": 36,
+            "powerWatts": 33.19,
+            "vramMiB": 2109,
+            "graphicsMHz": 1260,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3117.034851000004,
+            "utilizationPercent": 38,
+            "powerWatts": 25.1,
+            "vramMiB": 2109,
+            "graphicsMHz": 1245,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 3617.178852000012,
+            "utilizationPercent": 31,
+            "powerWatts": 23.04,
+            "vramMiB": 2120,
+            "graphicsMHz": 1245,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 4117.425312000007,
+            "utilizationPercent": 27,
+            "powerWatts": 22.62,
+            "vramMiB": 2119,
+            "graphicsMHz": 1155,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 4617.574785000004,
+            "utilizationPercent": 28,
+            "powerWatts": 21.7,
+            "vramMiB": 2122,
+            "graphicsMHz": 1080,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5117.816367000021,
+            "utilizationPercent": 30,
+            "powerWatts": 21.2,
+            "vramMiB": 2117,
+            "graphicsMHz": 1005,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 5618.004182000004,
+            "utilizationPercent": 32,
+            "powerWatts": 21.06,
+            "vramMiB": 2117,
+            "graphicsMHz": 975,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 6118.133050000004,
+            "utilizationPercent": 29,
+            "powerWatts": 20.98,
+            "vramMiB": 2125,
+            "graphicsMHz": 930,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "orbit": {
+        "draws": 185,
+        "drawsPerSecond": 59.90544653808976,
+        "p50IntervalMs": 16.700000017881393,
+        "p95IntervalMs": 17.100000023841858,
+        "moves": 90,
+        "gestureMs": 3055.9944740000064,
+        "firstChangedDrawMs": 6.799999982118607,
+        "initialMatrix": [
+          0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -2.7755575615628914e-17,
+          0.8857687711715698,
+          0.4641268253326416,
+          0,
+          -0.7071067690849304,
+          -0.3281872272491455,
+          0.6263331174850464,
+          0,
+          -858.4276123046875,
+          -85.98723602294922,
+          -2761.821044921875,
+          1
+        ],
+        "finalMatrix": [
+          0.9585217833518982,
+          0.2271878570318222,
+          -0.1721094399690628,
+          0,
+          0,
+          0.6038519740104675,
+          0.7970964908599854,
+          0,
+          0.28501924872398376,
+          -0.7640343308448792,
+          0.5788052678108215,
+          0,
+          -498.3509826660156,
+          -653.8563842773438,
+          -2295.194580078125,
+          1
+        ],
+        "cpu": {
+          "elapsedMs": 3089.2870430000185,
+          "cpuSeconds": 1.0100000000000002,
+          "oneCorePercent": 32.69362755683542
+        },
+        "gpu": [
+          {
+            "offsetMs": 102.42725000000792,
+            "utilizationPercent": 29,
+            "powerWatts": 20.41,
+            "vramMiB": 2150,
+            "graphicsMHz": 885,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 602.636416000023,
+            "utilizationPercent": 45,
+            "powerWatts": 20.61,
+            "vramMiB": 2126,
+            "graphicsMHz": 960,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1102.8604710000218,
+            "utilizationPercent": 53,
+            "powerWatts": 22.23,
+            "vramMiB": 2130,
+            "graphicsMHz": 1365,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 1602.9734520000056,
+            "utilizationPercent": 43,
+            "powerWatts": 24.8,
+            "vramMiB": 2177,
+            "graphicsMHz": 2265,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2103.1693870000017,
+            "utilizationPercent": 42,
+            "powerWatts": 26.73,
+            "vramMiB": 2169,
+            "graphicsMHz": 2295,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2603.3581190000114,
+            "utilizationPercent": 37,
+            "powerWatts": 27.55,
+            "vramMiB": 2169,
+            "graphicsMHz": 2310,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      },
+      "settle": {
+        "draws": 181,
+        "drawsPerSecond": 60.255001830833535,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 3003.902212999994,
+          "cpuSeconds": 0.43999999999999995,
+          "oneCorePercent": 14.647613963457632
+        },
+        "gpu": [
+          {
+            "offsetMs": 14.336249999993015,
+            "utilizationPercent": 41,
+            "powerWatts": 27.83,
+            "vramMiB": 2149,
+            "graphicsMHz": 2325,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 514.526125000004,
+            "utilizationPercent": 19,
+            "powerWatts": 31.72,
+            "vramMiB": 2168,
+            "graphicsMHz": 2595,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1014.7407780000067,
+            "utilizationPercent": 19,
+            "powerWatts": 38.21,
+            "vramMiB": 2137,
+            "graphicsMHz": 2595,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 1514.9739349999873,
+            "utilizationPercent": 18,
+            "powerWatts": 42.36,
+            "vramMiB": 2154,
+            "graphicsMHz": 2595,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2015.1247319999966,
+            "utilizationPercent": 18,
+            "powerWatts": 42.45,
+            "vramMiB": 2138,
+            "graphicsMHz": 2595,
+            "memoryMHz": 10501,
+            "pstate": "P0"
+          },
+          {
+            "offsetMs": 2515.2861489999923,
+            "utilizationPercent": 25,
+            "powerWatts": 36.52,
+            "vramMiB": 2135,
+            "graphicsMHz": 1350,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          }
+        ]
+      },
+      "finalIdle": {
+        "draws": 150,
+        "drawsPerSecond": 59.93048064302563,
+        "p50IntervalMs": 16.69999998807907,
+        "p95IntervalMs": 16.80000001192093,
+        "cpu": {
+          "elapsedMs": 2502.891153000004,
+          "cpuSeconds": 0.5299999999999998,
+          "oneCorePercent": 21.175511342741917
+        },
+        "gpu": [
+          {
+            "offsetMs": 11.602278999984264,
+            "utilizationPercent": 27,
+            "powerWatts": 30.39,
+            "vramMiB": 2126,
+            "graphicsMHz": 1275,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 511.7962169999955,
+            "utilizationPercent": 28,
+            "powerWatts": 28.69,
+            "vramMiB": 2127,
+            "graphicsMHz": 1155,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 1011.9670939999924,
+            "utilizationPercent": 29,
+            "powerWatts": 28.42,
+            "vramMiB": 2143,
+            "graphicsMHz": 1095,
+            "memoryMHz": 5001,
+            "pstate": "P3"
+          },
+          {
+            "offsetMs": 1512.2002759999887,
+            "utilizationPercent": 43,
+            "powerWatts": 27.05,
+            "vramMiB": 2148,
+            "graphicsMHz": 1065,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          },
+          {
+            "offsetMs": 2012.4239919999964,
+            "utilizationPercent": 45,
+            "powerWatts": 25.12,
+            "vramMiB": 2125,
+            "graphicsMHz": 1230,
+            "memoryMHz": 810,
+            "pstate": "P5"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -12,6 +12,9 @@ import { TerrainViewer } from "../components/TerrainViewer";
 
 vi.mock("@react-three/fiber", async () => {
   const React = await import("react");
+  const { PerspectiveCamera } = await import("three");
+  const camera = new PerspectiveCamera();
+  const invalidate = vi.fn();
   return {
     Canvas: ({ children }: { children: import("react").ReactNode }) => React.createElement(
       "div",
@@ -19,14 +22,7 @@ vi.mock("@react-three/fiber", async () => {
       React.createElement("canvas", { "data-testid": "webgl-capture-canvas" }),
       React.createElement("div", { "data-testid": "terrain-scene" }, children),
     ),
-    useThree: () => ({
-      camera: {
-        position: { set: () => undefined },
-        up: { set: () => undefined },
-        lookAt: () => undefined,
-        updateProjectionMatrix: () => undefined,
-      },
-    }),
+    useThree: () => ({ camera, invalidate }),
   };
 });
 
