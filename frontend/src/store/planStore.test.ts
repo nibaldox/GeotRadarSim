@@ -18,6 +18,7 @@ import { runPlanWorkerJob } from "../workers/planWorker";
 import type { PlanWorkerRequest } from "../workers/planWorker";
 import { loadRadarWasm } from "../wasm/loader";
 import { DEFAULT_QUALITY_POLICY } from "../utils/qualityMetrics";
+import { planAreaCache } from "../utils/planAreaCache";
 import { useAnalysisStore } from "./analysisStore";
 import type { HistoryEntry } from "./analysisStore";
 import { useAoiStore } from "./aoiStore";
@@ -139,6 +140,14 @@ describe("regresión de la clave", () => {
 });
 
 describe("estado del plan", () => {
+  it("libera las máscaras de área al cerrar el plan", () => {
+    store().newPlan();
+    const terrain = tiny("P1", 1);
+    planAreaCache.footprint(terrain, { vertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }] });
+    expect(planAreaCache.retainedBytes).toBe(900);
+    store().clearPlan();
+    expect(planAreaCache.retainedBytes).toBe(0);
+  });
   it("crea un plan sin tocar el terreno ni el historial y agrega un período", () => {
     store().newPlan();
     expect(store().plan?.periods.map((p) => p.name)).toEqual(["Actual"]);

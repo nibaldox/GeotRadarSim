@@ -15,6 +15,7 @@ vi.mock("../services/api", () => ({
   uploadDXF: vi.fn(), uploadSTL: vi.fn(), previewTerrainBounds: vi.fn(), exportPDF: vi.fn(), exportCSV: vi.fn(),
 }));
 
+import { LOS_PERFORMANCE_STORAGE_KEY } from "../services/losPerformance";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useAoiStore } from "../store/aoiStore";
 import { useTerrainStore } from "../store/terrainStore";
@@ -189,6 +190,23 @@ describe("runOptimizerInWorker · terminate on Stop, no partial result", () => {
     }
   }
   const request = { values: new Float64Array(4) } as unknown as OptimizerJobRequest;
+
+  it("passes the saved LOS mode to the coordinator and preserves an explicit override", async () => {
+    localStorage.setItem(LOS_PERFORMANCE_STORAGE_KEY, "eco");
+    try {
+      for (const mode of [undefined, "max"] as const) {
+        const worker = new FakeWorker();
+        const controller = new AbortController();
+        const pending = runOptimizerInWorker({ ...request, performanceMode: mode },
+          { signal: controller.signal }, () => worker as unknown as Worker);
+        expect(worker.posted[0]).toMatchObject({ performanceMode: mode ?? "eco" });
+        controller.abort();
+        await pending;
+      }
+    } finally {
+      localStorage.removeItem(LOS_PERFORMANCE_STORAGE_KEY);
+    }
+  });
 
   it("abort terminates the Worker at once and a late result is ignored", async () => {
     const worker = new FakeWorker();

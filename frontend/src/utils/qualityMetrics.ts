@@ -168,78 +168,25 @@ const sameKey = (
 /** Stable cell-state codes accepted in a coherent v2 result. */
 const KNOWN_CELL_STATES: ReadonlySet<number> = new Set(Object.values(LOSCellState));
 
-/**
- * Current quality summary for one result, or null when quality is unavailable
- * (legacy/unversioned data, wrong version, mismatched terrain epoch, dimensions
- * or resolution, or a missing metric grid). Missing is never reported as zero.
- */
-export function computeQualitySummary(input: QualitySummaryInput): QualitySummary | null {
-  const { metric, policy, losResult, terrainGrid, terrainResolution } = input;
-  if (!isValidQualityPolicy(policy)) return null;
-  if (losResult.quality_model !== QUALITY_MODEL_V2) return null;
-  if (!Number.isFinite(terrainResolution) || terrainResolution <= 0) return null;
+type QualityCounts = {
+  visibleCount: number;
+  lowCount: number;
+  mediumCount: number;
+  highCount: number;
+  noIndexCount: number;
+};
 
-  const rows = terrainGrid.length;
-  const cols = rows > 0 ? terrainGrid[0]!.length : 0;
-  if (terrainGrid.some((row) => row.length !== cols)) return null;
-  if (losResult.grid_rows !== rows || losResult.grid_cols !== cols ||
-      losResult.resolution !== terrainResolution ||
-      !(losResult.cell_states instanceof Uint8Array) ||
-      losResult.cell_states.length !== rows * cols) {
-    return null;
-  }
-  const resultKey = input.snapshot?.terrainKey ?? null;
-  if (!sameKey(input.terrainKey, resultKey)) return null;
+function emptyQualityCounts(): QualityCounts {
+  return { visibleCount: 0, lowCount: 0, mediumCount: 0, highCount: 0, noIndexCount: 0 };
+}
 
-  const size = rows * cols;
-  const pairs = input.visibleMetricPairs;
-  const metricGrid = pairs ?? (metric === "PROJECTION" ? losResult.flat_projection_grid : losResult.flat_quality_grid);
-  if (!(metricGrid instanceof Float32Array) || (!pairs && metricGrid.length !== size)) return null;
-  const pairOffset = metric === "PROJECTION" ? 1 : 0;
-
-  const target = computeCommonTarget(terrainGrid, terrainResolution);
-  let visibleCount = 0;
-  let usefulCount = 0;
-  let lowCount = 0;
-  let mediumCount = 0;
-  let highCount = 0;
-  let noIndexCount = 0;
-
-  for (let idx = 0; idx < size; idx++) {
-    const state = losResult.cell_states[idx]!;
-    if (!KNOWN_CELL_STATES.has(state)) return null;
-    const terrainNode = terrainGrid[Math.floor(idx / cols)]![idx % cols];
-    const terrainFinite = Number.isFinite(terrainNode);
-    // v2 results mark missing terrain nodes NODATA. Any other disagreement
-    // would summarize coverage over 100 % or against a shrunk shared target.
-    if (state === LOSCellState.NODATA ? terrainFinite : !terrainFinite) return null;
-    if (state !== LOSCellState.VISIBLE) continue;
-    const value = metricGrid[pairs ? visibleCount * 2 + pairOffset : idx]!;
-    visibleCount++;
-    // v2 incidence reserves -1 as the non-visible sentinel; NaN means missing index.
-    const measured = Number.isFinite(value) && value >= 0 && value <= 1;
-    if (!measured) {
-      noIndexCount++;
-      continue;
-    }
-    const band = classifyQualityValue(value, policy);
-    if (band === "low") lowCount++;
-    else if (band === "medium") mediumCount++;
-    else highCount++;
-    // The useful numerator is exactly the medium/high bands — the same
-    // Float32 classification the shader paints, never a second double comparison.
-    if (band === "medium" || band === "high") usefulCount++;
-  }
-
-  if (pairs && pairs.length !== visibleCount * 2) return null;
+function summarizeCounts(counts: QualityCounts, targetCount: number, resolution: number) {
+  const { visibleCount, lowCount, mediumCount, highCount, noIndexCount } = counts;
+  const usefulCount = mediumCount + highCount;
   return {
-    metric,
-    qualityModel: QUALITY_MODEL_V2,
-    policy: { mediumMin: policy.mediumMin, highMin: policy.highMin },
-    target,
     usefulCount,
-    usefulCoveragePct: target.cellCount > 0 ? (usefulCount / target.cellCount) * 100 : null,
-    usefulAreaM2: target.cellCount > 0 ? usefulCount * terrainResolution * terrainResolution : null,
+    usefulCoveragePct: targetCount > 0 ? (usefulCount / targetCount) * 100 : null,
+    usefulAreaM2: targetCount > 0 ? usefulCount * resolution * resolution : null,
     visibleCount,
     mediumHighAmongVisiblePct: visibleCount > 0 ? (usefulCount / visibleCount) * 100 : null,
     distribution: visibleCount > 0 ? {
@@ -252,5 +199,96 @@ export function computeQualitySummary(input: QualitySummaryInput): QualitySummar
       highPct: (highCount / visibleCount) * 100,
       noIndexPct: (noIndexCount / visibleCount) * 100,
     } : null,
+  };
+}
+
+/**
+ * Current quality summary for one result, or null when quality is unavailable
+ * (legacy/unversioned data, wrong version, mismatched terrain epoch, dimensions
+ * or resolution, or a missing metric grid). Missing is never reported as zero.
+ */
+export function computeQualitySummary(input: QualitySummaryInput): QualitySummary | null {
+  return computeQualitySummaryAndArea(input)?.summary ?? null;
+}
+
+/** Validate the LOS and classify both domains in raster order, including packed visible pairs. */
+export function computeQualitySummaryAndArea(
+  input: QualitySummaryInput, area?: { mask: Uint8Array; footprint?: boolean },
+) {
+  const { metric, policy, losResult, terrainGrid, terrainResolution } = input;
+  if (!isValidQualityPolicy(policy)) return null;
+  if (losResult.quality_model !== QUALITY_MODEL_V2) return null;
+  if (!Number.isFinite(terrainResolution) || terrainResolution <= 0) return null;
+
+  const rows = terrainGrid.length;
+  const cols = rows > 0 ? terrainGrid[0]!.length : 0;
+  if (terrainGrid.some((row) => row.length !== cols)) return null;
+  const size = rows * cols;
+  const states = losResult.cell_states;
+  if (losResult.grid_rows !== rows || losResult.grid_cols !== cols ||
+      losResult.resolution !== terrainResolution ||
+      !(states instanceof Uint8Array) || states.length !== size) {
+    return null;
+  }
+  const resultKey = input.snapshot?.terrainKey ?? null;
+  if (!sameKey(input.terrainKey, resultKey)) return null;
+
+  const pairs = input.visibleMetricPairs;
+  const metricGrid = pairs ?? (metric === "PROJECTION" ? losResult.flat_projection_grid : losResult.flat_quality_grid);
+  if (!(metricGrid instanceof Float32Array) || (!pairs && metricGrid.length !== size)) return null;
+  const pairOffset = metric === "PROJECTION" ? 1 : 0;
+  const mediumMin = Math.fround(policy.mediumMin);
+  const highMin = Math.fround(policy.highMin);
+
+  let mask = area?.mask;
+  if (!(mask instanceof Uint8Array) || mask.length !== size) mask = undefined;
+  const areaCounts = emptyQualityCounts();
+  const counts = emptyQualityCounts();
+  let cellCount = 0;
+  let areaCellCount = 0;
+  let idx = 0;
+  for (const row of terrainGrid) {
+    for (let col = 0; col < cols; col++, idx++) {
+      const state = states[idx]!;
+      if (!KNOWN_CELL_STATES.has(state)) return null;
+      const terrainFinite = Number.isFinite(row[col]);
+      // v2 requires NODATA to match the validity of every terrain node.
+      if (state === LOSCellState.NODATA ? terrainFinite : !terrainFinite) return null;
+      if (terrainFinite) cellCount++;
+
+      const inside = mask?.[idx] ?? 0;
+      if (inside === 1 && terrainFinite) areaCellCount++;
+      else if (inside !== 0 && (inside !== 1 || !area?.footprint)) mask = undefined;
+
+      if (state !== LOSCellState.VISIBLE) continue;
+      const value = metricGrid[pairs ? counts.visibleCount * 2 + pairOffset : idx]!;
+      counts.visibleCount++;
+      // Both grids and thresholds are Float32. NaN and values outside [0, 1]
+      // count as no index. The useful numerator is exactly medium + high.
+      const band = !(value >= 0 && value <= 1) ? "noIndexCount"
+        : value < mediumMin ? "lowCount" : value < highMin ? "mediumCount" : "highCount";
+      counts[band]++;
+      if (inside === 1) {
+        areaCounts.visibleCount++;
+        areaCounts[band]++;
+      }
+    }
+  }
+
+  if (pairs && pairs.length !== counts.visibleCount * 2) return null;
+  const summary: QualitySummary = {
+    metric,
+    qualityModel: QUALITY_MODEL_V2,
+    policy: { mediumMin: policy.mediumMin, highMin: policy.highMin },
+    target: {
+      label: "Topografía válida completa",
+      cellCount,
+      nominalAreaM2: cellCount * terrainResolution * terrainResolution,
+    },
+    ...summarizeCounts(counts, cellCount, terrainResolution),
+  };
+  return {
+    summary,
+    area: mask ? { cellCount: areaCellCount, ...summarizeCounts(areaCounts, areaCellCount, terrainResolution) } : null,
   };
 }

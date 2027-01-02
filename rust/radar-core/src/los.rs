@@ -1,6 +1,6 @@
 //! Per-cell LOS classification, incidence and slope projection.
 //!
-//! This is a line-by-line port of `computeLOS` in `frontend/src/workers/losWorker.ts`
+//! This ports `computeLOS` in `frontend/src/workers/losWorker.ts`
 //! restricted to the three flat buffers (`cell_states`, `flat_quality_grid`,
 //! `flat_projection_grid`). Expression order, `Math.*` semantics (see [`crate::jsmath`]),
 //! the `Number.EPSILON` snapping tolerance and the `Float32Array` store points are kept
@@ -13,7 +13,7 @@
 // Comparisons are written in the literal TS form so NaN behaves identically.
 #![allow(clippy::manual_range_contains)]
 
-use crate::jsmath::{fdlibm_atan2, js_hypot2, js_hypot3, js_max, js_min, js_min_n, js_round};
+use crate::jsmath::{fdlibm_atan2, js_hypot2, js_hypot3, js_max, js_min, js_round};
 
 /// Maximum nodes per grid axis (`MAX_TERRAIN_GRID_DIMENSION`).
 pub const MAX_GRID_DIMENSION: u32 = 16_384;
@@ -83,6 +83,7 @@ pub enum LosError {
     InvalidRangeLimits,
     InvalidElevationLimits,
     InvalidPartition,
+    InvalidTargets,
     DeadlineExceeded,
     RayNonFiniteCoordinate,
     RayPrecisionStall,
@@ -103,6 +104,7 @@ impl LosError {
             Self::InvalidRangeLimits => "LOS_INVALID_RANGE_LIMITS",
             Self::InvalidElevationLimits => "LOS_INVALID_ELEVATION_LIMITS",
             Self::InvalidPartition => "LOS_INVALID_PARTITION",
+            Self::InvalidTargets => "LOS_INVALID_TARGETS",
             Self::DeadlineExceeded => "LOS_DEADLINE_EXCEEDED",
             Self::RayNonFiniteCoordinate => "LOS_RAY_NON_FINITE_COORDINATE",
             Self::RayPrecisionStall => "LOS_RAY_PRECISION_STALL",
@@ -138,6 +140,9 @@ impl LosError {
                 "LOS elevation limits must be finite, within [-90, 90], and ordered".into()
             }
             Self::InvalidPartition => "LOS partition index and count are out of bounds".into(),
+            Self::InvalidTargets => {
+                "LOS target indices must be strictly increasing and inside the grid".into()
+            }
             Self::DeadlineExceeded => deadline_exceeded_message(LOS_RUNTIME_DEADLINE_MS),
             Self::RayNonFiniteCoordinate => "LOS ray traversal left finite grid coordinates".into(),
             Self::RayPrecisionStall => {
@@ -261,116 +266,67 @@ fn snap_grid_coordinate(coordinate: f64) -> f64 {
     }
 }
 
+/// Visit the one or two triangles containing the point in this quad.
+/// A missing corner invalidates both triangles, including the one not touching it.
+#[inline]
+fn visit_quad<F>(dem: Dem<'_>, row: usize, col: usize, diagonal: f64, visit: &mut F) -> bool
+where
+    F: FnMut(usize, usize, f64, f64, f64, f64, bool),
+{
+    let offset = row * dem.cols + col;
+    let tl = dem.values[offset];
+    let tr = dem.values[offset + 1];
+    let bl = dem.values[offset + dem.cols];
+    let br = dem.values[offset + dem.cols + 1];
+    if !tl.is_finite() || !tr.is_finite() || !bl.is_finite() || !br.is_finite() {
+        return false;
+    }
+
+    // For local x+y in [0, 2] the only snap changing its comparison to 1
+    // is the snap to 1 itself, whose tolerance is exactly Number.EPSILON.
+    if diagonal <= 1.0 + f64::EPSILON {
+        visit(row, col, tl, tr, bl, br, false);
+    }
+    if diagonal >= 1.0 - f64::EPSILON {
+        visit(row, col, tl, tr, bl, br, true);
+    }
+    true
+}
+
 /// Triangle visitor arguments: `(row, col, tl, tr, bl, br, second_triangle)`.
+#[inline]
 fn for_each_incident_triangle<F>(dem: Dem<'_>, x: f64, y: f64, mut visit: F) -> bool
 where
     F: FnMut(usize, usize, f64, f64, f64, f64, bool),
 {
-    let rows_f = dem.rows as f64;
-    let cols_f = dem.cols as f64;
-    if !x.is_finite()
-        || !y.is_finite()
-        || x < 0.0
-        || x > cols_f - 1.0
-        || y < 0.0
-        || y > rows_f - 1.0
-    {
+    if !(x >= 0.0 && x <= (dem.cols - 1) as f64 && y >= 0.0 && y <= (dem.rows - 1) as f64) {
         return false;
     }
-    let nearest_col = js_round(x);
-    let col_on_grid_line = x == nearest_col;
-    let first_col = js_max(
-        0.0,
-        if col_on_grid_line {
-            nearest_col - 1.0
-        } else {
-            x.floor()
-        },
-    );
-    let last_col = js_min(
-        cols_f - 2.0,
-        if col_on_grid_line {
-            nearest_col
-        } else {
-            first_col
-        },
-    );
-    let nearest_row = js_round(y);
-    let row_on_grid_line = y == nearest_row;
-    let first_row = js_max(
-        0.0,
-        if row_on_grid_line {
-            nearest_row - 1.0
-        } else {
-            y.floor()
-        },
-    );
-    let last_row = js_min(
-        rows_f - 2.0,
-        if row_on_grid_line {
-            nearest_row
-        } else {
-            first_row
-        },
-    );
-    if first_col > last_col || first_row > last_row {
-        return false;
+    let col_f = x.floor();
+    let row_f = y.floor();
+    let col = col_f as usize;
+    let row = row_f as usize;
+    if x != col_f && y != row_f {
+        // Strict interior of a single quad. Subtract each origin before adding:
+        // (x+y)-(col+row) could round to a different side of the diagonal.
+        return visit_quad(dem, row, col, (x - col_f) + (y - row_f), &mut visit);
     }
 
-    // All four bounds are integral and within [0, axis - 2] here.
-    let (first_row, last_row) = (first_row as usize, last_row as usize);
-    let (first_col, last_col) = (first_col as usize, last_col as usize);
+    // On a grid line, include both neighbours in row-major order. At a vertex
+    // there can be four, and only one may have all four finite elevations.
+    let first_row = row.saturating_sub(usize::from(y == row_f));
+    let first_col = col.saturating_sub(usize::from(x == col_f));
     let mut found = false;
-    for row in first_row..=last_row {
-        let local_y = y - row as f64;
-        for col in first_col..=last_col {
-            let local_x = x - col as f64;
-            // Literal TS form (NaN would *not* skip), not `!contains`.
-            if local_x < 0.0 || local_x > 1.0 || local_y < 0.0 || local_y > 1.0 {
-                continue;
-            }
-            let top_left = dem.at(row, col);
-            let top_right = dem.at(row, col + 1);
-            let bottom_left = dem.at(row + 1, col);
-            let bottom_right = dem.at(row + 1, col + 1);
-            if !top_left.is_finite()
-                || !top_right.is_finite()
-                || !bottom_left.is_finite()
-                || !bottom_right.is_finite()
-            {
-                continue;
-            }
-            let diagonal_coordinate = snap_grid_coordinate(local_x + local_y);
-            if diagonal_coordinate <= 1.0 {
-                found = true;
-                visit(
-                    row,
-                    col,
-                    top_left,
-                    top_right,
-                    bottom_left,
-                    bottom_right,
-                    false,
-                );
-            }
-            if diagonal_coordinate >= 1.0 {
-                found = true;
-                visit(
-                    row,
-                    col,
-                    top_left,
-                    top_right,
-                    bottom_left,
-                    bottom_right,
-                    true,
-                );
-            }
+    for r in first_row..=row.min(dem.rows - 2) {
+        for c in first_col..=col.min(dem.cols - 2) {
+            found |= visit_quad(dem, r, c, (x - c as f64) + (y - r as f64), &mut visit);
         }
     }
     found
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline]
 fn height_on_triangle(
     top_left: f64,
     top_right: f64,
@@ -385,12 +341,8 @@ fn height_on_triangle(
         let weight0 = 1.0 - local_y;
         let weight1 = local_x + local_y - 1.0;
         let weight2 = 1.0 - local_x;
-        if in_unit(local_x)
-            && in_unit(local_y)
-            && weight0 >= 0.0
-            && weight1 >= 0.0
-            && weight2 >= 0.0
-        {
+        // x, y in [0, 1] already imply nonnegative 1-y and 1-x.
+        if in_unit(local_x) && in_unit(local_y) && weight1 >= 0.0 {
             return top_right * weight0 + bottom_right * weight1 + bottom_left * weight2;
         }
     } else {
@@ -400,6 +352,28 @@ fn height_on_triangle(
         }
     }
 
+    height_at_rounded_edge(
+        top_left,
+        top_right,
+        bottom_left,
+        bottom_right,
+        local_x,
+        local_y,
+        second_triangle,
+    )
+}
+
+// Keep the normalization fallback out of the ordinary interpolation path.
+#[inline(never)]
+fn height_at_rounded_edge(
+    top_left: f64,
+    top_right: f64,
+    bottom_left: f64,
+    bottom_right: f64,
+    local_x: f64,
+    local_y: f64,
+    second_triangle: bool,
+) -> f64 {
     let x = js_max(0.0, js_min(1.0, local_x));
     let y = js_max(0.0, js_min(1.0, local_y));
     let (weight0, weight1, weight2) = if second_triangle {
@@ -451,16 +425,26 @@ fn clip_segment_to_grid(
     Some(range)
 }
 
+/// One pending crossing per line family, scoped to a single ray.
+/// The default parameter (zero) never qualifies for reuse.
+#[derive(Default)]
+struct Crossing {
+    line: f64,
+    parameter: f64,
+}
+
 /// `nextCrossingParameter`: next strict crossing of the integer-line family.
+#[inline]
 fn next_crossing_parameter(
+    coordinate: f64,
     start_coordinate: f64,
     delta: f64,
     after_parameter: f64,
+    pending: &mut Crossing,
 ) -> Result<f64, LosError> {
     if delta == 0.0 {
         return Ok(f64::INFINITY);
     }
-    let coordinate = start_coordinate + after_parameter * delta;
     if !coordinate.is_finite() {
         return Err(LosError::RayNonFiniteCoordinate);
     }
@@ -470,9 +454,16 @@ fn next_crossing_parameter(
     } else {
         coordinate.ceil() - 1.0
     };
+    // Reusing a parameter on time alone is unsafe: a rounded coordinate
+    // may already be on the next line. Check the exact integer line as well.
+    // Its origin and delta are constant, so the division would be identical.
+    if pending.line == line && pending.parameter > after_parameter {
+        return Ok(pending.parameter);
+    }
     for _attempt in 0..8 {
         let parameter = (line - start_coordinate) / delta;
         if parameter > after_parameter {
+            *pending = Crossing { line, parameter };
             return Ok(parameter);
         }
         line += step;
@@ -608,17 +599,50 @@ fn trace_terrain_ray(
 
     let mut ray_unknown = false;
     let mut interval_start = clip_start;
+    // The next interval starts at exactly the previous end, including its
+    // rounding. Reuse the point, never an interpolated terrain height: the
+    // incident triangle (and its rounded edge weights) can change at a crossing.
+    let mut start_x = grid_start_x + clip_start * delta_x;
+    let mut start_y = grid_start_y + clip_start * delta_y;
+    let mut ray_at_start = start_z + clip_start * delta_z;
+    let mut pending_x = Crossing::default();
+    let mut pending_y = Crossing::default();
+    let mut pending_diagonal = Crossing::default();
     let mut interval_index: u64 = 0;
     while interval_start < clip_end {
         interval_index = interval_index.wrapping_add(1);
         if interval_index & (LOS_RUNTIME_CHECK_INTERVAL - 1) == 0 && should_abort() {
             return Err(LosError::DeadlineExceeded);
         }
-        let crossing_x = next_crossing_parameter(grid_start_x, delta_x, interval_start)?;
-        let crossing_y = next_crossing_parameter(grid_start_y, delta_y, interval_start)?;
-        let crossing_diagonal =
-            next_crossing_parameter(grid_start_diagonal, delta_diagonal, interval_start)?;
-        let interval_end = js_min_n(&[clip_end, crossing_x, crossing_y, crossing_diagonal]);
+        let crossing_x = next_crossing_parameter(
+            start_x,
+            grid_start_x,
+            delta_x,
+            interval_start,
+            &mut pending_x,
+        )?;
+        let crossing_y = next_crossing_parameter(
+            start_y,
+            grid_start_y,
+            delta_y,
+            interval_start,
+            &mut pending_y,
+        )?;
+        let crossing_diagonal = next_crossing_parameter(
+            grid_start_diagonal + interval_start * delta_diagonal,
+            grid_start_diagonal,
+            delta_diagonal,
+            interval_start,
+            &mut pending_diagonal,
+        )?;
+        // Every crossing returned by next_crossing_parameter is strictly
+        // positive (possibly +infinity). clip_end is finite and positive too.
+        // Neither NaN nor signed zero can affect this minimum.
+        let earlier = |a, b| if a < b { a } else { b };
+        let interval_end = earlier(
+            earlier(clip_end, crossing_diagonal),
+            earlier(crossing_x, crossing_y),
+        );
         // Written negated like the TS so NaN also fails.
         #[allow(clippy::neg_cmp_op_on_partial_ord)]
         if !(interval_end > interval_start) {
@@ -629,7 +653,15 @@ fn trace_terrain_ray(
         let midpoint_x = grid_start_x + midpoint * delta_x;
         let midpoint_y = grid_start_y + midpoint * delta_y;
         // The node's integer crossings make the last interval_end exactly 1: the target node.
-        let ends_at_target = interval_end == 1.0;
+        let (end_x, end_y, ray_at_end) = if interval_end == 1.0 {
+            (target_col_f, target_row_f, end_z)
+        } else {
+            (
+                grid_start_x + interval_end * delta_x,
+                grid_start_y + interval_end * delta_y,
+                start_z + interval_end * delta_z,
+            )
+        };
         let mut interval_shadowed = false;
         let interval_has_surface = for_each_incident_triangle(
             dem,
@@ -638,27 +670,11 @@ fn trace_terrain_ray(
             |row, col, tl, tr, bl, br, second| {
                 let col_f = col as f64;
                 let row_f = row as f64;
-                let start_local_x = grid_start_x + interval_start * delta_x - col_f;
-                let start_local_y = grid_start_y + interval_start * delta_y - row_f;
-                let (end_local_x, end_local_y) = if ends_at_target {
-                    (target_col_f - col_f, target_row_f - row_f)
-                } else {
-                    (
-                        grid_start_x + interval_end * delta_x - col_f,
-                        grid_start_y + interval_end * delta_y - row_f,
-                    )
-                };
-                let terrain_at_start =
-                    height_on_triangle(tl, tr, bl, br, start_local_x, start_local_y, second);
-                let terrain_at_end =
-                    height_on_triangle(tl, tr, bl, br, end_local_x, end_local_y, second);
-                let ray_at_start = start_z + interval_start * delta_z;
-                let ray_at_end = if ends_at_target {
-                    end_z
-                } else {
-                    start_z + interval_end * delta_z
-                };
-                if terrain_at_start > ray_at_start || terrain_at_end > ray_at_end {
+                if height_on_triangle(tl, tr, bl, br, start_x - col_f, start_y - row_f, second)
+                    > ray_at_start
+                    || height_on_triangle(tl, tr, bl, br, end_x - col_f, end_y - row_f, second)
+                        > ray_at_end
+                {
                     interval_shadowed = true;
                 }
             },
@@ -670,6 +686,9 @@ fn trace_terrain_ray(
             ray_unknown = true;
         }
         interval_start = interval_end;
+        start_x = end_x;
+        start_y = end_y;
+        ray_at_start = ray_at_end;
     }
 
     Ok(if ray_unknown {
@@ -767,8 +786,33 @@ pub fn compute_plan_partition(
         radar_position,
         radar,
         should_abort,
-        partition_index,
-        partition_count,
+        CellSelection::Partition {
+            index: partition_index,
+            count: partition_count,
+        },
+        None,
+    )
+}
+
+/// Trace only the selected targets, preserving their row-major order. Rays
+/// and gradients still use the full DEM, including occluders outside the AOI.
+///
+/// # Errors
+/// As in [`compute_plan_partition`]. A duplicate, unordered or out-of-bounds
+/// target index returns [`LosError::InvalidTargets`] before output allocation.
+pub fn compute_plan_targets(
+    grid: &GridView<'_>,
+    radar_position: [f64; 3],
+    radar: &LosRadarParams,
+    indices: &[u32],
+    should_abort: &mut dyn FnMut() -> bool,
+) -> Result<LosBuffers, LosError> {
+    compute_cells(
+        grid,
+        radar_position,
+        radar,
+        should_abort,
+        CellSelection::Targets(indices),
         None,
     )
 }
@@ -797,8 +841,10 @@ pub fn compute_los_partition(
         radar_position,
         radar,
         should_abort,
-        partition_index,
-        partition_count,
+        CellSelection::Partition {
+            index: partition_index,
+            count: partition_count,
+        },
         Some(&mut incidence),
     )?;
     Ok(LosPartitionBuffers { buffers, incidence })
@@ -843,21 +889,54 @@ pub fn compute_los_analysis(
     })
 }
 
+enum CellSelection<'a> {
+    Partition { index: usize, count: usize },
+    Targets(&'a [u32]),
+}
+
+impl CellSelection<'_> {
+    fn output_count(&self, cells: usize) -> Result<usize, LosError> {
+        match *self {
+            Self::Partition { index, count } => {
+                if count > cells || index >= count {
+                    return Err(LosError::InvalidPartition);
+                }
+                Ok((cells - index).div_ceil(count))
+            }
+            Self::Targets(indices) => {
+                if indices.len() > cells
+                    || indices.last().is_some_and(|&i| i as usize >= cells)
+                    || indices.windows(2).any(|pair| pair[0] >= pair[1])
+                {
+                    return Err(LosError::InvalidTargets);
+                }
+                Ok(indices.len())
+            }
+        }
+    }
+
+    // Once exhausted, return an index beyond the last row. Keep polling
+    // the deadline for every row, including empty ones, as for partitions.
+    #[inline]
+    fn global_index(&self, ordinal: usize) -> usize {
+        match *self {
+            Self::Partition { index, count } => index + ordinal * count,
+            Self::Targets(indices) => indices.get(ordinal).map_or(usize::MAX, |&i| i as usize),
+        }
+    }
+}
+
 /// Shared per-cell loop. When `incidence_out` is given it receives the f64 `quality_grid`.
 fn compute_cells(
     grid: &GridView<'_>,
     radar_position: [f64; 3],
     radar: &LosRadarParams,
     should_abort: &mut dyn FnMut() -> bool,
-    partition_index: usize,
-    partition_count: usize,
+    selection: CellSelection<'_>,
     mut incidence_out: Option<&mut Vec<f64>>,
 ) -> Result<LosBuffers, LosError> {
     let cell_count = validate_los_input(grid, radar_position, radar)?;
-    if partition_count > cell_count || partition_index >= partition_count {
-        return Err(LosError::InvalidPartition);
-    }
-    let output_count = (cell_count - partition_index).div_ceil(partition_count);
+    let output_count = selection.output_count(cell_count)?;
     if let Some(incidence) = incidence_out.as_deref_mut() {
         incidence.clear();
         incidence.resize(output_count, 0.0);
@@ -881,7 +960,7 @@ fn compute_cells(
     let mut quality = vec![-1.0_f32; output_count];
     let mut projection = vec![f32::NAN; output_count];
 
-    let mut global_index = partition_index;
+    let mut global_index = selection.global_index(0);
     let mut output_index = 0;
     for r in 0..rows {
         if should_abort() {
@@ -892,8 +971,8 @@ fn compute_cells(
         while global_index < row_start + cols {
             let c = global_index - row_start;
             let idx = output_index;
-            global_index += partition_count;
             output_index += 1;
+            global_index = selection.global_index(output_index);
             let target_z = dem.at(r, c);
             if !target_z.is_finite() {
                 cell_states[idx] = cell_state::NODATA;

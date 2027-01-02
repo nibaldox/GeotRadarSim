@@ -28,7 +28,8 @@ import type { HistoryEntry } from "../store/analysisStore";
 import { useAoiStore } from "../store/aoiStore";
 import { flattenGridForWasm } from "../wasm/loader";
 import { AoiError, aoiMaskForGrid, validateAoiPolygon, type AoiPolygon } from "../utils/aoi";
-import { createModuleWorker } from "../services/moduleWorker";
+import { getLOSPerformanceMode } from "../services/losPerformance";
+import { createModuleWorker, revokeModuleWorkerBootstrap } from "../services/moduleWorker";
 import optimizerWorkerUrl from "../workers/optimizerWorker.ts?worker&url";
 import type {
   OptimizerJobProgress,
@@ -128,11 +129,13 @@ export function runOptimizerInWorker(
       options.signal.removeEventListener("abort", onAbort);
       worker.onmessage = null;
       worker.onerror = null;
+      worker.onmessageerror = null;
       try {
         worker.terminate();
       } catch {
         /* already gone */
       }
+      revokeModuleWorkerBootstrap(worker);
       resolve(outcome);
     };
     const onAbort = () => finish({ status: "cancelled" });
@@ -150,10 +153,11 @@ export function runOptimizerInWorker(
       } else if (message.type === "result") finish({ status: "result", result: message.result });
       else finish({ status: "error", code: message.code, message: message.message });
     };
-    worker.onerror = () => finish({ status: "error", code: "OPTIMIZER_FAILED", message: "El optimizador falló." });
+    worker.onmessageerror = worker.onerror = () => finish({ status: "error", code: "OPTIMIZER_FAILED", message: "El optimizador falló." });
     arm();
     try {
-      worker.postMessage(request, [request.values.buffer]);
+      const performanceMode = request.performanceMode ?? getLOSPerformanceMode();
+      worker.postMessage({ ...request, performanceMode }, [request.values.buffer]);
     } catch {
       finish({ status: "error", code: "OPTIMIZER_FAILED", message: "No se pudo enviar el terreno al optimizador." });
     }

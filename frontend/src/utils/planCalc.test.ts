@@ -14,6 +14,8 @@ import { planAzimuthInputs, planNetworkLos } from "./planCalc";
 import type { AnalysisRadarOverrides } from "../types/api";
 import { normalizeAzimuthRange } from "../services/api";
 import { parsePlanDocument, serializePlanDocument } from "../services/planDocument";
+import { storeLos } from "./planLosCache";
+import { planAreaCache, PlanAreaCache } from "./planAreaCache";
 
 function terrain(grid: number[][], min_x = 0, min_y = 0, resolution = 1): PlanPeriodTerrain {
   return { grid, key: { terrain_id: "t", epoch: 1 }, ref: { format: "SAMPLE", sampleAsset: "base", fileSha256: "a".repeat(64), gridSha256: "b".repeat(64), fileBytes: 1, rows: grid.length, cols: grid[0]!.length, resolution, bounds: { min_x, min_y, min_z: 0, max_z: 1000, max_x: min_x + (grid[0]!.length - 1) * resolution, max_y: min_y + (grid.length - 1) * resolution } } };
@@ -166,6 +168,63 @@ describe("cálculo geométrico del plan", () => {
     expect(union.flat_quality_grid).toEqual(new Float32Array([-1, -1, -1, -1, -1, 0.8]));
     expect(union.flat_projection_grid?.[5]).toBeCloseTo(Math.sqrt((0.2 ** 2 + 0.8 ** 2) / 2));
     expect(union).toMatchObject({ coverage_pct: 33.33, completeness_pct: 66.67, visible_area_m2: 4 });
+  });
+  it("resume una unión compactada con el AOI vigente aunque cambien los huecos", () => {
+    const { VISIBLE, OUT_OF_RANGE, NODATA } = LOSCellState;
+    const grid = [[10, NaN, 10], [10, 10, 10]];
+    const t = terrain(grid);
+    const area = { name: "Área a monitorear" as const, vertices: [
+      { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 },
+    ] };
+    const make = (states: number[], quality: number[], projection: number[]) => losResponseFromWasm({
+      cell_states: Uint8Array.from(states), quality: Float32Array.from(quality),
+      projection: Float32Array.from(projection), visible_count: states.filter((s) => s === VISIBLE).length,
+      shadow_count: 0, unknown_ray_count: 0,
+    }, 2, 3, 1);
+    function union() {
+      const filled = Number.isFinite(grid[0]![1]);
+      const a = make([VISIBLE, filled ? VISIBLE : NODATA, OUT_OF_RANGE, OUT_OF_RANGE, OUT_OF_RANGE, OUT_OF_RANGE],
+        [0.3, filled ? 0.1 : -1, -1, -1, -1, -1], [0.2, filled ? 0.8 : NaN, NaN, NaN, NaN, NaN]);
+      const b = make([OUT_OF_RANGE, filled ? OUT_OF_RANGE : NODATA, OUT_OF_RANGE, OUT_OF_RANGE, VISIBLE, OUT_OF_RANGE],
+        [-1, -1, -1, -1, 0.8, -1], [NaN, NaN, NaN, NaN, 0.7, NaN]);
+      return storeLos(planNetworkLos([{ number: 2, result: b }, { number: 1, result: a }])!);
+    }
+    const packed = union();
+    expect("indices" in packed).toBe(true);
+    expect(planCoverage(packed, t, DEFAULT_QUALITY_POLICY, "INCIDENCE", area).areaUsefulPct).toBe(2 / 3 * 100);
+    expect(planCoverage(packed, t, DEFAULT_QUALITY_POLICY, "PROJECTION", area).areaUsefulPct).toBe(1 / 3 * 100);
+
+    grid[0]![1] = 10;
+    expect(planCoverage(packed, t, DEFAULT_QUALITY_POLICY, "INCIDENCE", area).areaUsefulPct).toBeNull();
+    const refreshed = union();
+    expect(planCoverage(refreshed, t, DEFAULT_QUALITY_POLICY, "INCIDENCE", area).areaUsefulPct).toBe(50);
+    expect(planCoverage(refreshed, t, DEFAULT_QUALITY_POLICY, "PROJECTION", area).areaUsefulPct).toBe(50);
+    planAreaCache.clear();
+  });
+  it("identifica el anillo canónico y acota la memoria de las huellas", () => {
+    const t = terrain([[10, 10, 10], [10, 10, 10]]);
+    const area = { vertices: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] };
+    const cache = new PlanAreaCache(12);
+    const original = cache.footprint(t, area);
+    expect(original).toEqual(Uint8Array.of(1, 1, 0, 1, 1, 0));
+    expect(cache.footprint(t, { vertices: [...area.vertices].reverse() })).toBe(original);
+    const nextTerrain = { ...t, key: { ...t.key, epoch: 2 } };
+    const replacement = cache.footprint(nextTerrain, area);
+    expect(replacement).toEqual(original);
+    expect(replacement).not.toBe(original);
+    expect(cache.footprint(t, area)).toBe(original);
+    area.vertices[1]!.x = 2;
+    const edited = cache.footprint(t, area);
+    expect(edited).toEqual(Uint8Array.of(1, 1, 1, 1, 1, 0));
+    expect(cache.retainedBytes).toBe(12);
+    area.vertices[1]!.x = 1;
+    expect(cache.footprint(t, area)).toBe(original);
+    expect(cache.footprint(nextTerrain, area)).not.toBe(replacement);
+
+    cache.clear();
+    expect(cache.retainedBytes).toBe(0);
+    expect(cache.footprint(t, area)).not.toBe(original);
+    expect(cache.footprint(terrain([[10, 10, 10], [10, 10, 10]], 5, 5), area)).toBeNull();
   });
   it("usa ejes correctos y la extensión cerrada", () => {
     const grid = Array.from({length: 536}, (_, r) => Array.from({length: 680}, (_, c) => r * 1000 + c));

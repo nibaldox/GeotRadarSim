@@ -1,0 +1,2251 @@
+{
+  "date": "2027-01-02T17:12:19.992Z",
+  "pairs": 5,
+  "environment": {
+    "node": "v22.23.0",
+    "v8": "12.4.254.21-node.56",
+    "kernel": "7.4.0-6-cachyos",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "availableParallelism": 24,
+    "startLoad": [
+      2.84,
+      3,
+      2.6
+    ],
+    "endLoad": [
+      2.31,
+      2.78,
+      2.55
+    ]
+  },
+  "provenance": {
+    "baseline": {
+      "bundle": "e1b0d0e707c4e66013a3f0d14d0f7b437bb23f76cbfe6ff988bc25caed485b96",
+      "sources": {
+        "types/api.ts": "587100b464cde573c60d8cbb80d8cddc2e5db4964b9cc73d300ed67676d306d4",
+        "types/plan.ts": "08b799796aed2e3dc8d250d6641139f58471bb720647e780cfcc52eb408424c2",
+        "utils/planCalc.ts": "24d81d3e6eb36916ee7fb47ec14283379a001298bb9ab9beee29d457533d9cda",
+        "utils/aoi/aoiMask.ts": "0078e97e7615dadd7122bbe5ff8a73fd10d57d723b4099a15944971a528e4baa",
+        "utils/aoi/aoiCoverage.ts": "a25fea8f290903592feb1144c8ee19bd7a90b5939a404662e400771672c20cec",
+        "utils/aoi/aoiPolygon.ts": "88ced2b545bf4125a6bd99557b7948bb93585d83a8df3f29f1c6e9a6a4cb306a",
+        "utils/qualityMetrics.ts": "8e59d0e8d04d9102e2463396a60e451ac51bab13cc9d25693869adf2c9c8d369",
+        "utils/planLos.ts": "0b3263a45da8c9431ffec10834383c10dbf6f6ae01b6937f4bfbc7f30822d341",
+        "utils/planLosCache.ts": "4eb76470f7aef115182f091d3d34ad0cb6cb9fd11a3a718e1e3027e62bd682e5",
+        "utils/losMerge.ts": "ce4c9b0dbabd26f21560dd36c25f08b0bafdba866d8e0cecb17e0f02e1b203e1"
+      }
+    },
+    "candidate": {
+      "bundle": "7c279067f21ad7b11a61fed5ba8ff0b36774efad071b8d80ac3b4f385c2793f5",
+      "sources": {
+        "types/api.ts": "587100b464cde573c60d8cbb80d8cddc2e5db4964b9cc73d300ed67676d306d4",
+        "types/plan.ts": "08b799796aed2e3dc8d250d6641139f58471bb720647e780cfcc52eb408424c2",
+        "utils/planCalc.ts": "24adfd65993ddd5719816bdd0dea2dc15a5647e2fa22a4b7c65bcb21a7fc2fc7",
+        "utils/planAreaCache.ts": "2c2d69b3ff1e650b2a4aa310a4bb183c6b47f655de4cc439cf2cf3d3ca9ee593",
+        "utils/aoi/aoiMask.ts": "b52b22c3689ae5b5fe2e2ec078ed8086c8ecad2831c203e3fa84ba78ca8519cd",
+        "utils/aoi/aoiCoverage.ts": "e540dc416fb3e483af4607ad43c6af5e06495c230317e8a7b527b874b1c6d7ac",
+        "utils/aoi/aoiPolygon.ts": "88ced2b545bf4125a6bd99557b7948bb93585d83a8df3f29f1c6e9a6a4cb306a",
+        "utils/qualityMetrics.ts": "80a33da6e19225862871f28ee7d2153c293c551ae4c8304842d7d805c0ec530a",
+        "utils/planLos.ts": "0b3263a45da8c9431ffec10834383c10dbf6f6ae01b6937f4bfbc7f30822d341",
+        "utils/planLosCache.ts": "4eb76470f7aef115182f091d3d34ad0cb6cb9fd11a3a718e1e3027e62bd682e5",
+        "utils/losMerge.ts": "ce4c9b0dbabd26f21560dd36c25f08b0bafdba866d8e0cecb17e0f02e1b203e1"
+      }
+    }
+  },
+  "comparisons": {
+    "control": {
+      "summary": {
+        "baseline": {
+          "medianWallMs": 88.42087499999997,
+          "medianCpuMs": 87.2065,
+          "medianProcessPeakRssBytes": 162713600,
+          "medianRssAfterGcBytes": 162713600,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        },
+        "candidate": {
+          "medianWallMs": 66.85775899999999,
+          "medianCpuMs": 65.719,
+          "medianProcessPeakRssBytes": 162328576,
+          "medianRssAfterGcBytes": 162328576,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        }
+      },
+      "measurements": {
+        "baseline": [
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 88.08285000000001,
+                "cpuMs": 87.351
+              },
+              {
+                "wallMs": 88.62089700000001,
+                "cpuMs": 86.591
+              },
+              {
+                "wallMs": 90.95350600000006,
+                "cpuMs": 88.874
+              },
+              {
+                "wallMs": 88.22085299999992,
+                "cpuMs": 87.704
+              }
+            ],
+            "before": {
+              "rss": 161652736,
+              "arrayBuffers": 26290787,
+              "peakRss": 161652736,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 161652736,
+              "arrayBuffers": 26290803,
+              "peakRss": 161652736,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 161652736,
+              "arrayBuffers": 26290803,
+              "peakRss": 161652736,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 89.248357,
+                "cpuMs": 88.44
+              },
+              {
+                "wallMs": 86.92713900000001,
+                "cpuMs": 85.624
+              },
+              {
+                "wallMs": 88.68324099999995,
+                "cpuMs": 87.111
+              },
+              {
+                "wallMs": 88.49666000000002,
+                "cpuMs": 87.302
+              }
+            ],
+            "before": {
+              "rss": 172707840,
+              "arrayBuffers": 26290787,
+              "peakRss": 172707840,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 172707840,
+              "arrayBuffers": 26290803,
+              "peakRss": 172707840,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 172707840,
+              "arrayBuffers": 26290803,
+              "peakRss": 172707840,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 91.01565999999997,
+                "cpuMs": 87.719
+              },
+              {
+                "wallMs": 85.59714000000008,
+                "cpuMs": 84.656
+              },
+              {
+                "wallMs": 88.03424099999995,
+                "cpuMs": 87.205
+              },
+              {
+                "wallMs": 84.81773999999996,
+                "cpuMs": 84.55
+              }
+            ],
+            "before": {
+              "rss": 164089856,
+              "arrayBuffers": 26290787,
+              "peakRss": 164089856,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 164089856,
+              "arrayBuffers": 26290803,
+              "peakRss": 164089856,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 164089856,
+              "arrayBuffers": 26290803,
+              "peakRss": 164089856,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 89.40121899999997,
+                "cpuMs": 88.353
+              },
+              {
+                "wallMs": 90.64680299999998,
+                "cpuMs": 88.829
+              },
+              {
+                "wallMs": 91.14216299999998,
+                "cpuMs": 89.207
+              },
+              {
+                "wallMs": 88.97333400000002,
+                "cpuMs": 87.314
+              }
+            ],
+            "before": {
+              "rss": 160997376,
+              "arrayBuffers": 26290787,
+              "peakRss": 162152448,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 160997376,
+              "arrayBuffers": 26290803,
+              "peakRss": 162152448,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 160997376,
+              "arrayBuffers": 26290803,
+              "peakRss": 162152448,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 88.08085600000004,
+                "cpuMs": 86.776
+              },
+              {
+                "wallMs": 86.69424200000003,
+                "cpuMs": 86.198
+              },
+              {
+                "wallMs": 85.60979299999997,
+                "cpuMs": 85.41
+              },
+              {
+                "wallMs": 84.29857700000002,
+                "cpuMs": 84.163
+              }
+            ],
+            "before": {
+              "rss": 162713600,
+              "arrayBuffers": 26290787,
+              "peakRss": 162713600,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 162713600,
+              "arrayBuffers": 26290803,
+              "peakRss": 162713600,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 162713600,
+              "arrayBuffers": 26290803,
+              "peakRss": 162713600,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          }
+        ],
+        "candidate": [
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 65.72808699999996,
+                "cpuMs": 66.3
+              },
+              {
+                "wallMs": 71.530392,
+                "cpuMs": 67.535
+              },
+              {
+                "wallMs": 65.36822700000005,
+                "cpuMs": 65.138
+              },
+              {
+                "wallMs": 64.51952000000006,
+                "cpuMs": 64.022
+              }
+            ],
+            "before": {
+              "rss": 162131968,
+              "arrayBuffers": 26290787,
+              "peakRss": 162131968,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 162131968,
+              "arrayBuffers": 26290803,
+              "peakRss": 162131968,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 162328576,
+              "arrayBuffers": 26290803,
+              "peakRss": 162328576,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 67.32805199999996,
+                "cpuMs": 67.039
+              },
+              {
+                "wallMs": 67.12057200000004,
+                "cpuMs": 66.196
+              },
+              {
+                "wallMs": 67.22927100000004,
+                "cpuMs": 66.182
+              },
+              {
+                "wallMs": 65.36865799999998,
+                "cpuMs": 64.667
+              }
+            ],
+            "before": {
+              "rss": 161644544,
+              "arrayBuffers": 26290787,
+              "peakRss": 161644544,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 161644544,
+              "arrayBuffers": 26290803,
+              "peakRss": 161644544,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 161841152,
+              "arrayBuffers": 26290803,
+              "peakRss": 161841152,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 68.107121,
+                "cpuMs": 67.31
+              },
+              {
+                "wallMs": 66.78849200000002,
+                "cpuMs": 65.498
+              },
+              {
+                "wallMs": 66.92702599999996,
+                "cpuMs": 65.595
+              },
+              {
+                "wallMs": 64.76792599999999,
+                "cpuMs": 64.421
+              }
+            ],
+            "before": {
+              "rss": 169644032,
+              "arrayBuffers": 26290787,
+              "peakRss": 169644032,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 169644032,
+              "arrayBuffers": 26290803,
+              "peakRss": 169644032,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 169840640,
+              "arrayBuffers": 26290803,
+              "peakRss": 169840640,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 67.94522500000005,
+                "cpuMs": 67.226
+              },
+              {
+                "wallMs": 68.17139000000009,
+                "cpuMs": 67.256
+              },
+              {
+                "wallMs": 70.19076400000006,
+                "cpuMs": 67.559
+              },
+              {
+                "wallMs": 65.22675700000002,
+                "cpuMs": 64.781
+              }
+            ],
+            "before": {
+              "rss": 156446720,
+              "arrayBuffers": 26290787,
+              "peakRss": 159080448,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 156446720,
+              "arrayBuffers": 26290803,
+              "peakRss": 159080448,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 156643328,
+              "arrayBuffers": 26290803,
+              "peakRss": 159080448,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          },
+          {
+            "scenario": "control",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 67.150126,
+                "cpuMs": 67.22
+              },
+              {
+                "wallMs": 63.81528800000001,
+                "cpuMs": 63.635
+              },
+              {
+                "wallMs": 65.17038400000001,
+                "cpuMs": 65.026
+              },
+              {
+                "wallMs": 64.80306999999993,
+                "cpuMs": 64.529
+              }
+            ],
+            "before": {
+              "rss": 169283584,
+              "arrayBuffers": 26290787,
+              "peakRss": 169283584,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 169283584,
+              "arrayBuffers": 26290803,
+              "peakRss": 169283584,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 169283584,
+              "arrayBuffers": 26290803,
+              "peakRss": 169283584,
+              "maskBytes": 0
+            },
+            "digest": "fb521a208266f21405f68ceff33b34cedddd4a47600d0932268e0dc6c3491b7d"
+          }
+        ]
+      },
+      "identicalResults": true
+    },
+    "cold-4": {
+      "summary": {
+        "baseline": {
+          "medianWallMs": 250.47442899999987,
+          "medianCpuMs": 267.359,
+          "medianProcessPeakRssBytes": 168423424,
+          "medianRssAfterGcBytes": 166612992,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        },
+        "candidate": {
+          "medianWallMs": 101.61163999999997,
+          "medianCpuMs": 101.335,
+          "medianProcessPeakRssBytes": 171278336,
+          "medianRssAfterGcBytes": 168919040,
+          "medianArrayBuffersAfterGcBytes": 29571123,
+          "maskBytes": 3280320
+        }
+      },
+      "measurements": {
+        "baseline": [
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 250.47442899999987,
+                "cpuMs": 269.236
+              }
+            ],
+            "before": {
+              "rss": 165040128,
+              "arrayBuffers": 26290787,
+              "peakRss": 165322752,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 166612992,
+              "arrayBuffers": 29571123,
+              "peakRss": 166612992,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 166612992,
+              "arrayBuffers": 26290803,
+              "peakRss": 166612992,
+              "maskBytes": 0
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 254.0733520000001,
+                "cpuMs": 267.359
+              }
+            ],
+            "before": {
+              "rss": 167047168,
+              "arrayBuffers": 26290787,
+              "peakRss": 167047168,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 168423424,
+              "arrayBuffers": 29571123,
+              "peakRss": 168423424,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 168423424,
+              "arrayBuffers": 26290803,
+              "peakRss": 168423424,
+              "maskBytes": 0
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 259.19445700000006,
+                "cpuMs": 272.95
+              }
+            ],
+            "before": {
+              "rss": 162357248,
+              "arrayBuffers": 26290787,
+              "peakRss": 169443328,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 167288832,
+              "arrayBuffers": 29571123,
+              "peakRss": 169443328,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 164143104,
+              "arrayBuffers": 26290803,
+              "peakRss": 169443328,
+              "maskBytes": 0
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 250.03136600000016,
+                "cpuMs": 266.559
+              }
+            ],
+            "before": {
+              "rss": 163778560,
+              "arrayBuffers": 26290787,
+              "peakRss": 168001536,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 165941248,
+              "arrayBuffers": 29571123,
+              "peakRss": 168001536,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 165941248,
+              "arrayBuffers": 26290803,
+              "peakRss": 168001536,
+              "maskBytes": 0
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 244.86821399999997,
+                "cpuMs": 261.808
+              }
+            ],
+            "before": {
+              "rss": 164417536,
+              "arrayBuffers": 26290787,
+              "peakRss": 168620032,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 166776832,
+              "arrayBuffers": 29571123,
+              "peakRss": 168620032,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 166776832,
+              "arrayBuffers": 26290803,
+              "peakRss": 168620032,
+              "maskBytes": 0
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          }
+        ],
+        "candidate": [
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 101.97245299999997,
+                "cpuMs": 101.335
+              }
+            ],
+            "before": {
+              "rss": 172855296,
+              "arrayBuffers": 26290787,
+              "peakRss": 172855296,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 172855296,
+              "arrayBuffers": 29571123,
+              "peakRss": 172855296,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 173051904,
+              "arrayBuffers": 29571123,
+              "peakRss": 173051904,
+              "maskBytes": 3280320
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 109.12056599999994,
+                "cpuMs": 105.864
+              }
+            ],
+            "before": {
+              "rss": 168722432,
+              "arrayBuffers": 26290787,
+              "peakRss": 171278336,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 168919040,
+              "arrayBuffers": 29571123,
+              "peakRss": 171278336,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 168919040,
+              "arrayBuffers": 29571123,
+              "peakRss": 171278336,
+              "maskBytes": 3280320
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 100.20066199999997,
+                "cpuMs": 100.844
+              }
+            ],
+            "before": {
+              "rss": 172318720,
+              "arrayBuffers": 26290787,
+              "peakRss": 172318720,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 172318720,
+              "arrayBuffers": 29571123,
+              "peakRss": 172318720,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 172515328,
+              "arrayBuffers": 29571123,
+              "peakRss": 172515328,
+              "maskBytes": 3280320
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 101.61163999999997,
+                "cpuMs": 101.571
+              }
+            ],
+            "before": {
+              "rss": 160997376,
+              "arrayBuffers": 26290787,
+              "peakRss": 163700736,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 160997376,
+              "arrayBuffers": 29571123,
+              "peakRss": 163700736,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 160997376,
+              "arrayBuffers": 29571123,
+              "peakRss": 163700736,
+              "maskBytes": 3280320
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          },
+          {
+            "scenario": "cold-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 100.322766,
+                "cpuMs": 99.634
+              }
+            ],
+            "before": {
+              "rss": 162578432,
+              "arrayBuffers": 26290787,
+              "peakRss": 162578432,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 162578432,
+              "arrayBuffers": 29571123,
+              "peakRss": 162578432,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 162578432,
+              "arrayBuffers": 29571123,
+              "peakRss": 162578432,
+              "maskBytes": 3280320
+            },
+            "digest": "f1aa9c536b2b6844512471471ea03f1b7d64cda46c8a876de0a43c279aec2969"
+          }
+        ]
+      },
+      "identicalResults": true
+    },
+    "cold-48": {
+      "summary": {
+        "baseline": {
+          "medianWallMs": 1009.8718400000002,
+          "medianCpuMs": 1019.486,
+          "medianProcessPeakRssBytes": 168820736,
+          "medianRssAfterGcBytes": 165826560,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        },
+        "candidate": {
+          "medianWallMs": 305.72754,
+          "medianCpuMs": 305.21,
+          "medianProcessPeakRssBytes": 164282368,
+          "medianRssAfterGcBytes": 164282368,
+          "medianArrayBuffersAfterGcBytes": 29571123,
+          "maskBytes": 3280320
+        }
+      },
+      "measurements": {
+        "baseline": [
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1020.7591819999998,
+                "cpuMs": 1028.231
+              }
+            ],
+            "before": {
+              "rss": 163528704,
+              "arrayBuffers": 26290787,
+              "peakRss": 169082880,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 167186432,
+              "arrayBuffers": 29571123,
+              "peakRss": 169082880,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 164401152,
+              "arrayBuffers": 26290803,
+              "peakRss": 169082880,
+              "maskBytes": 0
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1009.3662009999998,
+                "cpuMs": 1014.247
+              }
+            ],
+            "before": {
+              "rss": 164057088,
+              "arrayBuffers": 26290787,
+              "peakRss": 168263680,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 165826560,
+              "arrayBuffers": 29571123,
+              "peakRss": 168263680,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 165826560,
+              "arrayBuffers": 26290803,
+              "peakRss": 168263680,
+              "maskBytes": 0
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1041.871497,
+                "cpuMs": 1037.399
+              }
+            ],
+            "before": {
+              "rss": 161824768,
+              "arrayBuffers": 26290787,
+              "peakRss": 168804352,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 166965248,
+              "arrayBuffers": 29571123,
+              "peakRss": 168804352,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 163889152,
+              "arrayBuffers": 26290803,
+              "peakRss": 168804352,
+              "maskBytes": 0
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1009.8718400000002,
+                "cpuMs": 1019.486
+              }
+            ],
+            "before": {
+              "rss": 164667392,
+              "arrayBuffers": 26290787,
+              "peakRss": 168820736,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 167026688,
+              "arrayBuffers": 29571123,
+              "peakRss": 168820736,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 167026688,
+              "arrayBuffers": 26290803,
+              "peakRss": 168820736,
+              "maskBytes": 0
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1007.1536140000003,
+                "cpuMs": 1019.098
+              }
+            ],
+            "before": {
+              "rss": 173744128,
+              "arrayBuffers": 26290787,
+              "peakRss": 177807360,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 174727168,
+              "arrayBuffers": 29571123,
+              "peakRss": 177807360,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 174727168,
+              "arrayBuffers": 26290803,
+              "peakRss": 177807360,
+              "maskBytes": 0
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          }
+        ],
+        "candidate": [
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 305.748607,
+                "cpuMs": 306.128
+              }
+            ],
+            "before": {
+              "rss": 158388224,
+              "arrayBuffers": 26290787,
+              "peakRss": 161468416,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 158781440,
+              "arrayBuffers": 29571123,
+              "peakRss": 161468416,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 158781440,
+              "arrayBuffers": 29571123,
+              "peakRss": 161468416,
+              "maskBytes": 3280320
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 302.80032900000003,
+                "cpuMs": 304.393
+              }
+            ],
+            "before": {
+              "rss": 164282368,
+              "arrayBuffers": 26290787,
+              "peakRss": 164282368,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 164282368,
+              "arrayBuffers": 29571123,
+              "peakRss": 164282368,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 164282368,
+              "arrayBuffers": 29571123,
+              "peakRss": 164282368,
+              "maskBytes": 3280320
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 298.05266800000004,
+                "cpuMs": 302.072
+              }
+            ],
+            "before": {
+              "rss": 170176512,
+              "arrayBuffers": 26290787,
+              "peakRss": 170934272,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 170766336,
+              "arrayBuffers": 29571123,
+              "peakRss": 170934272,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 170962944,
+              "arrayBuffers": 29571123,
+              "peakRss": 170962944,
+              "maskBytes": 3280320
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 307.001436,
+                "cpuMs": 305.21
+              }
+            ],
+            "before": {
+              "rss": 173436928,
+              "arrayBuffers": 26290787,
+              "peakRss": 173645824,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 173436928,
+              "arrayBuffers": 29571123,
+              "peakRss": 173645824,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 173633536,
+              "arrayBuffers": 29571123,
+              "peakRss": 173645824,
+              "maskBytes": 3280320
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          },
+          {
+            "scenario": "cold-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 305.72754,
+                "cpuMs": 307.713
+              }
+            ],
+            "before": {
+              "rss": 162934784,
+              "arrayBuffers": 26290787,
+              "peakRss": 163319808,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 163328000,
+              "arrayBuffers": 29571123,
+              "peakRss": 163328000,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 163524608,
+              "arrayBuffers": 29571123,
+              "peakRss": 163524608,
+              "maskBytes": 3280320
+            },
+            "digest": "5521e235c647f7f50b3422873e450218aab287c395a906cf84dc72c2ee3ace6c"
+          }
+        ]
+      },
+      "identicalResults": true
+    },
+    "warm-4": {
+      "summary": {
+        "baseline": {
+          "medianWallMs": 239.60176449999994,
+          "medianCpuMs": 237.02999999999997,
+          "medianProcessPeakRssBytes": 168701952,
+          "medianRssAfterGcBytes": 167006208,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        },
+        "candidate": {
+          "medianWallMs": 90.93590950000004,
+          "medianCpuMs": 90.13550000000001,
+          "medianProcessPeakRssBytes": 162861056,
+          "medianRssAfterGcBytes": 161853440,
+          "medianArrayBuffersAfterGcBytes": 29571123,
+          "maskBytes": 3280320
+        }
+      },
+      "measurements": {
+        "baseline": [
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 253.29799000000003,
+                "cpuMs": 269.131
+              },
+              {
+                "wallMs": 237.20531600000004,
+                "cpuMs": 235.378
+              },
+              {
+                "wallMs": 243.83135300000004,
+                "cpuMs": 238.682
+              },
+              {
+                "wallMs": 238.650758,
+                "cpuMs": 234.358
+              }
+            ],
+            "before": {
+              "rss": 163741696,
+              "arrayBuffers": 26290787,
+              "peakRss": 167854080,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 165904384,
+              "arrayBuffers": 29571123,
+              "peakRss": 167854080,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 165904384,
+              "arrayBuffers": 26290803,
+              "peakRss": 167854080,
+              "maskBytes": 0
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 242.36088199999995,
+                "cpuMs": 260.19
+              },
+              {
+                "wallMs": 234.04058400000008,
+                "cpuMs": 232.689
+              },
+              {
+                "wallMs": 235.0725829999999,
+                "cpuMs": 234.455
+              },
+              {
+                "wallMs": 234.93708199999992,
+                "cpuMs": 232.816
+              }
+            ],
+            "before": {
+              "rss": 173264896,
+              "arrayBuffers": 26290787,
+              "peakRss": 177106944,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 175230976,
+              "arrayBuffers": 29571123,
+              "peakRss": 177106944,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 175230976,
+              "arrayBuffers": 26290803,
+              "peakRss": 177106944,
+              "maskBytes": 0
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 252.19297900000004,
+                "cpuMs": 267.395
+              },
+              {
+                "wallMs": 235.191548,
+                "cpuMs": 234.154
+              },
+              {
+                "wallMs": 235.50189999999998,
+                "cpuMs": 234.37
+              },
+              {
+                "wallMs": 234.33823299999995,
+                "cpuMs": 233.153
+              }
+            ],
+            "before": {
+              "rss": 164646912,
+              "arrayBuffers": 26290787,
+              "peakRss": 168701952,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 167006208,
+              "arrayBuffers": 29571123,
+              "peakRss": 168701952,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 167006208,
+              "arrayBuffers": 26290803,
+              "peakRss": 168701952,
+              "maskBytes": 0
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 250.26156000000003,
+                "cpuMs": 265.488
+              },
+              {
+                "wallMs": 239.3803019999998,
+                "cpuMs": 236.085
+              },
+              {
+                "wallMs": 250.9298080000001,
+                "cpuMs": 245.974
+              },
+              {
+                "wallMs": 257.211331,
+                "cpuMs": 249.356
+              }
+            ],
+            "before": {
+              "rss": 174501888,
+              "arrayBuffers": 26290787,
+              "peakRss": 178647040,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 175091712,
+              "arrayBuffers": 29571123,
+              "peakRss": 178647040,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 175091712,
+              "arrayBuffers": 26290803,
+              "peakRss": 178647040,
+              "maskBytes": 0
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 245.22457500000007,
+                "cpuMs": 265.433
+              },
+              {
+                "wallMs": 237.32638399999996,
+                "cpuMs": 237
+              },
+              {
+                "wallMs": 241.87714499999993,
+                "cpuMs": 240.498
+              },
+              {
+                "wallMs": 234.4808210000001,
+                "cpuMs": 235.273
+              }
+            ],
+            "before": {
+              "rss": 160362496,
+              "arrayBuffers": 26290787,
+              "peakRss": 167170048,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 165765120,
+              "arrayBuffers": 29571123,
+              "peakRss": 167170048,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 162615296,
+              "arrayBuffers": 26290803,
+              "peakRss": 167170048,
+              "maskBytes": 0
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          }
+        ],
+        "candidate": [
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 98.92825699999997,
+                "cpuMs": 95.468
+              },
+              {
+                "wallMs": 95.98317399999996,
+                "cpuMs": 93.716
+              },
+              {
+                "wallMs": 99.41410900000005,
+                "cpuMs": 97.347
+              },
+              {
+                "wallMs": 91.16216999999995,
+                "cpuMs": 90.564
+              }
+            ],
+            "before": {
+              "rss": 162738176,
+              "arrayBuffers": 29571107,
+              "peakRss": 162738176,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 162738176,
+              "arrayBuffers": 29571123,
+              "peakRss": 162738176,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 162934784,
+              "arrayBuffers": 29571123,
+              "peakRss": 162934784,
+              "maskBytes": 3280320
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 89.15042899999992,
+                "cpuMs": 89.952
+              },
+              {
+                "wallMs": 88.15868,
+                "cpuMs": 87.979
+              },
+              {
+                "wallMs": 91.84184700000003,
+                "cpuMs": 90.524
+              },
+              {
+                "wallMs": 90.67752999999993,
+                "cpuMs": 89.214
+              }
+            ],
+            "before": {
+              "rss": 161460224,
+              "arrayBuffers": 29571107,
+              "peakRss": 161460224,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 161460224,
+              "arrayBuffers": 29571123,
+              "peakRss": 161460224,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 161853440,
+              "arrayBuffers": 29571123,
+              "peakRss": 161853440,
+              "maskBytes": 3280320
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 92.026163,
+                "cpuMs": 91.618
+              },
+              {
+                "wallMs": 89.84565600000008,
+                "cpuMs": 88.463
+              },
+              {
+                "wallMs": 93.05312399999991,
+                "cpuMs": 91.517
+              },
+              {
+                "wallMs": 89.66387900000007,
+                "cpuMs": 88.916
+              }
+            ],
+            "before": {
+              "rss": 160247808,
+              "arrayBuffers": 29571107,
+              "peakRss": 162861056,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 160247808,
+              "arrayBuffers": 29571123,
+              "peakRss": 162861056,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 160444416,
+              "arrayBuffers": 29571123,
+              "peakRss": 162861056,
+              "maskBytes": 3280320
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 92.47968700000001,
+                "cpuMs": 91.083
+              },
+              {
+                "wallMs": 88.96706600000005,
+                "cpuMs": 88.771
+              },
+              {
+                "wallMs": 89.56782299999998,
+                "cpuMs": 89.188
+              },
+              {
+                "wallMs": 99.525126,
+                "cpuMs": 94.665
+              }
+            ],
+            "before": {
+              "rss": 161640448,
+              "arrayBuffers": 29571107,
+              "peakRss": 161640448,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 161640448,
+              "arrayBuffers": 29571123,
+              "peakRss": 161640448,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 161640448,
+              "arrayBuffers": 29571123,
+              "peakRss": 161640448,
+              "maskBytes": 3280320
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          },
+          {
+            "scenario": "warm-4",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 90.97431699999999,
+                "cpuMs": 91.509
+              },
+              {
+                "wallMs": 89.28922399999999,
+                "cpuMs": 88.867
+              },
+              {
+                "wallMs": 88.78731900000002,
+                "cpuMs": 88.532
+              },
+              {
+                "wallMs": 89.27813300000003,
+                "cpuMs": 88.261
+              }
+            ],
+            "before": {
+              "rss": 162242560,
+              "arrayBuffers": 29571107,
+              "peakRss": 164925440,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 162439168,
+              "arrayBuffers": 29571123,
+              "peakRss": 164925440,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 162439168,
+              "arrayBuffers": 29571123,
+              "peakRss": 164925440,
+              "maskBytes": 3280320
+            },
+            "digest": "3c11e561d0c284737d53d507b9f8c72c15ddce52b551bf17be170bbebe23c9cb"
+          }
+        ]
+      },
+      "identicalResults": true
+    },
+    "warm-48": {
+      "summary": {
+        "baseline": {
+          "medianWallMs": 994.9437995000001,
+          "medianCpuMs": 987.475,
+          "medianProcessPeakRssBytes": 172609536,
+          "medianRssAfterGcBytes": 168898560,
+          "medianArrayBuffersAfterGcBytes": 26290803,
+          "maskBytes": 0
+        },
+        "candidate": {
+          "medianWallMs": 96.0323105,
+          "medianCpuMs": 94.241,
+          "medianProcessPeakRssBytes": 165605376,
+          "medianRssAfterGcBytes": 165605376,
+          "medianArrayBuffersAfterGcBytes": 29571123,
+          "maskBytes": 3280320
+        }
+      },
+      "measurements": {
+        "baseline": [
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1014.153691,
+                "cpuMs": 1014.067
+              },
+              {
+                "wallMs": 1009.887459,
+                "cpuMs": 990.621
+              },
+              {
+                "wallMs": 1027.36434,
+                "cpuMs": 1000.181
+              },
+              {
+                "wallMs": 992.2807399999992,
+                "cpuMs": 982.392
+              }
+            ],
+            "before": {
+              "rss": 166060032,
+              "arrayBuffers": 26290787,
+              "peakRss": 166060032,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 166649856,
+              "arrayBuffers": 29571123,
+              "peakRss": 166649856,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 166649856,
+              "arrayBuffers": 26290803,
+              "peakRss": 166649856,
+              "maskBytes": 0
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1006.8755160000001,
+                "cpuMs": 1013.984
+              },
+              {
+                "wallMs": 1002.9092279999995,
+                "cpuMs": 990.518
+              },
+              {
+                "wallMs": 989.7659649999996,
+                "cpuMs": 984.432
+              },
+              {
+                "wallMs": 993.7169709999998,
+                "cpuMs": 983.19
+              }
+            ],
+            "before": {
+              "rss": 168505344,
+              "arrayBuffers": 26290787,
+              "peakRss": 172609536,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 168898560,
+              "arrayBuffers": 29571123,
+              "peakRss": 172609536,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 168898560,
+              "arrayBuffers": 26290803,
+              "peakRss": 172609536,
+              "maskBytes": 0
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1009.0097180000002,
+                "cpuMs": 1015.39
+              },
+              {
+                "wallMs": 997.4227140000003,
+                "cpuMs": 986.485
+              },
+              {
+                "wallMs": 991.3071879999998,
+                "cpuMs": 980.827
+              },
+              {
+                "wallMs": 992.1342290000002,
+                "cpuMs": 981.361
+              }
+            ],
+            "before": {
+              "rss": 166420480,
+              "arrayBuffers": 26290787,
+              "peakRss": 170500096,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 169172992,
+              "arrayBuffers": 29571123,
+              "peakRss": 170500096,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 169172992,
+              "arrayBuffers": 26290803,
+              "peakRss": 170500096,
+              "maskBytes": 0
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1008.1837740000001,
+                "cpuMs": 1016.614
+              },
+              {
+                "wallMs": 993.3677030000003,
+                "cpuMs": 989.291
+              },
+              {
+                "wallMs": 996.5198959999998,
+                "cpuMs": 987.02
+              },
+              {
+                "wallMs": 986.0217590000002,
+                "cpuMs": 980.067
+              }
+            ],
+            "before": {
+              "rss": 169447424,
+              "arrayBuffers": 26290787,
+              "peakRss": 173690880,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 167354368,
+              "arrayBuffers": 29571123,
+              "peakRss": 173690880,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 167354368,
+              "arrayBuffers": 26290803,
+              "peakRss": 173690880,
+              "maskBytes": 0
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 1002.982939,
+                "cpuMs": 1011.654
+              },
+              {
+                "wallMs": 992.847651,
+                "cpuMs": 984.96
+              },
+              {
+                "wallMs": 992.2598149999994,
+                "cpuMs": 986.016
+              },
+              {
+                "wallMs": 987.079984,
+                "cpuMs": 980.348
+              }
+            ],
+            "before": {
+              "rss": 174432256,
+              "arrayBuffers": 26290787,
+              "peakRss": 178585600,
+              "maskBytes": 0
+            },
+            "after": {
+              "rss": 175022080,
+              "arrayBuffers": 29571123,
+              "peakRss": 178585600,
+              "maskBytes": 0
+            },
+            "afterGc": {
+              "rss": 175022080,
+              "arrayBuffers": 26290803,
+              "peakRss": 178585600,
+              "maskBytes": 0
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          }
+        ],
+        "candidate": [
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 96.73682500000007,
+                "cpuMs": 96.847
+              },
+              {
+                "wallMs": 97.17201599999999,
+                "cpuMs": 95.384
+              },
+              {
+                "wallMs": 96.70770099999993,
+                "cpuMs": 95.464
+              },
+              {
+                "wallMs": 94.27700300000004,
+                "cpuMs": 93.224
+              }
+            ],
+            "before": {
+              "rss": 166805504,
+              "arrayBuffers": 29571107,
+              "peakRss": 170434560,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 166805504,
+              "arrayBuffers": 29571123,
+              "peakRss": 170434560,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 166805504,
+              "arrayBuffers": 29571123,
+              "peakRss": 170434560,
+              "maskBytes": 3280320
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 98.07557900000006,
+                "cpuMs": 97.74
+              },
+              {
+                "wallMs": 95.68553699999995,
+                "cpuMs": 94.041
+              },
+              {
+                "wallMs": 96.37908400000003,
+                "cpuMs": 94.441
+              },
+              {
+                "wallMs": 93.96380599999998,
+                "cpuMs": 93.04
+              }
+            ],
+            "before": {
+              "rss": 165605376,
+              "arrayBuffers": 29571107,
+              "peakRss": 165605376,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 165605376,
+              "arrayBuffers": 29571123,
+              "peakRss": 165605376,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 165605376,
+              "arrayBuffers": 29571123,
+              "peakRss": 165605376,
+              "maskBytes": 3280320
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 96.62848699999995,
+                "cpuMs": 96.509
+              },
+              {
+                "wallMs": 96.34867199999997,
+                "cpuMs": 94.318
+              },
+              {
+                "wallMs": 96.02995399999998,
+                "cpuMs": 93.91
+              },
+              {
+                "wallMs": 96.1197289999999,
+                "cpuMs": 93.877
+              }
+            ],
+            "before": {
+              "rss": 165658624,
+              "arrayBuffers": 29571107,
+              "peakRss": 165658624,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 165658624,
+              "arrayBuffers": 29571123,
+              "peakRss": 165658624,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 165658624,
+              "arrayBuffers": 29571123,
+              "peakRss": 165658624,
+              "maskBytes": 3280320
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 94.49430399999994,
+                "cpuMs": 95.757
+              },
+              {
+                "wallMs": 94.17731099999992,
+                "cpuMs": 93.749
+              },
+              {
+                "wallMs": 93.38405999999998,
+                "cpuMs": 93.094
+              },
+              {
+                "wallMs": 92.95323600000006,
+                "cpuMs": 92.478
+              }
+            ],
+            "before": {
+              "rss": 163000320,
+              "arrayBuffers": 29571107,
+              "peakRss": 163000320,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 163000320,
+              "arrayBuffers": 29571123,
+              "peakRss": 163000320,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 163196928,
+              "arrayBuffers": 29571123,
+              "peakRss": 163196928,
+              "maskBytes": 3280320
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          },
+          {
+            "scenario": "warm-48",
+            "rows": 536,
+            "cols": 680,
+            "resolution": 2,
+            "periodCount": 9,
+            "radarCount": 2,
+            "retainedLosBytes": 26273992,
+            "samples": [
+              {
+                "wallMs": 97.10881500000005,
+                "cpuMs": 98.107
+              },
+              {
+                "wallMs": 93.69321500000001,
+                "cpuMs": 93.442
+              },
+              {
+                "wallMs": 95.40707099999997,
+                "cpuMs": 94.992
+              },
+              {
+                "wallMs": 95.27938599999993,
+                "cpuMs": 94.739
+              }
+            ],
+            "before": {
+              "rss": 160526336,
+              "arrayBuffers": 29571107,
+              "peakRss": 160526336,
+              "maskBytes": 3280320
+            },
+            "after": {
+              "rss": 160722944,
+              "arrayBuffers": 29571123,
+              "peakRss": 160722944,
+              "maskBytes": 3280320
+            },
+            "afterGc": {
+              "rss": 160919552,
+              "arrayBuffers": 29571123,
+              "peakRss": 160919552,
+              "maskBytes": 3280320
+            },
+            "digest": "1e4b8801012de8b9293fc9e6f35233fd67e3a14c92170bae6ffff7db984d3189"
+          }
+        ]
+      },
+      "identicalResults": true
+    }
+  }
+}

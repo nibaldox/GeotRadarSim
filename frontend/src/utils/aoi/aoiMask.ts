@@ -9,7 +9,7 @@
  */
 
 import { AoiError, pointInAoiPolygon, validateAoiPolygon } from "./aoiPolygon";
-import type { AoiPolygon } from "./aoiPolygon";
+import type { AoiPolygon, ValidatedAoiPolygon } from "./aoiPolygon";
 
 /** Structural DEM view (compatible with `OptimizerGrid` and the terrain store data). */
 export interface AoiGrid {
@@ -18,7 +18,7 @@ export interface AoiGrid {
   readonly resolution: number;
 }
 
-function gridShape(source: AoiGrid): [number, number] {
+export function aoiGridShape(source: AoiGrid): [number, number] {
   const { grid, bounds, resolution } = source;
   if (!Array.isArray(grid) || grid.length === 0 || !Array.isArray(grid[0]) || grid[0].length === 0) {
     throw new AoiError("AOI_GRID_INVALID", "AOI grid must be a non-empty row-major grid");
@@ -45,11 +45,17 @@ function gridShape(source: AoiGrid): [number, number] {
  */
 export function aoiMaskForGrid(source: AoiGrid, polygon: AoiPolygon): Uint8Array {
   const validated = validateAoiPolygon(polygon);
-  const [rows, cols] = gridShape(source);
+  return rasterizeAoi(source, validated, aoiGridShape(source), false);
+}
+
+/** Mask of geometric membership. With includeNoData, consumers must exclude missing nodes. */
+export function rasterizeAoi(
+  source: AoiGrid, polygon: ValidatedAoiPolygon, [rows, cols]: [number, number], includeNoData: boolean,
+): Uint8Array {
   const { grid, bounds, resolution } = source;
   const maxX = bounds.min_x + (cols - 1) * resolution;
   const maxY = bounds.min_y + (rows - 1) * resolution;
-  const { bbox } = validated;
+  const { bbox } = polygon;
   if (bbox.max_x < bounds.min_x || bbox.min_x > maxX || bbox.max_y < bounds.min_y || bbox.min_y > maxY) {
     throw new AoiError("AOI_OUTSIDE_TERRAIN", "AOI does not overlap the terrain extent");
   }
@@ -65,9 +71,9 @@ export function aoiMaskForGrid(source: AoiGrid, polygon: AoiPolygon): Uint8Array
     const y = bounds.min_y + r * resolution;
     const row = grid[r]!;
     for (let c = c0; c <= c1; c++) {
-      if (!Number.isFinite(row[c]!)) continue;
+      if (!includeNoData && !Number.isFinite(row[c]!)) continue;
       const x = bounds.min_x + c * resolution;
-      if (pointInAoiPolygon(validated, x, y)) {
+      if (pointInAoiPolygon(polygon, x, y)) {
         mask[r * cols + c] = 1;
         count++;
       }

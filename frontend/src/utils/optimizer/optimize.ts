@@ -53,6 +53,8 @@ import type {
   Candidate,
   CandidateSet,
   LosCellOutput,
+  LosRequest,
+  OptimizerAoiMask,
   LosScorer,
   LosSubject,
   OptimizerGrid,
@@ -200,7 +202,18 @@ function validateExcludedNodes(mask: unknown, rows: number, cols: number): Uint8
   return mask;
 }
 
-export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizationResult {
+/** The scorer may run out of order. Final selection always uses the original fixed/candidate order. */
+export interface CoarsePass {
+  readonly grid: CoarseGrid;
+  readonly requests: readonly LosRequest[];
+  readonly aoi?: OptimizerAoiMask;
+  cancelled(): CoarseOptimizationResult;
+  finish(scores: readonly CoverageScore[], scoreAoi?: OptimizerAoiMask): CoarseOptimizationResult;
+}
+
+export function prepareCoarse(
+  input: Omit<CoarseOptimizationInput, "los" | "isCancelled" | "onProgress">,
+): CoarsePass | CoarseOptimizationResult {
   const objective = input.objective ?? DEFAULT_OPTIMIZER_OBJECTIVE;
   const heightAboveGroundM = input.heightAboveGroundM ?? DEFAULT_HEIGHT_ABOVE_GROUND_M;
   const minSeparationM = input.minSeparationM ?? DEFAULT_MIN_SEPARATION_M;
@@ -209,7 +222,6 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
     fixed: input.fixed,
   });
   const [rows, cols] = validateOptimizerGrid(input.source, "Optimizer DEM");
-  if (typeof input.los !== "function") throw new TypeError("An LOS scorer must be injected");
   const excluded = input.excludedNodes === undefined ? null : validateExcludedNodes(input.excludedNodes, rows, cols);
   const fixed = input.fixed ?? [];
   for (const position of fixed) {
@@ -355,67 +367,73 @@ export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizati
   if (candidates.length === 0) {
     return { ...base, status: "NO_CANDIDATES", candidateValues: [], fixedValues: [], greedy: null, ...aoiResult(null, []) };
   }
-  const scoreAoi = coarseAoiMask ? { mask: coarseAoiMask } : undefined;
-
-  const total = fixed.length + candidates.length;
-  let done = 0;
-  let bestValue: number | null = null;
-  const evaluate = (subject: LosSubject, position: RadarPosition, azimuthCenterDeg?: number): CoverageScore | null => {
-    if (input.isCancelled?.()) return null;
-    const output = input.los(azimuthCenterDeg === undefined
-      ? { subject, position, grid: coarse }
-      : { subject, position, grid: coarse, azimuthCenterDeg });
-    checkOutputSize(output, coarse, subject);
-    const score = scoreLosOutput(output, objective, input.policy, scoreAoi);
-    done++;
-    if (subject.kind === "candidate" && (bestValue === null || score.value > bestValue)) bestValue = score.value;
-    input.onProgress?.({ phase: "coarse_los", done, total, bestValue });
-    return score;
-  };
-  const cancelled = (): CoarseOptimizationResult =>
-    ({ ...base, status: "CANCELLED", candidateValues: [], fixedValues: [], greedy: null, ...aoiResult(null, []) });
-
-  const fixedInputs: GreedyCandidateInput[] = [];
-  for (let index = 0; index < fixed.length; index++) {
-    const position = fixed[index]!;
-    const score = evaluate({ kind: "fixed", index }, { x: position.x, y: position.y, z: position.z });
-    if (!score) return cancelled();
-    fixedInputs.push({ score, x: position.x, y: position.y });
+  const requests: LosRequest[] = fixed.map(({ x, y, z }, index) => ({
+    subject: { kind: "fixed", index }, position: { x, y, z }, grid: coarse,
+  }));
+  for (const { index, x, y } of candidates) {
+    requests.push({
+      subject: { kind: "candidate", index },
+      position: { x, y, z: coarsePositions[index]!.z },
+      grid: coarse,
+      ...(aoiBase === null ? {} : { azimuthCenterDeg: orientations[index]!.az_center_deg }),
+    });
   }
-  const candidateInputs: GreedyCandidateInput[] = [];
-  for (const candidate of candidates) {
-    const z = coarsePositions[candidate.index]!.z;
-    const score = evaluate({ kind: "candidate", index: candidate.index }, { x: candidate.x, y: candidate.y, z },
-      aoiBase === null ? undefined : orientations[candidate.index]!.az_center_deg);
-    if (!score) return cancelled();
-    candidateInputs.push({ score, x: candidate.x, y: candidate.y });
-  }
-
-  const greedy = greedySelect(candidateInputs, {
-    k: input.k,
-    objective,
-    policy: input.policy,
-    minSeparationM,
-    fixed: fixedInputs,
-    shortlistPerStep: input.shortlistPerStep,
-    ...(scoreAoi ? { aoi: scoreAoi } : {}),
-  });
-  const coarseCells = aoiBase?.coarseCellCount ?? 0;
-  // R14 WP14-1: with an AOI, a best first-step gain ≤ 0 is not a result to show.
-  const noCoverage = aoiBase !== null && greedy.steps.length === 0 && greedy.stopReason === "NO_IMPROVEMENT";
-  if (noCoverage) {
-    const anySees = candidateInputs.some((entry) => entry.score.value > 0);
-    aoiBase = { ...aoiBase!, message: anySees && fixedInputs.length > 0 ? NO_COVERAGE_WITH_FIXED_MESSAGE : NO_COVERAGE_MESSAGE };
-  }
+  const aoi = coarseAoiMask ? { mask: coarseAoiMask } : undefined;
   return {
-    ...base,
-    status: noCoverage ? "NO_COVERAGE" : "OK",
-    candidateValues: candidateInputs.map((entry) => entry.score.value),
-    fixedValues: fixedInputs.map((entry) => entry.score.value),
-    greedy,
-    ...aoiResult(
-      candidateInputs.map((entry) => aoiPercent(entry.score.value, coarseCells)),
-      fixedInputs.map((entry) => aoiPercent(entry.score.value, coarseCells)),
-    ),
+    grid: coarse, requests, aoi,
+    cancelled: () => ({ ...base, status: "CANCELLED", candidateValues: [], fixedValues: [], greedy: null, ...aoiResult(null, []) }),
+    finish: (scores, scoreAoi = aoi) => {
+      if (scores.length !== requests.length) throw new RangeError("Missing coarse scores");
+      const entries: GreedyCandidateInput[] = requests.map(({ position: { x, y } }, i) => ({ x, y, score: scores[i]! }));
+      const fixedInputs = entries.slice(0, fixed.length);
+      const candidateInputs = entries.slice(fixed.length);
+      const greedy = greedySelect(candidateInputs, {
+        k: input.k,
+        objective,
+        policy: input.policy,
+        minSeparationM,
+        fixed: fixedInputs,
+        shortlistPerStep: input.shortlistPerStep,
+        ...(scoreAoi ? { aoi: scoreAoi } : {}),
+      });
+      const coarseCells = aoiBase?.coarseCellCount ?? 0;
+      // R14 WP14-1: with an AOI, a best first-step gain ≤ 0 is not a result to show.
+      const noCoverage = aoiBase !== null && greedy.steps.length === 0 && greedy.stopReason === "NO_IMPROVEMENT";
+      if (noCoverage) {
+        const anySees = candidateInputs.some((entry) => entry.score.value > 0);
+        aoiBase = { ...aoiBase!, message: anySees && fixedInputs.length > 0 ? NO_COVERAGE_WITH_FIXED_MESSAGE : NO_COVERAGE_MESSAGE };
+      }
+      return {
+        ...base,
+        status: noCoverage ? "NO_COVERAGE" : "OK",
+        candidateValues: candidateInputs.map((entry) => entry.score.value),
+        fixedValues: fixedInputs.map((entry) => entry.score.value),
+        greedy,
+        ...aoiResult(
+          candidateInputs.map((entry) => aoiPercent(entry.score.value, coarseCells)),
+          fixedInputs.map((entry) => aoiPercent(entry.score.value, coarseCells)),
+        ),
+      };
+    },
   };
+}
+
+/** Synchronous reference path with a full-grid scorer. */
+export function optimizeCoarse(input: CoarseOptimizationInput): CoarseOptimizationResult {
+  if (typeof input.los !== "function") throw new TypeError("An LOS scorer must be injected");
+  const pass = prepareCoarse(input);
+  if (!("requests" in pass)) return pass;
+  const objective = input.objective ?? DEFAULT_OPTIMIZER_OBJECTIVE;
+  const scores: CoverageScore[] = [];
+  let bestValue: number | null = null;
+  for (const request of pass.requests) {
+    if (input.isCancelled?.()) return pass.cancelled();
+    const output = input.los(request);
+    checkOutputSize(output, pass.grid, request.subject);
+    const score = scoreLosOutput(output, objective, input.policy, pass.aoi);
+    scores.push(score);
+    if (request.subject.kind === "candidate" && (bestValue === null || score.value > bestValue)) bestValue = score.value;
+    input.onProgress?.({ phase: "coarse_los", done: scores.length, total: pass.requests.length, bestValue });
+  }
+  return pass.finish(scores);
 }

@@ -5,11 +5,10 @@ import type {
 } from "../types/plan";
 import type { LOSResponse } from "../types/api";
 import { sampleTerrainAtCoordinates } from "./terrainSample";
-import { computeQualitySummary } from "./qualityMetrics";
+import { computeQualitySummaryAndArea } from "./qualityMetrics";
 import type { QualityMetric, QualityPolicy } from "./qualityMetrics";
-import { aoiMaskForGrid } from "./aoi/aoiMask";
-import { AoiError, validateAoiPolygon } from "./aoi/aoiPolygon";
-import { computeAoiCoverage } from "./aoi/aoiCoverage";
+import { validateAoiPolygon } from "./aoi/aoiPolygon";
+import { planAreaCache } from "./planAreaCache";
 import { mergeResults } from "./losMerge";
 import { restoreLos, type StoredLos } from "./planLosCache";
 import { validateTerrainGridDimensions, validateTerrainResolution } from "./terrainLimits";
@@ -186,36 +185,32 @@ function finite(value: number | null | undefined): number | null {
 export function planCoverage(
   stored: StoredLos, terrain: PlanPeriodTerrain, policy: QualityPolicy, metric: QualityMetric, area: PlanArea | null,
 ): PlanCoverage {
+  return planCoverageWithMask(stored, terrain, policy, metric, () => area && planAreaCache.footprint(terrain, area));
+}
+
+function planCoverageWithMask(
+  stored: StoredLos, terrain: PlanPeriodTerrain, policy: QualityPolicy, metric: QualityMetric,
+  getMask: () => Uint8Array | null,
+): PlanCoverage {
   checkTerrain(terrain);
-  // El área usa acceso por celda. Para el total basta recorrer los pares de índices visibles.
-  const packed = !area && "indices" in stored ? stored : null;
-  const los = packed ? packed.base : restoreLos(stored);
+  const packed = "indices" in stored;
+  const los = packed ? stored.base : stored;
   const { rows, cols, resolution } = terrain.ref;
   if (los.grid_rows !== rows || los.grid_cols !== cols || los.resolution !== resolution ||
       !(los.cell_states instanceof Uint8Array) || los.cell_states.length !== rows * cols) {
     throw new RangeError("El resultado LOS no corresponde al terreno del período.");
   }
   const snapshot = { terrainKey: terrain.key, analysisId: null, sourceAnalysisIds: [], generation: 0, radars: [] };
-  const ctx = { metric, terrainGrid: terrain.grid, terrainResolution: resolution, terrainKey: terrain.key, snapshot };
-  const summary = computeQualitySummary({
-    ...ctx, policy, losResult: los, visibleMetricPairs: packed ? new Float32Array(packed.indices.buffer) : undefined,
-  });
-  let areaUsefulPct: number | null = null;
-  if (area) {
-    try {
-      const mask = aoiMaskForGrid({ grid: terrain.grid, bounds: terrain.ref.bounds, resolution },
-        { vertices: area.vertices });
-      areaUsefulPct = finite(computeAoiCoverage(los, mask, policy, ctx)?.usefulPct);
-    } catch (error) {
-      if (!(error instanceof AoiError) ||
-          (error.code !== "AOI_NO_VALID_CELLS" && error.code !== "AOI_OUTSIDE_TERRAIN")) {
-        throw error;
-      }
-    }
-  }
+  const mask = getMask();
+  const totals = computeQualitySummaryAndArea({
+    metric, terrainGrid: terrain.grid, terrainResolution: resolution, terrainKey: terrain.key, snapshot,
+    policy, losResult: los, visibleMetricPairs: packed
+      ? new Float32Array(stored.indices.buffer, stored.indices.byteOffset, stored.indices.length)
+      : undefined,
+  }, mask && (metric === "INCIDENCE" || metric === "PROJECTION") ? { mask, footprint: true } : undefined);
   return {
-    visiblePct: finite(los.coverage_pct), usefulPct: finite(summary?.usefulCoveragePct),
-    usefulAreaM2: finite(summary?.usefulAreaM2), areaUsefulPct,
+    visiblePct: finite(los.coverage_pct), usefulPct: finite(totals?.summary.usefulCoveragePct),
+    usefulAreaM2: finite(totals?.summary.usefulAreaM2), areaUsefulPct: finite(totals?.area?.usefulCoveragePct),
   };
 }
 
@@ -249,6 +244,9 @@ export function planPeriodResult(
   if (index < 0 || !terrain) throw new RangeError("Falta el terreno del período.");
   checkTerrain(terrain);
   const period = plan.periods[index]!;
+  const area = period.areas[0];
+  let mask: Uint8Array | null | undefined;
+  const getMask = () => mask === undefined ? (mask = area ? planAreaCache.footprint(terrain, area) : null) : mask;
   const operational: { number: number; result: StoredLos }[] = [];
   let operationalCount = 0;
   const radars = plan.radars.map((radar, i) => {
@@ -261,14 +259,14 @@ export function planPeriodResult(
       const response = los.get(radar.id);
       if (response) {
         operational.push({ number: radar.number, result: response });
-        coverage = planCoverage(response, terrain, policy, metric, period.areas[0] ?? null);
+        coverage = planCoverageWithMask(response, terrain, policy, metric, getMask);
       }
     }
     return Object.freeze({ radarId: radar.id, periodId, ...geometry, coverage: coverage && Object.freeze(coverage) });
   });
   const unionLos = operationalCount > 0 && operational.length === operationalCount
     ? networkLos ?? planNetworkLos(operational) : null;
-  const union = unionLos && planCoverage(unionLos, terrain, policy, metric, period.areas[0] ?? null);
+  const union = unionLos && planCoverageWithMask(unionLos, terrain, policy, metric, getMask);
   return Object.freeze({
     periodId, evaluationKey: planEvaluationKey(plan, periodId, terrain, policy, metric),
     radars: Object.freeze(radars), union: union && Object.freeze(union), operationalCount,

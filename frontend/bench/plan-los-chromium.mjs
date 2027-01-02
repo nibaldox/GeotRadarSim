@@ -8,13 +8,17 @@ import { extname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { traceLOSWorkers } from "./los-worker-trace.mjs";
 import { startChromiumMemory } from "./los-worker-memory.mjs";
+import { coldMemoryCheckpoints } from "./plan-memory-checkpoints.mjs";
 
 const args = process.argv.slice(2);
 const parallelPlan = args.includes("--parallel-plan");
 const ecoControl = args.includes("--eco-control");
 const phase5 = args.includes("--phase5");
-const [baselineInput, candidateFrontend = "--baseline-only", pairsArgument] =
-  args.filter((argument) => !["--parallel-plan", "--eco-control", "--phase5"].includes(argument));
+const phase7 = args.includes("--phase7");
+const memoryDiagnostic = args.includes("--memory-diagnostic");
+const compareWasm = phase5 || phase7;
+const [baselineInput, candidateFrontend = "--baseline-only", pairsArgument, finalFrontend] =
+  args.filter((argument) => !["--parallel-plan", "--eco-control", "--phase5", "--phase7", "--memory-diagnostic"].includes(argument));
 assert.ok(!ecoControl || (parallelPlan && candidateFrontend !== "--baseline-only"),
   "--eco-control requires a candidate in --parallel-plan mode");
 const expectedPeak = process.env.PLAN_BENCH_EXPECTED_PEAK
@@ -25,9 +29,14 @@ const reuseBaseline = baselineInput?.endsWith(".json");
 const savedBaseline = reuseBaseline ? JSON.parse(await readFile(baselineInput, "utf8")) : null;
 const pairs = Number(pairsArgument ?? savedBaseline?.pairs ?? 3);
 assert.ok(baselineInput && Number.isSafeInteger(pairs) && pairs > 0,
-  "Usage: node plan-los-chromium.mjs <baseline-frontend|baseline.json> <candidate-frontend|--baseline-only> [pairs=3] [--parallel-plan] [--eco-control] [--phase5]");
+  "Usage: node plan-los-chromium.mjs <baseline-frontend|baseline.json> <candidate-frontend|--baseline-only> [pairs=3] [--parallel-plan] [--eco-control] [--phase5|--phase7]");
 assert.ok(!phase5 || (!parallelPlan && !reuseBaseline && candidateFrontend !== "--baseline-only" && process.platform === "linux"),
   "--phase5 requires Linux, two local frontends, and fresh paired measurements");
+assert.ok(!phase7 || (!phase5 && !parallelPlan && !reuseBaseline &&
+  candidateFrontend !== "--baseline-only" && process.platform === "linux"),
+  "--phase7 requires Linux, local frontends, and fresh paired measurements");
+assert.ok(memoryDiagnostic ? phase7 && finalFrontend : !finalFrontend,
+  "For memory diagnostics, provide <phase6-frontend> <phase7-frontend> <rounds> <phase8-frontend> --phase7 --memory-diagnostic");
 if (savedBaseline) {
   assert.ok(candidateFrontend !== "--baseline-only" && !savedBaseline.assets.candidate &&
     savedBaseline.sessions.baseline.length === pairs && savedBaseline.figures_identical_across_sessions,
@@ -80,7 +89,7 @@ async function buildBenchmark(frontend, dist, variant) {
   const samples = await Promise.all(sampleNames.map(async (file) => [file, sha256(await readFile(join(dist, "samples", file)))]));
   const wasm_sha256 = await hashAsset(/^radar_wasm_bg-.+\.wasm$/u);
   let provenance;
-  if (phase5) {
+  if (compareWasm) {
     const sourceWasm = await readFile(join(root, "src/wasm/pkg/radar_wasm_bg.wasm"));
     assert.equal(wasm_sha256, sha256(sourceWasm), "Bundled WASM differs from local generated WASM");
     const paths = [
@@ -89,6 +98,7 @@ async function buildBenchmark(frontend, dist, variant) {
       "rust/Cargo.lock", "rust/radar-core/src/los.rs", "rust/radar-wasm/src/lib.rs",
     ];
     if (variant === "candidate" && pairs >= 3) paths.push("frontend/src/utils/planLosCache.ts");
+    if (phase7) paths.push("frontend/src/utils/planAreaCache.ts", "frontend/src/utils/qualityMetrics.ts");
     provenance = {
       wasm_bytes: sourceWasm.byteLength,
       sources_sha256: Object.fromEntries(await Promise.all(paths.map(async (file) =>
@@ -122,7 +132,7 @@ async function serve(dist) {
     }
     try {
       const bytes = await readFile(path);
-      if (phase5 && extname(path) === ".wasm") wasmServed.add(sha256(bytes));
+      if (compareWasm && extname(path) === ".wasm") wasmServed.add(sha256(bytes));
       response.writeHead(200, { "Content-Type": mime.get(extname(path)) ?? "application/octet-stream" }).end(bytes);
     } catch {
       response.writeHead(404).end();
@@ -182,12 +192,12 @@ async function observeWorkers(browser, context, page) {
 }
 
 function compareLos(actual, expected) {
-  const ordered = parallelPlan || phase5 ? [...actual].sort((a, b) =>
+  const ordered = parallelPlan || compareWasm ? [...actual].sort((a, b) =>
     a.period.localeCompare(b.period) || a.radar.localeCompare(b.radar)) : actual;
   assert.deepEqual(ordered, expected);
 }
 
-async function measurePhase5(browser, page) {
+async function measurePlanWithMemory(browser, page) {
   const phases = {};
   const figures = {};
   for (const name of ["example_load", "cold", "thresholds", "metric", "radar_move"]) {
@@ -208,6 +218,7 @@ async function measurePhase5(browser, page) {
         ...phase, renderer_pss: pss, retained_los_bytes_before: before,
         retained_los_bytes: await page.evaluate(() => window.retainedPlanLosBytes()),
       };
+      if (memoryDiagnostic && name === "cold") phases[name].diagnostic_memory = await coldMemoryCheckpoints(browser, page);
       if (phaseFigures) figures[name] = phaseFigures;
     } finally {
       await memory.close();
@@ -225,11 +236,11 @@ async function measure(browser, url, candidate) {
     const errors = [];
     page.on("worker", (worker) => workers.push(worker.url()));
     page.on("pageerror", (error) => errors.push(error.message));
-    if (parallelPlan || phase5) discovery = await observeWorkers(browser, context, page);
+    if (parallelPlan || compareWasm) discovery = await observeWorkers(browser, context, page);
     const response = await page.goto(url);
     assert.ok(response?.ok(), `Unable to open ${url}`);
     const { phases, figures, csp_violations, hardware_concurrency, performance_mode } =
-      phase5 ? await measurePhase5(browser, page) : await page.evaluate(() => window.benchmarkPlanLos());
+      compareWasm ? await measurePlanWithMemory(browser, page) : await page.evaluate(() => window.benchmarkPlanLos());
     assert.deepEqual(errors, []);
     assert.deepEqual(csp_violations, []);
     assert.ok(workers.length > 0 && workers.every((url) => url.startsWith("blob:")), "Missing blob workers");
@@ -242,7 +253,7 @@ async function measure(browser, url, candidate) {
         assert.ok(union && radars.every(({ status, coverage }) => status === "OPERATIONAL" && coverage));
       }
     }
-    const retainedLos = candidate || parallelPlan || phase5;
+    const retainedLos = candidate || parallelPlan || compareWasm;
     compareLos(phases.example_load.completed_los, expectedLos(["P1"]));
     compareLos(phases.cold.completed_los, expectedLos(periods));
     compareLos(phases.thresholds.completed_los, retainedLos ? [] : expectedLos(periods));
@@ -255,7 +266,7 @@ async function measure(browser, url, candidate) {
     assert.deepEqual(figures.radar_move.slice(0, 8), figures.metric.slice(0, 8));
     const diagnostics = await discovery?.diagnostics();
     let retainedGridHashes;
-    if (phase5) {
+    if (compareWasm) {
       assert.equal(performance_mode, "auto");
       assert.ok(diagnostics.workers_peak_live <= 12, "Exceeded the 12-worker budget in Chromium");
       assert.equal(diagnostics.workers_alive_at_end, 0, "Workers still active after post-phase rest");
@@ -287,7 +298,7 @@ async function measure(browser, url, candidate) {
       }])),
       hardware_concurrency,
       workers_created: workers.length,
-      ...((parallelPlan || phase5) && { performance_mode, ...diagnostics, workers_observed_by_playwright: workers.length }),
+      ...((parallelPlan || compareWasm) && { performance_mode, ...diagnostics, workers_observed_by_playwright: workers.length }),
     };
   } finally {
     await discovery?.close();
@@ -343,11 +354,17 @@ function summary(sessions) {
     return [name, {
       median_ms: median, min_ms: min, max_ms: max,
       completed_los_per_session: phases.map(({ los_count }) => los_count),
-      ...(phase5 && {
+      ...(compareWasm && {
         renderer_baseline_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.baseline.pss_mib)),
         renderer_peak_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.peak_evaluation_pss_mib)),
         renderer_retained_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.retained.pss_mib)),
         retained_los_bytes: distribution(phases.map((phase) => phase.retained_los_bytes)),
+      }),
+      ...(memoryDiagnostic && name === "cold" && {
+        renderer_after_6s_pss_mib: distribution(phases.map(({ diagnostic_memory }) =>
+          diagnostic_memory.after_6s.renderer_pss.pss_mib)),
+        renderer_after_major_gc_pss_mib: distribution(phases.map(({ diagnostic_memory }) =>
+          diagnostic_memory.after_major_gc.renderer_pss.pss_mib)),
       }),
     }];
   }));
@@ -358,6 +375,7 @@ const servers = [];
 try {
   const variants = savedBaseline ? {} : { baseline: baselineInput };
   if (candidateFrontend !== "--baseline-only") variants.candidate = candidateFrontend;
+  if (memoryDiagnostic) variants.final = finalFrontend;
   const assets = savedBaseline?.assets ?? {};
   const urls = {};
   const served = {};
@@ -372,7 +390,7 @@ try {
     sessions[variant] = [];
   }
   if (assets.candidate) {
-    for (const key of phase5 ? ["csp_sha256", "samples_sha256"] : ["wasm_sha256", "csp_sha256", "samples_sha256"]) {
+    for (const key of compareWasm ? ["csp_sha256", "samples_sha256"] : ["wasm_sha256", "csp_sha256", "samples_sha256"]) {
       assert.deepEqual(assets.candidate[key], assets.baseline[key], `Different ${key}`);
     }
     if (phase5 && pairs >= 3) {
@@ -383,9 +401,22 @@ try {
         assets.baseline.sources_sha256["rust/radar-core/src/los.rs"], "Candidate lacks changes in LOS source");
     }
   }
+  if (phase7) {
+    assert.equal(assets.baseline.sources_sha256["rust/radar-core/src/los.rs"],
+      "27f451576f77f0bf3af4f69dade7573dbf80579b65f645da53db82f40e576ead", "Baseline LOS source is not from 2697045");
+    assert.notEqual(assets.candidate.sources_sha256["rust/radar-core/src/los.rs"],
+      assets.baseline.sources_sha256["rust/radar-core/src/los.rs"], "Candidate lacks changes in LOS source");
+    if (memoryDiagnostic) {
+      for (const key of ["csp_sha256", "samples_sha256"]) {
+        assert.deepEqual(assets.final[key], assets.baseline[key], `Different ${key} for final frontend`);
+      }
+    }
+    const hashes = Object.values(assets).map((variant) => variant.wasm_sha256);
+    assert.equal(new Set(hashes).size, hashes.length, "Expected distinct WASM builds");
+  }
   const executablePath = process.env.CHROMIUM_EXECUTABLE;
   const launch = () => chromium.launch({ headless: true, ...(executablePath && { executablePath }) });
-  if (!phase5) browser = await launch();
+  if (!compareWasm) browser = await launch();
   let chromiumVersion = browser?.version();
   const cpu = cpus()[0]?.model;
   const logicalCores = availableParallelism();
@@ -401,11 +432,12 @@ try {
   let retainedGridHashes;
   for (let i = 0; i < pairs; i++) {
     const sequence = Object.keys(variants);
-    if (i % 2) sequence.reverse();
+    if (memoryDiagnostic) sequence.push(...sequence.splice(0, i % sequence.length));
+    else if (i % 2) sequence.reverse();
     order.push(sequence);
     for (const variant of sequence) {
       console.error(`Measuring Chromium session ${i + 1}/${pairs}, ${variant}`);
-      if (phase5) browser = await launch();
+      if (compareWasm) browser = await launch();
       try {
         chromiumVersion ??= browser.version();
         assert.equal(browser.version(), chromiumVersion);
@@ -414,7 +446,7 @@ try {
           await measure(browser, urls[variant], variant === "candidate");
         figures ??= runFigures;
         assert.deepEqual(runFigures, figures, `Period and radar figures differ for session ${i + 1}, ${variant}`);
-        if (phase5) {
+        if (compareWasm) {
           session.wasm_served_sha256 = [...served[variant]];
           assert.deepEqual(session.wasm_served_sha256, [assets[variant].wasm_sha256]);
           retainedGridHashes ??= runGridHashes;
@@ -422,7 +454,7 @@ try {
         }
         sessions[variant].push(session);
       } finally {
-        if (phase5) {
+        if (compareWasm) {
           await browser.close();
           browser = undefined;
         }
@@ -450,6 +482,12 @@ try {
     ...(phase5 && {
       scenario: "phase5", pilot: pairs < 3, baseline_commit: "abd6e9fcc5ebbb1640c240386ffdedca5cac31ab",
       kernel: release(), retained_grids_identical_across_sessions: true, retained_grid_hashes: retainedGridHashes,
+    }),
+    ...(phase7 && {
+      scenario: memoryDiagnostic ? "plan-memory-diagnostic" : "phase7", pilot: pairs < 3,
+      baseline_commit: "2697045f983494bf21c224ef4f5661ca3331b00b", baseline_includes_phase6: true,
+      kernel: release(), retained_grids_identical_across_sessions: true, retained_grid_hashes: retainedGridHashes,
+      ...(memoryDiagnostic && { versions: { baseline: "phase6", candidate: "phase7", final: "phase8" } }),
     }),
     chromium: chromiumVersion, node: process.version, cpu, logical_cores: logicalCores,
     load_average_before: initialLoad, load_average_after: loadavg(), pairs, order, assets, sessions, summary: byVariant,

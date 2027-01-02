@@ -1,0 +1,175 @@
+{
+  "node": "v22.23.0",
+  "v8": "12.4.254.21-node.56",
+  "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+  "os": [
+    "linux",
+    "7.4.0-6-cachyos",
+    "x64"
+  ],
+  "beforeWasmSha256": "8198f179f0f383d7d7099b207ce56051a50a5150c4af957b2cf86d5ff3efa5ee",
+  "afterWasmSha256": "b74ab31d6b15d9d394582519b2ef617a466627cf173d749e7ceb4c7e3fb9c46d",
+  "side": 192,
+  "pairs": 3,
+  "repetitions": 3,
+  "scenarios": {
+    "flat": {
+      "counts": [
+        36864,
+        0,
+        0
+      ],
+      "outputSha256": "ab3fe60764ae0816142771cfa34a484425a509237bedd6c3653c6d3105822849",
+      "before": {
+        "medianMs": 167.49744599999997,
+        "medianPeakKiB": 62820
+      },
+      "after": {
+        "medianMs": 104.45881599999996,
+        "medianPeakKiB": 62684
+      },
+      "medianReductionPct": 37.62325654091725,
+      "samples": [
+        {
+          "before": {
+            "timesMs": [
+              165.218213,
+              166.459859,
+              165.23007499999994
+            ],
+            "residentKiB": 56408,
+            "peakKiB": 62820
+          },
+          "after": {
+            "timesMs": [
+              102.81217400000003,
+              103.35771899999997,
+              103.06513999999999
+            ],
+            "residentKiB": 56416,
+            "peakKiB": 62860
+          }
+        },
+        {
+          "after": {
+            "timesMs": [
+              102.795242,
+              104.45881599999996,
+              108.39695699999999
+            ],
+            "residentKiB": 56764,
+            "peakKiB": 62684
+          },
+          "before": {
+            "timesMs": [
+              169.89532400000002,
+              163.924307,
+              167.49744599999997
+            ],
+            "residentKiB": 55856,
+            "peakKiB": 62220
+          }
+        },
+        {
+          "before": {
+            "timesMs": [
+              166.75840499999998,
+              175.55952200000007,
+              181.37155399999995
+            ],
+            "residentKiB": 57184,
+            "peakKiB": 63344
+          },
+          "after": {
+            "timesMs": [
+              111.61820599999999,
+              113.80870100000004,
+              112.642853
+            ],
+            "residentKiB": 54960,
+            "peakKiB": 61112
+          }
+        }
+      ]
+    },
+    "ring": {
+      "counts": [
+        194,
+        36670,
+        0
+      ],
+      "outputSha256": "12069b7ea4ae1374e37bc95301f5493748dbbaf9b0b660c65a2915f6980773b3",
+      "before": {
+        "medianMs": 18.612503000000004,
+        "medianPeakKiB": 66992
+      },
+      "after": {
+        "medianMs": 13.250960999999997,
+        "medianPeakKiB": 66456
+      },
+      "medianReductionPct": 28.806131018487978,
+      "samples": [
+        {
+          "before": {
+            "timesMs": [
+              18.98035099999999,
+              18.612503000000004,
+              18.163257
+            ],
+            "residentKiB": 61628,
+            "peakKiB": 66856
+          },
+          "after": {
+            "timesMs": [
+              13.250960999999997,
+              13.396679000000006,
+              12.190567000000001
+            ],
+            "residentKiB": 60540,
+            "peakKiB": 66456
+          }
+        },
+        {
+          "after": {
+            "timesMs": [
+              12.372402999999998,
+              12.304207000000005,
+              11.713899999999995
+            ],
+            "residentKiB": 60620,
+            "peakKiB": 66052
+          },
+          "before": {
+            "timesMs": [
+              17.519891,
+              19.584352999999993,
+              18.513962000000006
+            ],
+            "residentKiB": 60892,
+            "peakKiB": 66992
+          }
+        },
+        {
+          "before": {
+            "timesMs": [
+              19.198092000000003,
+              21.945221000000004,
+              19.693292999999997
+            ],
+            "residentKiB": 62756,
+            "peakKiB": 67740
+          },
+          "after": {
+            "timesMs": [
+              13.782459000000003,
+              14.718663,
+              14.216328000000004
+            ],
+            "residentKiB": 61820,
+            "peakKiB": 66944
+          }
+        }
+      ]
+    }
+  }
+}

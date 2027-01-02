@@ -1,5 +1,12 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "types": [], "noEmit": true },
+  "compilerOptions": {
+    "types": [],
+    "noEmit": true,
+    "paths": {
+      "@src/*": ["../src/*"],
+      "@plan-area-cache": ["../src/utils/planAreaCache.ts"]
+    }
+  },
   "include": ["./**/*.ts"]
 }

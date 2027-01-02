@@ -826,3 +826,218 @@ fn target_endpoint_keeps_crest_shadow_at_entry_of_the_incident_triangle() {
     assert_eq!(at(&out, cols, 1, 4), SHADOW);
     assert_eq!(at(&out, cols, 1, 3), UNKNOWN_RAY);
 }
+
+#[test]
+fn incident_triangles_match_an_exhaustive_mesh_scan() {
+    // Enumerate every quad instead of deriving the candidate range. Exercise
+    // both sides of the diagonal snap boundary, vertices, lines and holes.
+    let (rows, cols) = (4, 5);
+    let points = [
+        -f64::EPSILON,
+        -0.0,
+        0.0,
+        0.25,
+        0.5 - 2.0 * f64::EPSILON,
+        0.5 - f64::EPSILON,
+        0.5,
+        0.5 + f64::EPSILON,
+        0.5 + 2.0 * f64::EPSILON,
+        0.75,
+        1.0_f64.next_down(),
+        1.0,
+        1.0_f64.next_up(),
+        1.875,
+        2.0,
+        2.125,
+        3.0,
+        4.0,
+        4.0_f64.next_up(),
+        f64::INFINITY,
+        f64::NAN,
+    ];
+    for hole in 0..=rows * cols {
+        let mut values: Vec<_> = (0..rows * cols).map(|i| i as f64).collect();
+        if let Some(v) = values.get_mut(hole) {
+            *v = f64::NAN;
+        }
+        let dem = Dem {
+            values: &values,
+            rows,
+            cols,
+        };
+        for x in points {
+            for y in points {
+                let mut expected = Vec::new();
+                for row in 0..rows - 1 {
+                    for col in 0..cols - 1 {
+                        if !(x >= col as f64
+                            && x <= (col + 1) as f64
+                            && y >= row as f64
+                            && y <= (row + 1) as f64)
+                        {
+                            continue;
+                        }
+                        let corners = [
+                            dem.at(row, col),
+                            dem.at(row, col + 1),
+                            dem.at(row + 1, col),
+                            dem.at(row + 1, col + 1),
+                        ];
+                        if corners.iter().all(|z| z.is_finite()) {
+                            let d = snap_grid_coordinate((x - col as f64) + (y - row as f64));
+                            if d <= 1.0 {
+                                expected.push((row, col, corners, false));
+                            }
+                            if d >= 1.0 {
+                                expected.push((row, col, corners, true));
+                            }
+                        }
+                    }
+                }
+                let mut actual = Vec::new();
+                let found =
+                    for_each_incident_triangle(dem, x, y, |r, c, tl, tr, bl, br, second| {
+                        actual.push((r, c, [tl, tr, bl, br], second));
+                    });
+                assert_eq!(actual, expected, "({x}, {y}), hole {hole}");
+                assert_eq!(found, !expected.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn crossing_reuse_matches_fresh_division_at_and_around_intersections() {
+    for origin in [-4.875, -0.1, 0.0, 1.0, 2.25, 3.1, 8.0, 19.625] {
+        for target in 0..16 {
+            let delta = f64::from(target) - origin;
+            let mut pending = Crossing::default();
+            for i in 0..=256 {
+                let t = f64::from(i) / 256.0;
+                for t in [t.next_down().max(0.0), t, t.next_up()] {
+                    let coordinate = origin + t * delta;
+                    let fresh = next_crossing_parameter(
+                        coordinate,
+                        origin,
+                        delta,
+                        t,
+                        &mut Crossing::default(),
+                    );
+                    let reused =
+                        next_crossing_parameter(coordinate, origin, delta, t, &mut pending);
+                    assert_eq!(fresh.map(f64::to_bits), reused.map(f64::to_bits));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rays_match_independent_samples_and_all_exact_mesh_crossings() {
+    // A finite, asymmetric DEM. The direct interpolator selects triangles from
+    // barycentric coordinates and never uses the production visitor or tracer.
+    let (rows, cols) = (7, 9);
+    let values: Vec<_> = (0..rows * cols)
+        .map(|i| ((i * 37 + i * i * 3) % 67) as f64 / 8.0)
+        .collect();
+    let grid = view(&values, rows as u32, cols as u32);
+    let height = |x: f64, y: f64| {
+        let col = (x.floor() as usize).min(cols - 2);
+        let row = (y.floor() as usize).min(rows - 2);
+        let offset = row * cols + col;
+        let u = x - col as f64;
+        let v = y - row as f64;
+        if u + v <= 1.0 {
+            values[offset] * (1.0 - u - v) + values[offset + 1] * u + values[offset + cols] * v
+        } else {
+            values[offset + 1] * (1.0 - v)
+                + values[offset + cols] * (1.0 - u)
+                + values[offset + cols + 1] * (u + v - 1.0)
+        }
+    };
+    for start in [[3.25, 1.625, 11.3], [0.0, 6.0, 9.1], [4.0, 3.0, 9.1]] {
+        let result = run(&grid, start, &open_radar(1e4)).unwrap();
+        let [x, y, z] = start;
+        for (index, &target_z) in values.iter().enumerate() {
+            let dx = (index % cols) as f64 - x;
+            let dy = (index / cols) as f64 - y;
+            // Exclude only t=1, the target node where terrain and ray coincide.
+            let above_ray = |t: f64| height(x + t * dx, y + t * dy) > z + t * (target_z - z);
+            let dense = (0..1024).any(|i| above_ray(f64::from(i) / 1024.0));
+            let crossing =
+                [(x, dx), (y, dy), (x + y, dx + dy)]
+                    .into_iter()
+                    .any(|(origin, delta)| {
+                        delta != 0.0
+                            && (0..rows + cols).any(|line| {
+                                let t = (line as f64 - origin) / delta;
+                                (0.0..1.0).contains(&t) && above_ray(t)
+                            })
+                    });
+            let expected = if dense || crossing { SHADOW } else { VISIBLE };
+            assert_eq!(
+                result.cell_states[index], expected,
+                "start={start:?}, index={index}"
+            );
+        }
+    }
+}
+
+#[test]
+fn selected_targets_match_full_grid_with_external_occluders_and_holes() {
+    let radar = open_radar(100.0);
+    let (rows, cols) = (5, 10);
+    let mut values: Vec<_> = (0..rows * cols)
+        .map(|i| ((i * 7) % 11) as f64 * 0.01)
+        .collect();
+    for r in 0..rows {
+        values[r * cols + 5] = 25.0;
+    }
+    values[cols + 2] = f64::NAN;
+    let grid = view(&values, rows as u32, cols as u32);
+    let position = [0.0, 1.0, 3.0];
+    let full = run(&grid, position, &radar).unwrap();
+    assert_eq!(full.cell_states[12], NODATA);
+    assert_eq!(full.cell_states[14], UNKNOWN_RAY);
+    assert_eq!(full.cell_states[19], SHADOW);
+    let all: Vec<u32> = (0..values.len() as u32).collect();
+    for indices in [&[][..], &[0, 11, 12, 14, 19, 40, 49], &all] {
+        let mut polls = 0;
+        let subset = compute_plan_targets(&grid, position, &radar, indices, &mut || {
+            polls += 1;
+            false
+        })
+        .unwrap();
+        assert_eq!(polls, rows);
+        assert_eq!(subset.cell_states.len(), indices.len());
+        assert_eq!(subset.quality.len(), indices.len());
+        assert_eq!(subset.projection.len(), indices.len());
+        for (i, &original) in indices.iter().enumerate() {
+            let j = original as usize;
+            assert_eq!(subset.cell_states[i], full.cell_states[j]);
+            assert_eq!(subset.quality[i].to_bits(), full.quality[j].to_bits());
+            assert_eq!(subset.projection[i].to_bits(), full.projection[j].to_bits());
+        }
+    }
+}
+
+#[test]
+fn target_selection_rejects_invalid_indices_and_polls_inside_long_rays() {
+    let grid = view(&[0.0; 4096], 2, 2048);
+    let radar = open_radar(5000.0);
+    let position = [0.0, 0.0, 10.0];
+    for indices in [&[3, 3][..], &[8, 6], &[4096], &[u32::MAX], &[0; 4097]] {
+        let result = compute_plan_targets(&grid, position, &radar, indices, &mut || {
+            panic!("invalid targets")
+        });
+        assert_eq!(result, Err(LosError::InvalidTargets));
+    }
+    assert_eq!(LosError::InvalidTargets.code(), "LOS_INVALID_TARGETS");
+    let mut polls = 0;
+    let result = compute_plan_targets(&grid, position, &radar, &[2047], &mut || {
+        polls += 1;
+        polls == 2
+    });
+    assert_eq!(result, Err(LosError::DeadlineExceeded));
+    assert_eq!(polls, 2);
+}

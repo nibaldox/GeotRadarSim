@@ -1,30 +1,28 @@
 /**
- * Optimizer Worker (WP8): the coarse LOS pass of the position optimizer on the real WASM
- * engine (`compute_los`), with progress, a time budget and cancellation.
- *
- * Contract (optimizador.md §6–§7, DESIGN §4):
- * - WASM only. If the module does not initialize, the Worker answers `NOT_AVAILABLE`; there is
- *   no TS fallback (the TS LOS only lives in `losWorker.ts`'s `onmessage`).
- * - The greedy loop is synchronous: a `cancel` message is never seen while it runs. Real
- *   cancellation is `Worker.terminate()` from the page (`runOptimizerInWorker`, signal abort);
- *   the injected clock only enforces the deadline, checked before every LOS.
- * - Budget: one calibration LOS (t_c), estimate N·t_c + |shortlist|·t_c·f³, and when it exceeds
- *   the budget reduce, in this order, N (stronger thinning), the shortlist (3 → 2 per step) and
- *   finally raise f. Every reduction is reported under `reduced`.
- * - `result` is plain JSON and identical for identical input and identical reductions; wall
- *   times live apart, under `timing`.
- * - The module installs `onmessage` only inside a real Worker scope, so tests import it freely.
+ * Coarse optimizer coordinator. Each worker owns one resident WASM terrain, scores whole
+ * radars and returns only coverage bitsets (plus Float32 values for projection). The
+ * coordinator merges by original index before greedy selection. Page-side termination
+ * cancels the whole worker tree. All workers also enforce one absolute time budget.
  */
-
+import type { LOSPerformanceMode } from "../services/losPerformance";
+import { aoiMaskCellCount, aoiMaskFingerprint } from "../utils/aoi/aoiMask";
+import type { CoverageScore } from "../utils/optimizer/objective";
+import type { LOSRadarArgs } from "./losParallel";
+import { optimizerWorkerCount, scoreParallel } from "./optimizerParallel";
+import {
+  createOptimizerScorer, isLosDeadlineError, optimizerNow, OptimizerTimeout,
+  type OptimizerTask, type OptimizerTerrain, type OptimizerWasm,
+} from "./optimizerScoring";
 import { loadRadarWasm, flattenGridForWasm } from "../wasm/loader";
 import { sampleTerrainAtCoordinates } from "../utils/terrainSample";
-import { optimizeCoarse } from "../utils/optimizer/optimize";
-import type { CoarseOptimizationResult, OptimizerProgress } from "../utils/optimizer/optimize";
-import type { CoarseGrid } from "../utils/optimizer/coarsen";
+import { prepareCoarse, type CoarsePass, type CoarseOptimizationResult } from "../utils/optimizer/optimize";
+import { coarseNodeCount, type CoarseGrid } from "../utils/optimizer/coarsen";
 import type { CandidateSet, LosCellOutput, LosRequest, OptimizerObjective, RadarPosition } from "../utils/optimizer/types";
 import type { OptimizerAoiProfile } from "../utils/optimizer/aoi";
 import type { AoiPolygon } from "../utils/aoi/aoiPolygon";
 import type { QualityPolicy } from "../utils/qualityMetrics";
+
+export { isLosDeadlineError, MAX_LOS_DEADLINE_MS, type OptimizerWasm } from "./optimizerScoring";
 
 /** The radar fields the LOS engine reads, already with the app's overrides applied. */
 export interface OptimizerRadar {
@@ -57,6 +55,7 @@ export interface OptimizerJobRequest {
   readonly minSeparationM: number;
   readonly heightAboveGroundM: number;
   readonly timeBudgetS: number;
+  readonly performanceMode?: LOSPerformanceMode;
   readonly aoi?: { readonly polygon: AoiPolygon; readonly profile: OptimizerAoiProfile };
   /** Plan de períodos (§5.2): máscara `rows·cols` de nodos que no pueden ser candidatos; se pasa tal cual a `optimizeCoarse`. */
   readonly excludedNodes?: Uint8Array;
@@ -75,7 +74,6 @@ export interface OptimizerJobProgress {
 
 export interface OptimizerReductions {
   max_candidates?: { from: number; to: number };
-  shortlist_per_step?: { from: number; to: number };
   coarse_factor?: { from: number; to: number };
 }
 
@@ -88,17 +86,7 @@ export interface OptimizerJobResult {
   readonly shortlistPerStep: number;
   /** Spanish explanation of the reductions (empty when none). */
   readonly reductionNote: string;
-  readonly timing: { calibration_ms: number; estimated_s: number; elapsed_s: number };
-}
-
-/** Minimal surface of the WASM module the Worker uses (so tests can inject a failing one). */
-export interface OptimizerWasm {
-  compute_los(
-    values: Float64Array, rows: number, cols: number, min_x: number, min_y: number, resolution: number,
-    rx: number, ry: number, rz: number, min_range_m: number, max_range_m: number,
-    elevation_min_deg: number, elevation_max_deg: number, azimuth_limited: boolean,
-    azimuth_start_deg: number, azimuth_end_deg: number, deadline_ms: number,
-  ): unknown;
+  readonly timing: { calibration_ms: number; estimated_s: number; elapsed_s: number; workers?: number };
 }
 
 export interface OptimizerJobDeps {
@@ -109,8 +97,6 @@ export interface OptimizerJobDeps {
 }
 
 export const DEFAULT_SHORTLIST_PER_STEP = 3;
-export const REDUCED_SHORTLIST_PER_STEP = 2;
-export const MAX_LOS_DEADLINE_MS = 120_000;
 /** Raising f stops once the coarse grid would fall under this many nodes per axis. */
 const MIN_COARSE_AXIS_NODES = 8;
 
@@ -157,181 +143,235 @@ export function wasmLos(
   radar: OptimizerRadar,
   deadlineMs: number,
 ): LosCellOutput {
-  // azimuth_limited = scan_pattern !== "SAR360" && !!azimuth_range_deg (same rule as losWorker).
-  const range = radar.azimuth_range_deg;
-  const limited = radar.scan_pattern !== "SAR360" && !!range;
   const out = wasm.compute_los(
-    flat, grid.rows, grid.cols, grid.min_x, grid.min_y, grid.resolution, position.x, position.y, position.z,
-    radar.min_range_m, radar.max_range_m, radar.elevation_min_deg, radar.elevation_max_deg,
-    limited, limited ? range![0] : Number.NaN, limited ? range![1] : Number.NaN, deadlineMs,
+    flat, grid.rows, grid.cols, grid.min_x, grid.min_y, grid.resolution,
+    ...radarArgs(position, radar), deadlineMs,
   ) as WasmLosOut;
   return { cell_states: out.cell_states, flat_quality_grid: out.quality, flat_projection_grid: out.projection };
 }
 
-/** The engine's error for a deadline hit inside `compute_los` (`rust/radar-core` DeadlineExceeded). */
-export function isLosDeadlineError(error: unknown): boolean {
-  return error instanceof RangeError && (error as { code?: unknown }).code === "LOS_DEADLINE_EXCEEDED";
+function radarArgs(position: RadarPosition, radar: OptimizerRadar): LOSRadarArgs {
+  const range = radar.azimuth_range_deg;
+  const limited = radar.scan_pattern !== "SAR360" && !!range;
+  return [
+    position.x, position.y, position.z, radar.min_range_m, radar.max_range_m,
+    radar.elevation_min_deg, radar.elevation_max_deg,
+    limited, limited ? range[0] : Number.NaN, limited ? range[1] : Number.NaN,
+  ];
 }
 
-/**
- * R8-FIX C3: a deadline that expires inside one LOS ends the run as BUDGET_EXCEEDED (retryable,
- * with the reductions note), exactly like a deadline seen between two LOS.
- */
-export function runOptimizerJob(request: OptimizerJobRequest, deps: OptimizerJobDeps): OptimizerJobResult {
-  const started = deps.now();
-  try {
-    return runOptimizerJobInner(request, deps, started);
-  } catch (error) {
-    if (!(error instanceof BudgetStop) && !isLosDeadlineError(error)) throw error;
-    const note = error instanceof BudgetStop ? error.reductionNote : "";
-    return {
-      status: "BUDGET_EXCEEDED", coarse: null, reduced: error instanceof BudgetStop ? error.reduced : {},
-      shortlistPerStep: error instanceof BudgetStop ? error.shortlist : DEFAULT_SHORTLIST_PER_STEP, reductionNote: note,
-      timing: { calibration_ms: error instanceof BudgetStop ? error.tc : 0, estimated_s: error instanceof BudgetStop ? error.estimatedS : 0, elapsed_s: (deps.now() - started) / 1000 },
-    };
-  }
+function taskFor(request: OptimizerJobRequest, req: LosRequest, index: number): OptimizerTask {
+  const radar = req.subject.kind === "fixed"
+    ? request.fixed[req.subject.index]!.radar
+    : req.azimuthCenterDeg === undefined ? request.radar
+      : radarWithAzimuthCenter(request.radar, req.azimuthCenterDeg, request.azimuthWidthDeg);
+  return { index, radar: radarArgs(req.position, radar) };
 }
 
-class BudgetStop extends Error {
-  constructor(
-    readonly reduced: OptimizerReductions, readonly shortlist: number, readonly reductionNote: string,
-    readonly tc: number, readonly estimatedS: number,
-  ) {
-    super("budget");
+function terrainFor(pass: CoarsePass, request: OptimizerJobRequest, expiresAt: number): OptimizerTerrain {
+  const { grid, rows, cols, bounds, resolution, factor } = pass.grid;
+  let targets: Uint32Array | undefined;
+  if (pass.aoi) {
+    const mask = pass.aoi.mask;
+    targets = new Uint32Array(aoiMaskCellCount(mask));
+    for (let i = 0, next = 0; i < mask.length; i++) if (mask[i]) targets[next++] = i;
   }
+  return {
+    values: factor === 1 ? request.values : flattenGridForWasm(grid),
+    grid: [rows, cols, bounds.min_x, bounds.min_y, resolution],
+    targets, objective: request.objective, policy: request.policy, expiresAt,
+  };
 }
 
-function runOptimizerJobInner(request: OptimizerJobRequest, deps: OptimizerJobDeps, started: number): OptimizerJobResult {
-  const source = {
-    grid: unflatten(request.values, request.rows, request.cols),
-    bounds: { min_x: request.min_x, min_y: request.min_y },
-    resolution: request.resolution,
-  };
-  if (!Number.isFinite(request.timeBudgetS) || request.timeBudgetS <= 0) throw new RangeError("Time budget must be > 0");
-  const budgetMs = request.timeBudgetS * 1000;
-  const flatCache = new WeakMap<object, Float64Array>();
-  const flatOf = (grid: CoarseGrid | typeof source): Float64Array => {
-    let flat = flatCache.get(grid.grid);
-    if (!flat) {
-      flat = grid.grid === source.grid ? request.values : flattenGridForWasm(grid.grid);
-      flatCache.set(grid.grid, flat);
-    }
-    return flat;
-  };
-  let deadline = Number.POSITIVE_INFINITY;
-  const scorer = (req: LosRequest): LosCellOutput => {
-    const grid = req.grid as CoarseGrid;
-    const rows = grid.grid.length;
-    const cols = grid.grid[0]!.length;
-    const radar = req.subject.kind === "fixed"
-      ? request.fixed[req.subject.index]!.radar
-      : req.azimuthCenterDeg === undefined ? request.radar : radarWithAzimuthCenter(request.radar, req.azimuthCenterDeg, request.azimuthWidthDeg);
-    const remaining = Number.isFinite(deadline) ? Math.max(1, Math.floor(deadline - deps.now())) : MAX_LOS_DEADLINE_MS;
-    return wasmLos(deps.wasm, flatOf(grid), {
-      rows, cols, min_x: grid.bounds.min_x, min_y: grid.bounds.min_y, resolution: grid.resolution,
-    }, req.position, radar, Math.min(remaining, MAX_LOS_DEADLINE_MS));
-  };
-  const sampleCoarseSurface = (grid: CoarseGrid, x: number, y: number): number | null =>
-    sampleTerrainAtCoordinates(grid.grid, grid.bounds, grid.resolution, x, y);
-  const base = {
-    source,
-    k: request.k,
-    objective: request.objective,
-    policy: request.policy,
-    candidateSet: request.candidateSet,
-    minSeparationM: request.minSeparationM,
-    heightAboveGroundM: request.heightAboveGroundM,
-    fixed: request.fixed.map((f) => f.position),
-    sampleCoarseSurface,
-    ...(request.aoi ? { aoi: { polygon: request.aoi.polygon, profile: request.aoi.profile } } : {}),
-    ...(request.excludedNodes !== undefined ? { excludedNodes: request.excludedNodes } : {}),
-  };
-
-  // 1. Calibration: the first LOS of the run (fixed radars come first), then stop.
-  let calls = 0;
-  let calibrationMs = 0;
-  const calibration = optimizeCoarse({
-    ...base,
-    ...(request.coarseFactor ? { coarseFactor: request.coarseFactor } : {}),
-    los: (req) => {
-      const t0 = deps.now();
-      const out = scorer(req);
-      calibrationMs = deps.now() - t0;
-      calls++;
-      return out;
-    },
-    isCancelled: () => calls >= 1,
-  });
-  deps.onProgress?.({ phase: "calibration", done: calls, total: 1, bestValue: null });
-  if (calibration.status !== "CANCELLED") {
-    // No LOS was needed (no candidates, AOI too small): that is already the answer.
-    return {
-      status: calibration.status, coarse: calibration, reduced: {}, shortlistPerStep: DEFAULT_SHORTLIST_PER_STEP,
-      reductionNote: "", timing: { calibration_ms: 0, estimated_s: 0, elapsed_s: (deps.now() - started) / 1000 },
-    };
-  }
-
-  // 2. Estimate and reduce (optimizador.md §6.2).
-  const tc = Math.max(calibrationMs, 0);
-  const n0 = calibration.candidates.length;
-  const f0 = calibration.coarse.factor;
-  const nFixed = request.fixed.length;
-  const estimate = (n: number, shortlist: number, f: number) =>
-    (nFixed + n) * tc * (f0 / f) ** 3 + Math.min(n, shortlist * request.k) * tc * f0 ** 3;
-  let n = n0;
-  let shortlist = DEFAULT_SHORTLIST_PER_STEP;
-  let f = f0;
-  const reduced: OptimizerReductions = {};
-  if (estimate(n, shortlist, f) > budgetMs) {
-    const fullCost = Math.min(n, shortlist * request.k) * tc * f0 ** 3;
-    const perCandidate = tc;
-    const fit = perCandidate > 0 ? Math.floor((budgetMs - fullCost) / perCandidate) - nFixed : n;
-    const floor = Math.max(request.k, 1);
-    const nNext = Math.max(floor, Math.min(n, fit));
-    if (nNext < n) {
-      reduced.max_candidates = { from: n, to: nNext };
-      n = nNext;
-    }
-  }
-  if (estimate(n, shortlist, f) > budgetMs) {
-    reduced.shortlist_per_step = { from: shortlist, to: REDUCED_SHORTLIST_PER_STEP };
-    shortlist = REDUCED_SHORTLIST_PER_STEP;
-  }
-  const maxFactor = Math.max(f0, Math.floor((Math.min(request.rows, request.cols) - 1) / (MIN_COARSE_AXIS_NODES - 1)));
-  while (estimate(n, shortlist, f) > budgetMs && f < maxFactor) f++;
-  if (f !== f0) reduced.coarse_factor = { from: f0, to: f };
-  const estimatedS = estimate(n, shortlist, f) / 1000;
-
-  // 3. The real run, with the deadline checked before every LOS.
-  deadline = started + budgetMs;
-  const onProgress = deps.onProgress
-    ? (p: OptimizerProgress) => deps.onProgress!({ phase: p.phase, done: p.done, total: p.total, bestValue: p.bestValue })
-    : undefined;
+function reductionNote(reduced: OptimizerReductions): string {
   const notes: string[] = [];
   if (reduced.max_candidates) notes.push(`se redujeron los candidatos de ${reduced.max_candidates.from} a ${reduced.max_candidates.to}`);
-  if (reduced.shortlist_per_step) notes.push("la lista corta pasó de 3 a 2 candidatos por paso");
   if (reduced.coarse_factor) notes.push(`la grilla gruesa pasó del factor ${reduced.coarse_factor.from} al ${reduced.coarse_factor.to}`);
-  const reductionNote = notes.length > 0 ? `Para respetar el presupuesto de tiempo, ${notes.join("; ")}.` : "";
-  let coarse: CoarseOptimizationResult;
+  return notes.length > 0 ? `Para respetar el presupuesto de tiempo, ${notes.join(" y ")}.` : "";
+}
+
+/** The shortlist is informational. Only chosen positions, at most k, get verified by the viewer. */
+function planBudget(
+  request: OptimizerJobRequest, terrain: OptimizerTerrain, n0: number, f0: number,
+  tc: number, elapsedMs: number, parallel: boolean,
+) {
+  const reduced: OptimizerReductions = {};
+  const budget = request.timeBudgetS * 1000;
+  function schedule(n: number, factor: number, actual = terrain, elapsed = elapsedMs) {
+    const rows = coarseNodeCount(request.rows, factor);
+    const cols = coarseNodeCount(request.cols, factor);
+    const resolution = request.resolution * factor;
+    // While sizing a different grid use the measured AOI fraction. After thinning, use
+    // the actual target and candidate counts, which can differ from both upper bounds.
+    const share = actual.targets ? actual.targets.length / actual.values.length : 1;
+    const targets = actual.targets ? Math.round(rows * cols * share) : undefined;
+    const jobs = request.fixed.length + n - Number(n === n0 && factor === f0);
+    const workers = parallel && jobs > 1 ? optimizerWorkerCount(
+      { rows, cols, resolution, targets }, jobs, request.radar.max_range_m,
+      request.azimuthWidthDeg, request.performanceMode ?? "auto",
+    ) : 1;
+    const waves = Math.ceil(jobs / workers);
+    const coarseMs = waves * tc * share * (f0 / factor) ** 3;
+    const fineMs = Math.min(n, request.k) * tc * f0 ** 3;
+    return { workers, estimatedMs: elapsed + coarseMs + fineMs };
+  }
+  let n = n0;
+  let f = f0;
+  // At most 160 candidates. Re-evaluate the dispatch budget for each smaller set.
+  while (n > request.k && schedule(n, f).estimatedMs > budget) n--;
+  if (n < n0) reduced.max_candidates = { from: n0, to: n };
+  const limit = request.coarseFactor ?? Math.floor((Math.min(request.rows, request.cols) - 1) / (MIN_COARSE_AXIS_NODES - 1));
+  while (f < limit && schedule(n, f).estimatedMs > budget) f++;
+  if (f !== f0) reduced.coarse_factor = { from: f0, to: f };
+  return { n, f, reduced, schedule };
+}
+
+class OptimizerRun {
+  private readonly started: number;
+  private readonly deadline: number;
+  private readonly expiresAt: number;
+  private engine?: ReturnType<typeof createOptimizerScorer>;
+  private reduced: OptimizerReductions = {};
+  private tc = 0;
+  private estimatedS = 0;
+
+  constructor(private readonly request: OptimizerJobRequest, private readonly deps: OptimizerJobDeps) {
+    if (!Number.isFinite(request.timeBudgetS) || request.timeBudgetS <= 0) throw new RangeError("Time budget must be > 0");
+    this.started = deps.now();
+    this.deadline = this.started + request.timeBudgetS * 1000;
+    this.expiresAt = optimizerNow() + request.timeBudgetS * 1000;
+  }
+
+  private checkBudget() {
+    if (this.deps.now() >= this.deadline) throw new OptimizerTimeout();
+  }
+
+  private result(coarse: CoarseOptimizationResult | null, workers = 1): OptimizerJobResult {
+    const elapsed = this.deps.now() - this.started;
+    if (elapsed > this.request.timeBudgetS * 1000) coarse = null;
+    return {
+      status: coarse?.status ?? "BUDGET_EXCEEDED", coarse,
+      reduced: this.reduced, shortlistPerStep: DEFAULT_SHORTLIST_PER_STEP, reductionNote: reductionNote(this.reduced),
+      timing: { calibration_ms: this.tc, estimated_s: this.estimatedS, elapsed_s: elapsed / 1000, workers },
+    };
+  }
+
+  fail(error: unknown): OptimizerJobResult {
+    if (!(error instanceof OptimizerTimeout) && !isLosDeadlineError(error)) throw error;
+    return this.result(null);
+  }
+
+  dispose() {
+    this.engine?.dispose();
+    this.engine = undefined;
+  }
+
+  prepare(parallel: boolean) {
+    const { request, deps } = this;
+    const source = {
+      grid: unflatten(request.values, request.rows, request.cols),
+      bounds: { min_x: request.min_x, min_y: request.min_y }, resolution: request.resolution,
+    };
+    const base = {
+      source, k: request.k, objective: request.objective, policy: request.policy, candidateSet: request.candidateSet,
+      minSeparationM: request.minSeparationM, heightAboveGroundM: request.heightAboveGroundM,
+      fixed: request.fixed.map((f) => f.position), aoi: request.aoi, excludedNodes: request.excludedNodes,
+      sampleCoarseSurface: (grid: CoarseGrid, x: number, y: number) =>
+        sampleTerrainAtCoordinates(grid.grid, grid.bounds, grid.resolution, x, y),
+    };
+    let pass = prepareCoarse({ ...base, coarseFactor: request.coarseFactor });
+    if (!("requests" in pass)) {
+      deps.onProgress?.({ phase: "calibration", done: 0, total: 1, bestValue: null });
+      return this.result(pass);
+    }
+
+    // Calibrate an actual candidate, even when fixed radars have very different profiles.
+    this.checkBudget();
+    let terrain = terrainFor(pass, request, this.expiresAt);
+    this.engine = createOptimizerScorer(deps.wasm, terrain);
+    const first = request.fixed.length;
+    const sample = taskFor(request, pass.requests[first]!, first);
+    const t0 = deps.now();
+    const calibration = this.engine.score(sample.radar, true);
+    this.tc = Math.max(0, deps.now() - t0);
+    deps.onProgress?.({ phase: "calibration", done: 1, total: 1, bestValue: null });
+    this.checkBudget();
+
+    const n0 = pass.requests.length - first;
+    const plan = planBudget(request, terrain, n0, pass.grid.factor, this.tc, deps.now() - this.started, parallel);
+    this.reduced = plan.reduced;
+    const reuse = !plan.reduced.max_candidates && !plan.reduced.coarse_factor;
+    if (!reuse) {
+      // Changing the thinning or the grid can move the first position, invalidate its score and alter the AOI.
+      this.dispose();
+      pass = prepareCoarse({ ...base, coarseFactor: plan.f, candidateParams: { maxCandidates: plan.n } });
+      if (!("requests" in pass)) return this.result(pass);
+      this.checkBudget();
+      terrain = terrainFor(pass, request, this.expiresAt);
+      this.engine = createOptimizerScorer(deps.wasm, terrain);
+    }
+    const current = pass;
+    const engine = this.engine;
+    const tasks = current.requests.map((req, index) => taskFor(request, req, index));
+    const total = tasks.length;
+    const scores = new Array<CoverageScore>(total);
+    let done = 0;
+    let bestValue: number | null = null;
+    const accept = (index: number, score: CoverageScore) => {
+      if (scores[index]) throw new Error("Duplicate coarse score");
+      scores[index] = score;
+      if (index >= first && (bestValue === null || score.value > bestValue)) bestValue = score.value;
+      done++;
+      deps.onProgress?.({ phase: "coarse_los", done, total, bestValue });
+    };
+    if (reuse) {
+      accept(first, calibration);
+      tasks.splice(first, 1);
+    }
+    const evaluate = ({ index, radar }: OptimizerTask) => {
+      this.checkBudget();
+      accept(index, engine.score(radar));
+    };
+    const finish = (used: number) => {
+      if (done !== total) throw new Error("Missing coarse scores");
+      return this.result(current.finish(scores, engine.aoi), used);
+    };
+    const aoiKey = engine.aoi ? aoiMaskFingerprint(engine.aoi.mask) : undefined;
+    const { workers, estimatedMs } = plan.schedule(total - first, current.grid.factor, terrain, deps.now() - this.started);
+    this.estimatedS = estimatedMs / 1000;
+    const work = { terrain, tasks, workers, aoiKey, evaluate, accept };
+    return { work, finish };
+  }
+}
+
+/** Synchronous entry point for parity and injected-clock tests. */
+export function runOptimizerJob(request: OptimizerJobRequest, deps: OptimizerJobDeps): OptimizerJobResult {
+  const run = new OptimizerRun(request, deps);
   try {
-    coarse = optimizeCoarse({
-      ...base,
-      coarseFactor: request.coarseFactor ?? f,
-      candidateParams: n !== n0 ? { maxCandidates: n } : undefined,
-      shortlistPerStep: shortlist,
-      los: scorer,
-      isCancelled: () => deps.now() >= deadline,
-      ...(onProgress ? { onProgress } : {}),
-    });
+    const pass = run.prepare(false);
+    if (!("work" in pass)) return pass;
+    pass.work.tasks.forEach(pass.work.evaluate);
+    return pass.finish(1);
   } catch (error) {
-    if (isLosDeadlineError(error)) throw new BudgetStop(reduced, shortlist, reductionNote, tc, estimatedS);
-    throw error;
+    return run.fail(error);
+  } finally {
+    run.dispose();
   }
-  const elapsed = (deps.now() - started) / 1000;
-  if (coarse.status === "CANCELLED") {
-    return { status: "BUDGET_EXCEEDED", coarse: null, reduced, shortlistPerStep: shortlist, reductionNote, timing: { calibration_ms: tc, estimated_s: estimatedS, elapsed_s: elapsed } };
+}
+
+export async function runOptimizerJobParallel(request: OptimizerJobRequest, deps: OptimizerJobDeps): Promise<OptimizerJobResult> {
+  const run = new OptimizerRun(request, deps);
+  try {
+    const pass = run.prepare(true);
+    if (!("work" in pass)) return pass;
+    if (pass.work.workers > 1) return pass.finish(await scoreParallel(pass.work));
+    pass.work.tasks.forEach(pass.work.evaluate);
+    return pass.finish(1);
+  } catch (error) {
+    return run.fail(error);
+  } finally {
+    run.dispose();
   }
-  return { status: coarse.status, coarse, reduced, shortlistPerStep: shortlist, reductionNote, timing: { calibration_ms: tc, estimated_s: estimatedS, elapsed_s: elapsed } };
 }
 
 // ---------------------------------------------------------------------------
@@ -348,7 +388,7 @@ export const WASM_NOT_AVAILABLE_MESSAGE = "El motor de cálculo WebAssembly no s
 export async function handleOptimizerMessage(
   request: OptimizerJobRequest,
   post: (message: OptimizerWorkerMessage) => void,
-  loadWasm: () => Promise<OptimizerWasm> = loadRadarWasm as unknown as () => Promise<OptimizerWasm>,
+  loadWasm: () => Promise<OptimizerWasm> = loadRadarWasm,
   now: () => number = () => performance.now(),
 ): Promise<void> {
   let wasm: OptimizerWasm;
@@ -360,7 +400,7 @@ export async function handleOptimizerMessage(
   }
   try {
     let lastPost = Number.NEGATIVE_INFINITY;
-    const result = runOptimizerJob(request, {
+    const result = await runOptimizerJobParallel(request, {
       wasm,
       now,
       onProgress: (progress) => {

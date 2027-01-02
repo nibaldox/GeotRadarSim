@@ -22,6 +22,7 @@ import { effectiveRadar } from "../placement/suggestPositions";
 import { ANALYSIS_COLORS } from "../utils/analysisIdentity";
 import { freezeRadarScan } from "../utils/scanTime";
 import { validateAoiPolygon } from "../utils/aoi/aoiPolygon";
+import { planAreaCache } from "../utils/planAreaCache";
 import {
   planAzimuthInputs, planEvaluationKey as pureEvaluationKey, planGroundZ, planPeriodResult, planRadarStatus,
   planRadarViews,
@@ -376,6 +377,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
     generation++;
     cancelRunEvaluation();
     retainedPlanLos.clear();
+    planAreaCache.clear();
     viewsMemo.clear();
   };
 

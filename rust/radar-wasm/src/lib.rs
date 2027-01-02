@@ -458,6 +458,60 @@ impl LosTerrain {
         }
         Ok(los_buffers_object(&result, None)?.into())
     }
+
+    /// Compact states, quality and projection in strictly increasing target
+    /// order. The full resident terrain still participates in every ray.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "same scalar WASM interface as compute_plan_partition"
+    )]
+    pub fn compute_plan_targets(
+        &self,
+        rx: f64,
+        ry: f64,
+        rz: f64,
+        min_range_m: f64,
+        max_range_m: f64,
+        elevation_min_deg: f64,
+        elevation_max_deg: f64,
+        azimuth_limited: bool,
+        azimuth_start_deg: f64,
+        azimuth_end_deg: f64,
+        indices: Uint32Array,
+        expires_at_ms: f64,
+        deadline_ms: f64,
+    ) -> Result<JsValue, JsValue> {
+        let mut should_abort = shared_los_deadline(expires_at_ms, deadline_ms)?;
+        // Bound the JS-to-WASM copy before allocating, even for malformed input.
+        if !indices.is_instance_of::<Uint32Array>() || indices.length() as usize > self.values.len()
+        {
+            return Err(los_error(LosError::InvalidTargets, deadline_ms));
+        }
+        if should_abort() {
+            return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+        }
+        let radar = los_radar_params(
+            min_range_m,
+            max_range_m,
+            elevation_min_deg,
+            elevation_max_deg,
+            azimuth_limited,
+            azimuth_start_deg,
+            azimuth_end_deg,
+        );
+        let result = los::compute_plan_targets(
+            &self.grid(),
+            [rx, ry, rz],
+            &radar,
+            &indices.to_vec(),
+            &mut should_abort,
+        )
+        .map_err(|e| los_error(e, deadline_ms))?;
+        if should_abort() {
+            return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+        }
+        Ok(los_buffers_object(&result, None)?.into())
+    }
 }
 
 impl LosTerrain {

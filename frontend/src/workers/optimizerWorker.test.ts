@@ -4,7 +4,7 @@
  * - P3: terrains with a known geometric optimum (wall, cone, two pits).
  * - P4: the Worker's WASM LOS equals the app's LOS Worker (engine "wasm") byte for byte at the
  *   chosen positions, and so do `mergeResults` + `computeQualitySummary` over them.
- * - P5: two runs give the same JSON (P = 1 only in v1; see REPORT).
+ * - P5: two runs give the same JSON (parallel parity in optimizerParallel.test.ts).
  * - P6: fake clock → budget reductions with their note; deadline mid-run → no partial result;
  *   WASM that does not start → NOT_AVAILABLE.
  */
@@ -240,26 +240,37 @@ function fakeClock(costMs: (call: number) => number) {
 }
 
 describe("P6 · budget, deadline and NOT_AVAILABLE", () => {
-  it("an over-budget estimate reduces N, then the shortlist, then raises f, and says so", () => {
+  it("an over-budget estimate reduces N, then raises f without trimming the informational shortlist", () => {
     const t0 = performance.now();
     const base = runOptimizerJob(request(CONE, { k: 2 }), fakeClock(() => 1));
     expect(base.reduced).toEqual({});
     expect(base.reductionNote).toBe("");
     const n0 = base.coarse!.candidates.length;
-    // 1 s per coarse LOS, f = 1 here, 3 s budget: N drops to k, then the shortlist, then f rises.
+    // 1 s calibration + 2 s reserved for k fine checks leaves 0.5 s: N drops to k, then f rises.
     const clock = fakeClock(() => 1000);
-    const out = runOptimizerJob(request(CONE, { k: 2, timeBudgetS: 3 }), clock);
+    const out = runOptimizerJob(request(CONE, { k: 2, timeBudgetS: 3.5 }), clock);
     timings.P6_budget_ms = Math.round(performance.now() - t0);
     expect(out.reduced.max_candidates).toEqual({ from: n0, to: expect.any(Number) });
     expect(out.reduced.max_candidates!.to).toBeLessThan(n0);
-    expect(out.reduced.shortlist_per_step).toEqual({ from: 3, to: 2 });
-    expect(out.shortlistPerStep).toBe(2);
-    expect(out.reductionNote).toMatch(/^Para respetar el presupuesto de tiempo, se redujeron los candidatos de \d+ a \d+; la lista corta pasó de 3 a 2/);
+    expect(out.reduced).not.toHaveProperty("shortlist_per_step");
+    expect(out.shortlistPerStep).toBe(3);
+    expect(out.reductionNote).toMatch(/^Para respetar el presupuesto de tiempo, se redujeron los candidatos de \d+ a 2 y /);
     expect(out.reduced.coarse_factor).toEqual({ from: 1, to: 2 });
     expect(out.coarse!.coarse.factor).toBe(2);
     expect(out.reductionNote).toMatch(/la grilla gruesa pasó del factor 1 al 2\.$/);
     expect(out.timing.calibration_ms).toBe(1000);
     expect(out.status).toBe("OK");
+  });
+
+  it("reuses calibration and reserves only the selected k full-resolution checks", () => {
+    const reference = runOptimizerJob(request(CONE, { k: 2 }), fakeClock(() => 1));
+    const n = reference.coarse!.candidates.length;
+    const clock = fakeClock(() => 100);
+    const out = runOptimizerJob(request(CONE, { k: 2, timeBudgetS: (n + 2) / 10 }), clock);
+    expect(out.reduced).toEqual({});
+    expect(clock.calls()).toBe(n);
+    expect(out.timing.estimated_s).toBe((n + 2) / 10);
+    expect(out.coarse).toEqual(reference.coarse);
   });
 
   it("the deadline mid-run leaves no partial result (BUDGET_EXCEEDED, coarse null)", () => {
