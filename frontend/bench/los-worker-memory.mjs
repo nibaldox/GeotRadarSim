@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-const interval_ms = 100;
-const retained_delay_ms = 100;
-
 // Read proportional set size for all renderers in a fresh Chromium instance.
 // The benchmark page and its dedicated workers may share a renderer process.
-export async function startChromiumMemory(browser) {
+export async function startChromiumMemory(browser, {
+  interval_ms = 100,
+  retained_delay_ms = 100,
+} = {}) {
   const session = await browser.newBrowserCDPSession();
   const samples = [];
   const errors = [];
@@ -70,9 +70,12 @@ export async function startChromiumMemory(browser) {
       retained = await capture();
     },
     results() {
+      const evaluation = samples.filter((sample) => sample !== baseline && sample !== retained);
       return {
         interval_ms, retained_delay_ms, baseline, end, retained,
         peak_pss_mib: Math.max(...samples.filter((sample) => sample !== retained).map(({ pss_mib }) => pss_mib)),
+        peak_evaluation_pss_mib: Math.max(...evaluation.map(({ pss_mib }) => pss_mib)),
+        evaluation_samples: evaluation.filter((sample) => sample !== end).length,
         samples, errors,
       };
     },

@@ -6,6 +6,7 @@ import type { QualityMetric, QualityPolicy } from "../utils/qualityMetrics";
 import { planAzimuthInputs, planEvaluationKey, planNetworkLos, planPeriodResult, planRadarStatus } from "../utils/planCalc";
 import { selectLOSPartitionCount } from "../utils/losParallelPolicy";
 import { losResponseFromWasm, planRadarArgs } from "../utils/planLos";
+import { losBuffers, restoreLos, storeLos, type StoredLos } from "../utils/planLosCache";
 import { flattenGridForWasm } from "../wasm/loader";
 import { normalizeAzimuthRange } from "./api";
 import { getLOSPerformanceMode } from "./losPerformance";
@@ -25,10 +26,10 @@ type Geometry = {
   radarKeys: ReadonlyMap<PlanRadarId, string>;
   unionKey: string;
 };
-type Entry = {
+type Entry<T> = {
   key: string | null;
-  los: LosByRadar;
-  union: LOSResponse | null;
+  los: ReadonlyMap<PlanRadarId, T>;
+  union: T | null;
   bytes: number;
   geometry?: Geometry;
 };
@@ -59,52 +60,95 @@ export class PlanEvaluationBatch {
   }
 }
 
-function losBuffers(los: LOSResponse): ArrayBufferLike[] {
-  const buffers: ArrayBufferLike[] = [los.cell_states.buffer];
-  if (los.flat_quality_grid) buffers.push(los.flat_quality_grid.buffer);
-  if (los.flat_projection_grid) buffers.push(los.flat_projection_grid.buffer);
-  return buffers;
+function restoreRadars(stored: ReadonlyMap<PlanRadarId, StoredLos>): LosByRadar {
+  const los = new Map<PlanRadarId, LOSResponse>();
+  for (const [id, response] of stored) los.set(id, restoreLos(response));
+  return los;
 }
 
 export class RetainedPlanLos {
-  private readonly entries = new Map<PlanPeriodId, Entry>();
+  private readonly entries = new Map<PlanPeriodId, Entry<StoredLos>>();
   private total = 0;
   constructor(private readonly limit = PLAN_RETAINED_LOS_BYTES) {}
-  get(periodId: PlanPeriodId, key: string): Entry | null {
+
+  /** Suma de los ArrayBuffers retenidos, sin las capas temporales de lectura. */
+  get retainedBytes(): number { return this.total; }
+
+  get(periodId: PlanPeriodId, key: string): Entry<LOSResponse> | null {
     const entry = this.entries.get(periodId);
     if (!entry || entry.key !== key) return null;
-    this.entries.delete(periodId);
-    this.entries.set(periodId, entry);
-    return entry;
+    this.refresh(periodId, entry, key);
+    const los = restoreRadars(entry.los);
+    // El PDF usa los equipos individuales. No expandir también la red si nadie la consulta.
+    let union: LOSResponse | undefined;
+    for (const [id, stored] of entry.los) {
+      if (stored === entry.union) union = los.get(id);
+    }
+    return {
+      ...entry, los,
+      get union() { return entry.union ? (union ??= restoreLos(entry.union)) : null; },
+    };
   }
-  getGeometry(periodId: PlanPeriodId, terrainKey: string): Entry | null {
+
+  getGeometry(periodId: PlanPeriodId, terrainKey: string): Entry<StoredLos> | null {
     const entry = this.entries.get(periodId);
     return entry?.geometry?.terrainKey === terrainKey ? entry : null;
   }
-  set(periodId: PlanPeriodId, key: string, los: LosByRadar, union: LOSResponse | null, geometry?: Geometry): void {
+
+  /** Acierto de toda la geometría: cambia la clave de cifras sin volver a empaquetar las capas. */
+  refresh(periodId: PlanPeriodId, entry: Entry<StoredLos>, key: string): void {
+    if (this.entries.get(periodId) !== entry || entry.key === null) return;
+    this.entries.delete(periodId);
+    entry.key = key;
+    this.entries.set(periodId, entry);
+  }
+
+  set(
+    periodId: PlanPeriodId, key: string, los: ReadonlyMap<PlanRadarId, StoredLos>, union: StoredLos | null,
+    geometry?: Geometry, pending: readonly PlanPeriodId[] = [],
+  ): void {
     this.delete(periodId);
+    // Al recorrer un plan mayor que el presupuesto, no expulsar el siguiente período antes de leerlo.
+    let available = this.limit;
+    for (const [id, entry] of this.entries) {
+      if (pending.includes(id)) available -= entry.bytes;
+    }
     const buffers = new Set<ArrayBufferLike>();
     let bytes = 0;
-    const add = (response: LOSResponse): boolean => {
+    const add = (response: StoredLos): boolean => {
       const next = new Set(losBuffers(response).filter((buffer) => !buffers.has(buffer)));
       let extra = 0;
       for (const buffer of next) extra += buffer.byteLength;
-      if (bytes + extra > this.limit) return false;
+      if (bytes + extra > available) return false;
       for (const buffer of next) buffers.add(buffer);
       bytes += extra;
       return true;
     };
-    const retained = new Map<PlanRadarId, LOSResponse>();
+    const retained = new Map<PlanRadarId, StoredLos>();
+    let network: StoredLos | null = null;
     for (const [id, response] of los) {
-      if (add(response)) retained.set(id, response);
+      const stored = storeLos(response);
+      if (add(stored)) {
+        retained.set(id, stored);
+        if (union === response) network = stored;
+      }
     }
-    const complete = retained.size === los.size && (!union || add(union));
+    const complete = retained.size === los.size;
     if (!complete && (!geometry || retained.size === 0)) return;
+    // La red se puede reconstruir desde los equipos. No expulsarlos para guardar una unión.
+    if (complete && union && !network) {
+      available = this.limit - this.total;
+      const stored = storeLos(union);
+      if (add(stored)) network = stored;
+    }
+    for (const id of this.entries.keys()) {
+      if (this.total + bytes <= this.limit) break;
+      if (!pending.includes(id)) this.delete(id);
+    }
     this.entries.set(periodId, {
-      key: complete ? key : null, los: retained, union: complete ? union : null, bytes, geometry,
+      key: complete ? key : null, los: retained, union: complete ? network : null, bytes, geometry,
     });
     this.total += bytes;
-    while (this.total > this.limit) this.delete(this.entries.keys().next().value!);
   }
   delete(id: PlanPeriodId): void {
     const old = this.entries.get(id);
@@ -134,6 +178,7 @@ export interface PlanEvaluationInput {
   onProgress?: (done: number, total: number) => void;
   workerFactory?: () => Worker;
   batch?: PlanEvaluationBatch;
+  pending?: readonly PlanPeriodId[];
 }
 export interface PlanEvaluationOutput {
   result: PlanPeriodResult;
@@ -183,7 +228,7 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
   const unionKey = JSON.stringify(orderedRadars.filter((radar) => radarKeys.has(radar.id)).map((radar) => radar.id));
   const geometry = { terrainKey, radarKeys, unionKey };
   const cached = retainedPlanLos.getGeometry(periodId, terrainKey);
-  const los = new Map<PlanRadarId, LOSResponse>();
+  const los = new Map<PlanRadarId, StoredLos>();
   const missing = jobs.filter(({ radarId }) => {
     const response = cached?.los.get(radarId);
     if (!response || cached?.geometry?.radarKeys.get(radarId) !== radarKeys.get(radarId)) return true;
@@ -237,16 +282,24 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
           cancel();
           return;
         }
-        const union = (missing.length === 0 && cached?.geometry?.unionKey === unionKey ? cached.union : null) ??
-          planNetworkLos(orderedRadars.flatMap(({ id, number }) => {
+        const sameNetwork = missing.length === 0 && cached?.geometry?.unionKey === unionKey;
+        // Si queda un solo equipo, la red es su mismo LOS, incluso si ya está compactado.
+        let union = sameNetwork ? cached.union : null;
+        if (!union && jobs.length === 1) union = los.get(jobs[0]!.radarId)!;
+        if (!union) {
+          union = planNetworkLos(orderedRadars.flatMap(({ id, number }) => {
             const response = los.get(id);
             return response ? [{ number, result: response }] : [];
           }));
+        }
         const result = planPeriodResult(plan, periodId, new Map([[periodId, terrain]]), los, new Map(), policy, metric, union);
-        if (jobs.length) retainedPlanLos.set(periodId, key, los, union, geometry);
+        if (sameNetwork && cached.key !== null) retainedPlanLos.refresh(periodId, cached, key);
+        else if (jobs.length) retainedPlanLos.set(periodId, key, los, union, geometry, input.pending);
         settled = true;
         stop(true);
-        resolve({ result, los });
+        // El store consume solo las cifras. Los mapas densos se piden al exportar el PDF.
+        let maps: LosByRadar | undefined;
+        resolve({ result, get los() { return maps ??= restoreRadars(los); } });
       } catch (error) {
         fail(error instanceof Error ? error : new Error("No se pudo calcular el plan."));
       }

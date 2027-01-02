@@ -746,7 +746,31 @@ pub fn compute_los(
     radar: &LosRadarParams,
     should_abort: &mut dyn FnMut() -> bool,
 ) -> Result<LosBuffers, LosError> {
-    compute_cells(grid, radar_position, radar, should_abort, 0, 1, None)
+    compute_plan_partition(grid, radar_position, radar, 0, 1, should_abort)
+}
+
+/// Trace the Plan's three layers without allocating the viewer's f64 incidence or zones.
+/// Indices follow [`compute_los_partition`]. Use index 0 and count 1 for serial evaluation.
+///
+/// # Errors
+/// Returns the same input, partition, tracing or deadline errors as [`compute_los_partition`].
+pub fn compute_plan_partition(
+    grid: &GridView<'_>,
+    radar_position: [f64; 3],
+    radar: &LosRadarParams,
+    partition_index: usize,
+    partition_count: usize,
+    should_abort: &mut dyn FnMut() -> bool,
+) -> Result<LosBuffers, LosError> {
+    compute_cells(
+        grid,
+        radar_position,
+        radar,
+        should_abort,
+        partition_index,
+        partition_count,
+        None,
+    )
 }
 
 /// The compact per-cell outputs for one interleaved partition of the DEM.

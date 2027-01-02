@@ -3,16 +3,18 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { availableParallelism, cpus, loadavg, tmpdir } from "node:os";
+import { availableParallelism, cpus, loadavg, release, tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { traceLOSWorkers } from "./los-worker-trace.mjs";
+import { startChromiumMemory } from "./los-worker-memory.mjs";
 
 const args = process.argv.slice(2);
 const parallelPlan = args.includes("--parallel-plan");
 const ecoControl = args.includes("--eco-control");
+const phase5 = args.includes("--phase5");
 const [baselineInput, candidateFrontend = "--baseline-only", pairsArgument] =
-  args.filter((argument) => !["--parallel-plan", "--eco-control"].includes(argument));
+  args.filter((argument) => !["--parallel-plan", "--eco-control", "--phase5"].includes(argument));
 assert.ok(!ecoControl || (parallelPlan && candidateFrontend !== "--baseline-only"),
   "--eco-control requires a candidate in --parallel-plan mode");
 const expectedPeak = process.env.PLAN_BENCH_EXPECTED_PEAK
@@ -23,7 +25,9 @@ const reuseBaseline = baselineInput?.endsWith(".json");
 const savedBaseline = reuseBaseline ? JSON.parse(await readFile(baselineInput, "utf8")) : null;
 const pairs = Number(pairsArgument ?? savedBaseline?.pairs ?? 3);
 assert.ok(baselineInput && Number.isSafeInteger(pairs) && pairs > 0,
-  "Usage: node plan-los-chromium.mjs <baseline-frontend|baseline.json> <candidate-frontend|--baseline-only> [pairs=3] [--parallel-plan] [--eco-control]");
+  "Usage: node plan-los-chromium.mjs <baseline-frontend|baseline.json> <candidate-frontend|--baseline-only> [pairs=3] [--parallel-plan] [--eco-control] [--phase5]");
+assert.ok(!phase5 || (!parallelPlan && !reuseBaseline && candidateFrontend !== "--baseline-only" && process.platform === "linux"),
+  "--phase5 requires Linux, two local frontends, and fresh paired measurements");
 if (savedBaseline) {
   assert.ok(candidateFrontend !== "--baseline-only" && !savedBaseline.assets.candidate &&
     savedBaseline.sessions.baseline.length === pairs && savedBaseline.figures_identical_across_sessions,
@@ -31,13 +35,14 @@ if (savedBaseline) {
   assert.equal(parallelPlan, savedBaseline.scenario === "parallel-plan", "Different baseline scenario");
 }
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const playwrightModule = process.env.PLAYWRIGHT_MODULE || "playwright";
+const { chromium } = require(playwrightModule);
 const driver = await readFile(new URL("plan-los-browser.ts", import.meta.url), "utf8");
 const scratch = await mkdtemp(join(tmpdir(), "geot-plan-los-chromium-"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const base = "/GeotRadarSim/";
 
-async function buildBenchmark(frontend, dist) {
+async function buildBenchmark(frontend, dist, variant) {
   const root = resolve(frontend);
   const { build } = await import(pathToFileURL(join(root, "node_modules/vite/dist/node/index.js")).href);
   const entryUrl = "/bench/plan-los-browser.ts";
@@ -73,6 +78,23 @@ async function buildBenchmark(frontend, dist) {
   const sampleNames = (await readdir(join(dist, "samples"))).filter((file) => /\.(bin|json)$/u.test(file));
   assert.equal(sampleNames.length, 18, "Expected nine DEM and metadata pairs");
   const samples = await Promise.all(sampleNames.map(async (file) => [file, sha256(await readFile(join(dist, "samples", file)))]));
+  const wasm_sha256 = await hashAsset(/^radar_wasm_bg-.+\.wasm$/u);
+  let provenance;
+  if (phase5) {
+    const sourceWasm = await readFile(join(root, "src/wasm/pkg/radar_wasm_bg.wasm"));
+    assert.equal(wasm_sha256, sha256(sourceWasm), "Bundled WASM differs from local generated WASM");
+    const paths = [
+      "frontend/package-lock.json", "frontend/src/services/planEvaluation.ts", "frontend/src/store/planStore.ts",
+      "frontend/src/workers/planWorker.ts", "frontend/src/utils/planCalc.ts",
+      "rust/Cargo.lock", "rust/radar-core/src/los.rs", "rust/radar-wasm/src/lib.rs",
+    ];
+    if (variant === "candidate" && pairs >= 3) paths.push("frontend/src/utils/planLosCache.ts");
+    provenance = {
+      wasm_bytes: sourceWasm.byteLength,
+      sources_sha256: Object.fromEntries(await Promise.all(paths.map(async (file) =>
+        [file, sha256(await readFile(join(root, "..", file)))]))),
+    };
+  }
   return {
     entry_sha256: await hashAsset(/^index-.+\.js$/u),
     plan_worker_sha256: await hashAsset(/^planWorker-.+\.js$/u),
@@ -80,7 +102,8 @@ async function buildBenchmark(frontend, dist) {
       plan_evaluation_source_sha256: sha256(await readFile(join(root, "src/services/planEvaluation.ts"))),
       plan_store_source_sha256: sha256(await readFile(join(root, "src/store/planStore.ts"))),
     }),
-    wasm_sha256: await hashAsset(/^radar_wasm_bg-.+\.wasm$/u),
+    wasm_sha256,
+    ...provenance,
     csp_sha256: sha256(policy),
     samples_sha256: Object.fromEntries(samples),
   };
@@ -89,6 +112,7 @@ async function buildBenchmark(frontend, dist) {
 async function serve(dist) {
   const mime = new Map([[".html", "text/html"], [".js", "text/javascript"], [".json", "application/json"],
     [".wasm", "application/wasm"]]);
+  const wasmServed = new Set();
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url, "http://127.0.0.1").pathname;
     const path = resolve(dist, pathname.slice(base.length) || "index.html");
@@ -98,6 +122,7 @@ async function serve(dist) {
     }
     try {
       const bytes = await readFile(path);
+      if (phase5 && extname(path) === ".wasm") wasmServed.add(sha256(bytes));
       response.writeHead(200, { "Content-Type": mime.get(extname(path)) ?? "application/octet-stream" }).end(bytes);
     } catch {
       response.writeHead(404).end();
@@ -107,7 +132,7 @@ async function serve(dist) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", done);
   });
-  return { server, url: `http://127.0.0.1:${server.address().port}${base}` };
+  return { server, url: `http://127.0.0.1:${server.address().port}${base}`, wasmServed };
 }
 
 function expectedLos(periods, radars = ["R1", "R2"]) {
@@ -157,9 +182,38 @@ async function observeWorkers(browser, context, page) {
 }
 
 function compareLos(actual, expected) {
-  const ordered = parallelPlan ? [...actual].sort((a, b) =>
+  const ordered = parallelPlan || phase5 ? [...actual].sort((a, b) =>
     a.period.localeCompare(b.period) || a.radar.localeCompare(b.radar)) : actual;
   assert.deepEqual(ordered, expected);
+}
+
+async function measurePhase5(browser, page) {
+  const phases = {};
+  const figures = {};
+  for (const name of ["example_load", "cold", "thresholds", "metric", "radar_move"]) {
+    if (name === "cold") await page.evaluate(() => window.prepareColdPlanLos());
+    const memory = await startChromiumMemory(browser, { interval_ms: 50, retained_delay_ms: 1000 });
+    try {
+      const before = await page.evaluate(() => window.retainedPlanLosBytes());
+      if (name === "cold") assert.equal(before, 0, "Cold phase began with retained LOS");
+      await memory.begin();
+      const { phase, figures: phaseFigures } = name === "example_load"
+        ? { phase: await page.evaluate(() => window.loadExample()) }
+        : await page.evaluate((name) => window.benchmarkEvaluationPhase(name), name);
+      await memory.finish();
+      const pss = memory.results();
+      assert.deepEqual(pss.errors, [], "PSS sampling did not complete");
+      if (name === "cold") assert.ok(pss.evaluation_samples > 0, "No PSS samples during the cold phase");
+      phases[name] = {
+        ...phase, renderer_pss: pss, retained_los_bytes_before: before,
+        retained_los_bytes: await page.evaluate(() => window.retainedPlanLosBytes()),
+      };
+      if (phaseFigures) figures[name] = phaseFigures;
+    } finally {
+      await memory.close();
+    }
+  }
+  return { phases, figures, ...await page.evaluate(() => window.planLosEnvironment()) };
 }
 
 async function measure(browser, url, candidate) {
@@ -171,11 +225,11 @@ async function measure(browser, url, candidate) {
     const errors = [];
     page.on("worker", (worker) => workers.push(worker.url()));
     page.on("pageerror", (error) => errors.push(error.message));
-    if (parallelPlan) discovery = await observeWorkers(browser, context, page);
+    if (parallelPlan || phase5) discovery = await observeWorkers(browser, context, page);
     const response = await page.goto(url);
     assert.ok(response?.ok(), `Unable to open ${url}`);
     const { phases, figures, csp_violations, hardware_concurrency, performance_mode } =
-      await page.evaluate(() => window.benchmarkPlanLos());
+      phase5 ? await measurePhase5(browser, page) : await page.evaluate(() => window.benchmarkPlanLos());
     assert.deepEqual(errors, []);
     assert.deepEqual(csp_violations, []);
     assert.ok(workers.length > 0 && workers.every((url) => url.startsWith("blob:")), "Missing blob workers");
@@ -188,7 +242,7 @@ async function measure(browser, url, candidate) {
         assert.ok(union && radars.every(({ status, coverage }) => status === "OPERATIONAL" && coverage));
       }
     }
-    const retainedLos = candidate || parallelPlan;
+    const retainedLos = candidate || parallelPlan || phase5;
     compareLos(phases.example_load.completed_los, expectedLos(["P1"]));
     compareLos(phases.cold.completed_los, expectedLos(periods));
     compareLos(phases.thresholds.completed_los, retainedLos ? [] : expectedLos(periods));
@@ -200,6 +254,16 @@ async function measure(browser, url, candidate) {
     assert.deepEqual(figures.radar_move[8].radars[1], figures.metric[8].radars[1]);
     assert.deepEqual(figures.radar_move.slice(0, 8), figures.metric.slice(0, 8));
     const diagnostics = await discovery?.diagnostics();
+    let retainedGridHashes;
+    if (phase5) {
+      assert.equal(performance_mode, "auto");
+      assert.ok(diagnostics.workers_peak_live <= 12, "Exceeded the 12-worker budget in Chromium");
+      assert.equal(diagnostics.workers_alive_at_end, 0, "Workers still active after post-phase rest");
+      for (const phase of Object.values(phases)) {
+        assert.ok(phase.retained_los_bytes > 0 && phase.retained_los_bytes <= 128 * 1024 * 1024);
+      }
+      retainedGridHashes = await page.evaluate(() => window.hashRetainedPlanGrids());
+    }
     if (parallelPlan) {
       assert.equal(performance_mode, "auto");
       const maxPartitions = Math.max(...phases.cold.partitions_used);
@@ -217,12 +281,13 @@ async function measure(browser, url, candidate) {
     }
     return {
       figures,
+      retainedGridHashes,
       phases: Object.fromEntries(Object.entries(phases).map(([key, phase]) => [key, {
         ...phase, los_count: phase.completed_los.length,
       }])),
       hardware_concurrency,
       workers_created: workers.length,
-      ...(parallelPlan && { performance_mode, ...diagnostics, workers_observed_by_playwright: workers.length }),
+      ...((parallelPlan || phase5) && { performance_mode, ...diagnostics, workers_observed_by_playwright: workers.length }),
     };
   } finally {
     await discovery?.close();
@@ -264,13 +329,27 @@ async function diagnoseCold(browser, url, figures, expectedWorkers, mode = "auto
   }
 }
 
+function distribution(values) {
+  const samples = [...values].sort((a, b) => a - b);
+  const lo = samples[Math.floor((samples.length - 1) / 2)];
+  const hi = samples[Math.floor(samples.length / 2)];
+  return { median: (lo + hi) / 2, min: samples[0], max: samples.at(-1) };
+}
+
 function summary(sessions) {
   return Object.fromEntries(Object.keys(sessions[0].phases).map((name) => {
-    const samples = sessions.map(({ phases }) => phases[name].elapsed_ms).sort((a, b) => a - b);
-    const lo = samples[Math.floor((samples.length - 1) / 2)];
-    const hi = samples[Math.floor(samples.length / 2)];
-    return [name, { median_ms: (lo + hi) / 2, min_ms: samples[0], max_ms: samples.at(-1),
-      completed_los_per_session: sessions.map(({ phases }) => phases[name].los_count) }];
+    const phases = sessions.map((session) => session.phases[name]);
+    const { median, min, max } = distribution(phases.map(({ elapsed_ms }) => elapsed_ms));
+    return [name, {
+      median_ms: median, min_ms: min, max_ms: max,
+      completed_los_per_session: phases.map(({ los_count }) => los_count),
+      ...(phase5 && {
+        renderer_baseline_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.baseline.pss_mib)),
+        renderer_peak_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.peak_evaluation_pss_mib)),
+        renderer_retained_pss_mib: distribution(phases.map(({ renderer_pss }) => renderer_pss.retained.pss_mib)),
+        retained_los_bytes: distribution(phases.map((phase) => phase.retained_los_bytes)),
+      }),
+    }];
   }));
 }
 
@@ -281,22 +360,33 @@ try {
   if (candidateFrontend !== "--baseline-only") variants.candidate = candidateFrontend;
   const assets = savedBaseline?.assets ?? {};
   const urls = {};
+  const served = {};
   const sessions = savedBaseline?.sessions ?? {};
   for (const [variant, frontend] of Object.entries(variants)) {
     const dist = join(scratch, variant);
-    assets[variant] = await buildBenchmark(frontend, dist);
-    const { server, url } = await serve(dist);
+    assets[variant] = await buildBenchmark(frontend, dist, variant);
+    const { server, url, wasmServed } = await serve(dist);
     servers.push(server);
     urls[variant] = url;
+    served[variant] = wasmServed;
     sessions[variant] = [];
   }
   if (assets.candidate) {
-    for (const key of ["wasm_sha256", "csp_sha256", "samples_sha256"]) {
+    for (const key of phase5 ? ["csp_sha256", "samples_sha256"] : ["wasm_sha256", "csp_sha256", "samples_sha256"]) {
       assert.deepEqual(assets.candidate[key], assets.baseline[key], `Different ${key}`);
+    }
+    if (phase5 && pairs >= 3) {
+      assert.notEqual(assets.candidate.wasm_sha256, assets.baseline.wasm_sha256, "Phase 5 requires independent WASM builds");
+      assert.equal(assets.baseline.sources_sha256["rust/radar-core/src/los.rs"],
+        "1c97d1c945f501f5fc77a6faf17fa5b2facbc18df7a70378367d7fac2b8b5c8c", "Baseline LOS source is not from abd6e9f");
+      assert.notEqual(assets.candidate.sources_sha256["rust/radar-core/src/los.rs"],
+        assets.baseline.sources_sha256["rust/radar-core/src/los.rs"], "Candidate lacks changes in LOS source");
     }
   }
   const executablePath = process.env.CHROMIUM_EXECUTABLE;
-  browser = await chromium.launch({ headless: true, ...(executablePath && { executablePath }) });
+  const launch = () => chromium.launch({ headless: true, ...(executablePath && { executablePath }) });
+  if (!phase5) browser = await launch();
+  let chromiumVersion = browser?.version();
   const cpu = cpus()[0]?.model;
   const logicalCores = availableParallelism();
   if (savedBaseline) {
@@ -308,16 +398,35 @@ try {
   const initialLoad = loadavg();
   const order = [];
   let figures = savedBaseline?.figures;
+  let retainedGridHashes;
   for (let i = 0; i < pairs; i++) {
     const sequence = Object.keys(variants);
     if (i % 2) sequence.reverse();
     order.push(sequence);
     for (const variant of sequence) {
       console.error(`Measuring Chromium session ${i + 1}/${pairs}, ${variant}`);
-      const { figures: runFigures, ...session } = await measure(browser, urls[variant], variant === "candidate");
-      figures ??= runFigures;
-      assert.deepEqual(runFigures, figures, `Period and radar figures differ for session ${i + 1}, ${variant}`);
-      sessions[variant].push(session);
+      if (phase5) browser = await launch();
+      try {
+        chromiumVersion ??= browser.version();
+        assert.equal(browser.version(), chromiumVersion);
+        served[variant].clear();
+        const { figures: runFigures, retainedGridHashes: runGridHashes, ...session } =
+          await measure(browser, urls[variant], variant === "candidate");
+        figures ??= runFigures;
+        assert.deepEqual(runFigures, figures, `Period and radar figures differ for session ${i + 1}, ${variant}`);
+        if (phase5) {
+          session.wasm_served_sha256 = [...served[variant]];
+          assert.deepEqual(session.wasm_served_sha256, [assets[variant].wasm_sha256]);
+          retainedGridHashes ??= runGridHashes;
+          assert.deepEqual(runGridHashes, retainedGridHashes, `Retained LOS layers differ for session ${i + 1}, ${variant}`);
+        }
+        sessions[variant].push(session);
+      } finally {
+        if (phase5) {
+          await browser.close();
+          browser = undefined;
+        }
+      }
     }
   }
   const byVariant = Object.fromEntries(Object.keys(sessions).map((variant) => [variant, summary(sessions[variant])]));
@@ -338,7 +447,11 @@ try {
   }
   console.log(JSON.stringify({
     ...(parallelPlan && { scenario: "parallel-plan" }),
-    chromium: browser.version(), node: process.version, cpu, logical_cores: logicalCores,
+    ...(phase5 && {
+      scenario: "phase5", pilot: pairs < 3, baseline_commit: "abd6e9fcc5ebbb1640c240386ffdedca5cac31ab",
+      kernel: release(), retained_grids_identical_across_sessions: true, retained_grid_hashes: retainedGridHashes,
+    }),
+    chromium: chromiumVersion, node: process.version, cpu, logical_cores: logicalCores,
     load_average_before: initialLoad, load_average_after: loadavg(), pairs, order, assets, sessions, summary: byVariant,
     ...(savedBaseline && { baseline_run: { order: savedBaseline.order, load_average_before: savedBaseline.load_average_before,
       load_average_after: savedBaseline.load_average_after } }),

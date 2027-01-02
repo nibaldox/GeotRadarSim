@@ -114,7 +114,8 @@ export async function preparePlanReport(opts?: { title?: string }): Promise<{ bl
   const captured = await captureEvaluatedPlan(title);
   // Los mapas necesitan el LOS de cada equipo: el retenido por el canal, o se recalcula con la misma clave.
   const los = new Map<PlanPeriodId, ReadonlyMap<PlanRadarId, LOSResponse>>();
-  for (const period of captured.refresh().plan.periods) {
+  const periods = captured.refresh().plan.periods;
+  for (const [index, period] of periods.entries()) {
     const snapshot = captured.refresh();
     if (!snapshot.views.get(period.id)!.some((view) => view.status === "OPERATIONAL")) continue;
     const key = planEvaluationKey(period.id);
@@ -128,6 +129,7 @@ export async function preparePlanReport(opts?: { title?: string }): Promise<{ bl
       output = await evaluatePlanPeriod({
         plan: snapshot.plan, periodId: period.id, terrain: snapshot.terrains.get(period.id)!, policy: snapshot.policy,
         metric: snapshot.metric, currentKey: () => planEvaluationKey(period.id),
+        pending: periods.slice(index + 1).map(({ id }) => id),
       });
     } catch (error) {
       if (!captured.current()) throw stale();

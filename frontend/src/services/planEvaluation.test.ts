@@ -5,8 +5,8 @@ import { runPlanWorkerJob } from "../workers/planWorker";
 import { loadRadarWasm } from "../wasm/loader";
 import { RetainedPlanLos, cancelPlanEvaluation, evaluatePlanPeriod, retainedPlanLos } from "./planEvaluation";
 import type { PlanEvaluationInput } from "./planEvaluation";
-import { createPlanPeriodTerrain, planEvaluationKey } from "../utils/planCalc";
-import { LOSCellState } from "../types/api";
+import { createPlanPeriodTerrain, planEvaluationKey, planNetworkLos, planPeriodResult } from "../utils/planCalc";
+import { LOSCellState, type LOSResponse } from "../types/api";
 import type { Plan, PlanPeriod, PlanPeriodTerrain, PlanRadar, PlanRadarId } from "../types/plan";
 import type { PlanWorkerMessage, PlanWorkerRequest } from "../workers/planWorker";
 
@@ -315,6 +315,100 @@ describe("canal del plan", () => {
     const output = await start(fixture([]));
     expect(output?.result).toMatchObject({ operationalCount: 0, radars: [], union: null });
     expect(workerFactory).not.toHaveBeenCalled();
+  });
+
+  it("conserva los bits de las capas dispersas, la unión y las cifras al cambiar de métrica", async () => {
+    const input = fixture(["R1", "R2"]);
+    const { start, workers, workerFactory } = channel();
+    const pending = start(input);
+    const worker = workers[0]!;
+    const { runId } = worker.request;
+    for (const radarId of ["R2", "R1"] as const) {
+      const cell_states = new Uint8Array([5, 1, 2, 3, 4, 5, 1, 1, 1]);
+      const quality = new Float32Array(9).fill(-1);
+      const projection = new Float32Array(9).fill(NaN);
+      quality[0] = radarId === "R1" ? 0.4 : 0.7;
+      projection[0] = radarId === "R1" ? 0.8 : -0;
+      new Uint32Array(quality.buffer)[5] = 0x7fc00123; // NaN con carga útil
+      worker.send({ type: "los", runId, radarId, cell_states, quality, projection,
+        visible_count: 2, shadow_count: 1, unknown_ray_count: 1 });
+    }
+    worker.send({ type: "done", runId });
+    const cold = (await pending)!;
+    const union = planNetworkLos(input.plan.radars.map(({ id, number }) => ({ number, result: cold.los.get(id)! })))!;
+    const retained = retainedPlanLos.get("P1", cold.result.evaluationKey)!;
+    const compare = (actual: LOSResponse, original: LOSResponse) => {
+      expect(actual).toEqual(original);
+      expect(new Uint32Array(actual.flat_quality_grid!.buffer)).toEqual(new Uint32Array(original.flat_quality_grid!.buffer));
+      expect(new Uint32Array(actual.flat_projection_grid!.buffer)).toEqual(new Uint32Array(original.flat_projection_grid!.buffer));
+    };
+    expect(retainedPlanLos.retainedBytes).toBe(3 * (9 + 2 * 8));
+    for (const [id, los] of cold.los) compare(retained.los.get(id)!, los);
+    compare(retained.union!, union);
+
+    const hot = (await start(input, { metric: "PROJECTION" }))!;
+    expect(hot.result).toEqual(planPeriodResult(input.plan, "P1", new Map([["P1", input.terrain]]),
+      cold.los, new Map(), POLICY, "PROJECTION"));
+    expect(workerFactory).toHaveBeenCalledOnce();
+    expect(retainedPlanLos.get("P1", cold.result.evaluationKey)).toBeNull();
+    expect(retainedPlanLos.retainedBytes).toBe(retained.bytes);
+    compare(retainedPlanLos.get("P1", hot.result.evaluationKey)!.union!, union);
+
+    const areaPlan = withPeriod(input.plan, { areas: [{
+      name: "Área a monitorear",
+      vertices: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+    }] });
+    const area = (await start({ ...input, plan: areaPlan }))!;
+    expect(area.result).toEqual(planPeriodResult(areaPlan, "P1", new Map([["P1", input.terrain]]),
+      cold.los, new Map(), POLICY, "INCIDENCE"));
+    expect(area.result.union?.areaUsefulPct).toBe(25);
+    for (const [id, los] of cold.los) compare(area.los.get(id)!, los);
+
+    const single = (await start({ ...input, plan: { ...input.plan, minedThresholdM: 0.5 } }))!;
+    expect(single.result.union).toEqual(cold.result.radars[0]!.coverage);
+    expect(retainedPlanLos.retainedBytes).toBe(9 + 2 * 8);
+    expect(workerFactory).toHaveBeenCalledOnce();
+  });
+
+  it("no descarta centinelas inesperados y cuenta una sola vez el LOS de una red unitaria", () => {
+    const los = {
+      cell_states: new Uint8Array([0, 1, 2, 3, 4, 5]),
+      flat_quality_grid: new Float32Array(6).fill(-1),
+      flat_projection_grid: new Float32Array(6).fill(NaN),
+    } as LOSResponse;
+    const cache = new RetainedPlanLos();
+    cache.set("P1", "sparse", new Map([["R1", los]]), los);
+    expect(cache.retainedBytes).toBe(6 + 8);
+    expect(cache.get("P1", "sparse")!.union).toEqual(los);
+    los.flat_projection_grid![0] = 0;
+    cache.set("P1", "dense", new Map([["R1", los]]), los);
+    expect(cache.retainedBytes).toBe(6 * 9);
+    expect(cache.get("P1", "dense")!.union).toBe(los);
+    cache.clear();
+    expect(cache.retainedBytes).toBe(0);
+  });
+
+  it("mantiene todos los equipos para el informe cuando no cabe la unión", () => {
+    const cache = new RetainedPlanLos(6);
+    const response = () => ({ cell_states: new Uint8Array(3) }) as LOSResponse;
+    const los = new Map<PlanRadarId, LOSResponse>([["R1", response()], ["R2", response()]]);
+    cache.set("P1", "key", los, response());
+    const entry = cache.get("P1", "key")!;
+    expect(entry.los).toEqual(los);
+    expect(entry.union).toBeNull();
+    expect(cache.retainedBytes).toBe(6);
+  });
+
+  it("evita expulsar los períodos pendientes al repetir una cola mayor que la caché", () => {
+    const cache = new RetainedPlanLos(2);
+    const radar = () => new Map<PlanRadarId, LOSResponse>([["R1", { cell_states: new Uint8Array(1) } as LOSResponse]]);
+    cache.set("P2", "b", radar(), null);
+    cache.set("P3", "c", radar(), null);
+    cache.set("P1", "a", radar(), null, undefined, ["P2", "P3"]);
+    expect(cache.get("P1", "a")).toBeNull();
+    expect(cache.get("P2", "b")).not.toBeNull();
+    expect(cache.get("P3", "c")).not.toBeNull();
+    expect(cache.retainedBytes).toBe(2);
   });
 
   it("la LRU descarta el período menos reciente según bytes reales", () => {

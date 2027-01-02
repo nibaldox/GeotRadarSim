@@ -30,7 +30,7 @@ function request(periodId: PlanPeriodId, performanceMode: LOSPerformanceMode, ch
   };
 }
 
-async function fixture(failChild = false) {
+async function fixture(failure?: "error" | "missing" | "silent") {
   const wasm = await loadRadarWasm();
   vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
   vi.stubGlobal("Worker", class {});
@@ -47,7 +47,12 @@ async function fixture(failChild = false) {
       this.requests.push(data);
       queueMicrotask(() => {
         if (!this.onmessage) return;
-        if (failChild) {
+        if (failure === "silent") return;
+        if (failure === "missing" && data.index === 2) {
+          this.onmessage({ data: { cell_states: new Uint8Array(1) } });
+          return;
+        }
+        if (failure === "error") {
           this.onmessage({ data: { error: "Child WASM unavailable" } });
           return;
         }
@@ -55,7 +60,7 @@ async function fixture(failChild = false) {
           this.terrain?.free();
           this.terrain = new wasm.LosTerrain(data.values, ...data.grid);
         }
-        this.onmessage({ data: this.terrain!.compute_partition(
+        this.onmessage({ data: this.terrain!.compute_plan_partition(
           ...data.radar, data.index, data.count, data.expiresAt, data.deadline,
         ) });
       });
@@ -110,6 +115,8 @@ afterEach(() => {
   createWorker.mockReset();
   revokeBootstrap.mockReset();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("LOS paralelo del plan", () => {
@@ -121,7 +128,13 @@ describe("LOS paralelo del plan", () => {
       const [serial] = await run(request("P1", mode));
       expect(children).toHaveLength(0);
       vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
-      const [parallel] = await run(request("P1", mode));
+      const wasm = await loadRadarWasm();
+      const copy = vi.spyOn(wasm.LosTerrain.prototype, "copy_elevations");
+      const input = request("P1", mode);
+      const [parallel] = await run(input);
+      expect(input.values.byteLength).toBe(0);
+      expect(copy).not.toHaveBeenCalled();
+      expect(children.every(child => child.requests[0]?.output === "plan")).toBe(true);
       expect(parallel!.partitionsUsed).toBe(count);
       expectSameLos(parallel!, serial!);
       expect(children).toHaveLength(count - 1);
@@ -152,15 +165,61 @@ describe("LOS paralelo del plan", () => {
     expect(children[0]!.terminate).toHaveBeenCalledOnce();
   });
 
-  it("recupera el LOS serial si un hijo falla y libera todos los hijos", async () => {
-    const { children, run } = await fixture(true);
+  it.each(["error", "missing"] as const)("recupera el LOS serial ante un fallo parcial (%s) y libera los hijos", async (failure) => {
+    const { children, run } = await fixture(failure);
+    const wasm = await loadRadarWasm();
+    const compact = vi.spyOn(wasm.LosTerrain.prototype, "compute_plan_partition");
     const [recovered] = await run(request("P1", "auto"));
+    const fallback = compact.mock.calls[compact.mock.calls.length - 1]!;
+    expect(fallback.slice(-4)).toEqual([0, 1, children[0]!.requests[0]!.expiresAt, 120_000]);
     expect(children).toHaveLength(7);
     for (const child of children) expect(child.terminate).toHaveBeenCalledOnce();
     expect(recovered!.partitionsUsed).toBe(1);
     vi.stubGlobal("navigator", { hardwareConcurrency: 1, deviceMemory: 8 });
     const [serial] = await run(request("P1", "auto"));
     expectSameLos(recovered!, serial!);
+  });
+
+  it("no publica resultados parciales si un hijo no responde a tiempo", async () => {
+    const { children } = await fixture("silent");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pool = new LOSPartitionPool();
+    const messages: PlanWorkerMessage[] = [];
+    const job = runPlanWorkerJob(request("P1", "eco"), (message) => messages.push(message), loadRadarWasm, pool);
+    await vi.runAllTimersAsync();
+    await job;
+    expect(messages).toEqual([expect.objectContaining({ type: "error", code: "TIMEOUT" })]);
+    expect(children[0]!.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("reutiliza un solo DEM en serie, conserva las cifras del visor y libera el terreno", async () => {
+    const { run } = await fixture();
+    const wasm = await loadRadarWasm();
+    const free = vi.spyOn(wasm.LosTerrain.prototype, "free");
+    const compact = vi.spyOn(wasm.LosTerrain.prototype, "compute_plan_partition");
+    vi.stubGlobal("navigator", { hardwareConcurrency: 1 });
+    const input = request("P1", "auto");
+    const [first] = await run({ ...input, jobs: [...input.jobs, { ...input.jobs[0]!, radarId: "R2", y: 35 }] });
+    expect(compact).toHaveBeenCalledTimes(2);
+    expect(compact.mock.contexts[0]).toBeInstanceOf(wasm.LosTerrain);
+    expect(compact.mock.contexts[0]).toBe(compact.mock.contexts[1]);
+    expect(free).toHaveBeenCalledOnce();
+    for (const result of compact.mock.results) {
+      expect(Object.keys(result.value).sort()).toEqual(["cell_states", "projection", "quality"]);
+    }
+    const full = wasm.compute_los_analysis(input.values, input.rows, input.cols, 0, 0, 1,
+      28, 32, 6, 0, 1200, -90, 90, false, NaN, NaN, 120_000);
+    expectSameLos(first!, full);
+  });
+
+  it("libera el DEM si falla el cálculo serial de un radar", async () => {
+    const wasm = await loadRadarWasm();
+    const free = vi.spyOn(wasm.LosTerrain.prototype, "free");
+    const input = request("P1", "auto");
+    const messages: PlanWorkerMessage[] = [];
+    await runPlanWorkerJob({ ...input, jobs: [{ ...input.jobs[0]!, x: NaN }] }, message => messages.push(message));
+    expect(messages).toEqual([expect.objectContaining({ type: "error", code: "FAILED" })]);
+    expect(free).toHaveBeenCalledOnce();
   });
 
   it("el worker hijo cambia el terreno cuando recibe nuevos valores", async () => {
@@ -171,7 +230,7 @@ describe("LOS paralelo del plan", () => {
     await import("./losPartitionWorker");
 
     const base: LOSPartitionRequest = {
-      grid: [2, 3, 0, 0, 1], radar: [0, 0, 6, 0, 100, -90, 90, false, NaN, NaN],
+      output: "viewer", grid: [2, 3, 0, 0, 1], radar: [0, 0, 6, 0, 100, -90, 90, false, NaN, NaN],
       index: 1, count: 2, expiresAt: losTimeNow() + 120_000, deadline: 120_000,
     };
     await scope.onmessage!({ data: { ...base, values: new Float64Array(6) } });
@@ -185,6 +244,13 @@ describe("LOS paralelo del plan", () => {
       expect(scope.postMessage.mock.calls[0]![0]).not.toEqual(expected);
       expect(scope.postMessage.mock.calls[1]![0]).toEqual(expected);
       expect(scope.postMessage.mock.calls[2]![0]).toEqual(expected);
+      expect(scope.postMessage.mock.calls[2]![1]).toHaveLength(4);
+      await scope.onmessage!({ data: { ...base, output: "plan" } });
+      const compact = scope.postMessage.mock.calls[3]![0];
+      expect(compact).toEqual({ cell_states: expected.cell_states, quality: expected.quality, projection: expected.projection });
+      expect(scope.postMessage.mock.calls[3]![1]).toEqual([
+        compact.cell_states.buffer, compact.quality.buffer, compact.projection.buffer,
+      ]);
     } finally {
       terrain.free();
     }

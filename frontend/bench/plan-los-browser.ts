@@ -3,6 +3,7 @@ import { getLOSPerformanceMode } from "../src/services/losPerformance";
 import { planEvaluationKey, usePlanStore } from "../src/store/planStore";
 import { useQualityPolicyStore } from "../src/store/qualityPolicyStore";
 import { useVectorStore } from "../src/store/vectorStore";
+import type { LOSResponse } from "../src/types/api";
 import type { PlanPeriodId, PlanRadarId } from "../src/types/plan";
 import type { PlanWorkerMessage, PlanWorkerRequest } from "../src/workers/planWorker";
 
@@ -69,37 +70,37 @@ async function measure(action: () => Promise<void>) {
 async function loadExample() {
   const store = usePlanStore.getState;
   const exampleLoad = await measure(() => store().loadExamplePlan());
-  const { plan, error } = store();
+  const { plan, error, terrains } = store();
   if (!plan || error || plan.periods.length !== 9 || plan.radars.length !== 2) {
     throw new Error(error ?? "Expected the nine-period, two-radar sample");
   }
+  if (terrains.size !== 9 || [...terrains.values()].some(({ ref }) =>
+    ref.resolution !== 2 || ref.rows !== 536 || ref.cols !== 680)) {
+    throw new Error("Expected nine resident DEMs at 2 m (536 × 680)");
+  }
   const p1 = store().results.get("P1");
   if (!p1 || p1.evaluationKey !== planEvaluationKey("P1")) throw new Error("Missing automatic P1 figures");
+  return exampleLoad;
+}
 
+function prepareColdPlanLos() {
   // The real example loader evaluates P1 automatically. Drop those results and
   // retained arrays to time a full cache-cold evaluation with all DEMs already loaded.
   retainedPlanLos.clear();
   usePlanStore.setState({ results: new Map() });
-  return { exampleLoad, plan };
 }
 
-async function benchmarkPlanLos() {
-  const store = usePlanStore.getState;
-  const { exampleLoad, plan } = await loadExample();
-  const cold = await measure(() => store().evaluateAll());
-  const coldFigures = figures();
+async function loadExampleForColdPlanLos() {
+  const exampleLoad = await loadExample();
+  prepareColdPlanLos();
+  return exampleLoad;
+}
 
-  if (!useQualityPolicyStore.getState().setPolicy({ mediumMin: 0.4, highMin: 0.8 })) {
-    throw new Error("Invalid quality thresholds");
-  }
-  const thresholds = await measure(() => store().evaluateAll());
-  const thresholdsFigures = figures();
-
-  useVectorStore.getState().setVisualizationMode("SENSITIVITY");
-  const metric = await measure(() => store().evaluateAll());
-  const metricFigures = figures();
-
+function moveLastRadar() {
   // The last period has no subsequent placements to update through copy propagation.
+  const store = usePlanStore.getState;
+  const { plan } = store();
+  if (!plan) throw new Error("Missing benchmark plan");
   const last = plan.periods[plan.periods.length - 1]!;
   const radar = plan.radars[0]!;
   const position = last.placements.find((entry) => entry.radarId === radar.id)?.placement;
@@ -108,20 +109,89 @@ async function benchmarkPlanLos() {
   }
   store().placeRadar(last.id, radar.id, { x: position.x + 2, y: position.y }, "manual");
   if (store().error) throw new Error(store().error!);
-  const radarMove = await measure(() => store().evaluateAll());
+}
 
+function planLosEnvironment() {
   return {
-    phases: { example_load: exampleLoad, cold, thresholds, metric, radar_move: radarMove },
-    figures: { cold: coldFigures, thresholds: thresholdsFigures, metric: metricFigures, radar_move: figures() },
     csp_violations: violations,
     hardware_concurrency: navigator.hardwareConcurrency,
     performance_mode: getLOSPerformanceMode(),
   };
 }
 
-async function benchmarkColdPlanLos() {
+type EvaluationPhase = "cold" | "thresholds" | "metric" | "radar_move";
+async function benchmarkEvaluationPhase(name: EvaluationPhase) {
+  if (name === "thresholds" && !useQualityPolicyStore.getState().setPolicy({ mediumMin: 0.4, highMin: 0.8 })) {
+    throw new Error("Invalid quality thresholds");
+  }
+  if (name === "metric") useVectorStore.getState().setVisualizationMode("SENSITIVITY");
+  if (name === "radar_move") moveLastRadar();
   const phase = await measure(() => usePlanStore.getState().evaluateAll());
-  return { phase, figures: figures(), csp_violations: violations };
+  return { phase, figures: figures() };
 }
 
-Object.assign(window, { benchmarkPlanLos, loadExampleForColdPlanLos: loadExample, benchmarkColdPlanLos });
+function retainedPlanLosBytes() {
+  // abd6e9f predates the getter. Its TS-private counter remains a normal JS property.
+  const cache = retainedPlanLos as unknown as { retainedBytes?: number; total?: number };
+  const bytes = cache.retainedBytes ?? cache.total;
+  if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) {
+    throw new Error("Missing retained LOS byte count");
+  }
+  return bytes;
+}
+
+async function hashLayer(layer: Uint8Array | Float32Array | undefined) {
+  if (!layer || !(layer.buffer instanceof ArrayBuffer)) throw new Error("Missing retained LOS layer");
+  const bytes = new Uint8Array(layer.buffer, layer.byteOffset, layer.byteLength);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashLos({ cell_states, flat_quality_grid, flat_projection_grid }: LOSResponse) {
+  return {
+    states_sha256: await hashLayer(cell_states),
+    incidence_sha256: await hashLayer(flat_quality_grid),
+    projection_sha256: await hashLayer(flat_projection_grid),
+  };
+}
+
+async function hashRetainedPlanGrids() {
+  const { plan } = usePlanStore.getState();
+  if (!plan) throw new Error("Missing benchmark plan");
+  const periods = [];
+  for (const { id } of plan.periods) {
+    const key = planEvaluationKey(id);
+    const entry = key && retainedPlanLos.get(id, key);
+    if (!entry || !entry.union) throw new Error(`Missing retained union for ${id}`);
+    const radars = [];
+    for (const radar of plan.radars) {
+      const los = entry.los.get(radar.id);
+      if (!los) throw new Error(`Missing retained LOS for ${id}/${radar.id}`);
+      radars.push({ id: radar.id, ...await hashLos(los) });
+    }
+    periods.push({ id, radars, union: await hashLos(entry.union) });
+  }
+  return periods;
+}
+
+async function benchmarkPlanLos() {
+  const exampleLoad = await loadExampleForColdPlanLos();
+  const cold = await benchmarkEvaluationPhase("cold");
+  const thresholds = await benchmarkEvaluationPhase("thresholds");
+  const metric = await benchmarkEvaluationPhase("metric");
+  const radarMove = await benchmarkEvaluationPhase("radar_move");
+  return {
+    phases: { example_load: exampleLoad, cold: cold.phase, thresholds: thresholds.phase, metric: metric.phase, radar_move: radarMove.phase },
+    figures: { cold: cold.figures, thresholds: thresholds.figures, metric: metric.figures, radar_move: radarMove.figures },
+    ...planLosEnvironment(),
+  };
+}
+
+async function benchmarkColdPlanLos() {
+  return { ...await benchmarkEvaluationPhase("cold"), csp_violations: violations };
+}
+
+Object.assign(window, {
+  benchmarkPlanLos, loadExampleForColdPlanLos, benchmarkColdPlanLos, loadExample, prepareColdPlanLos,
+  planLosEnvironment, benchmarkEvaluationPhase, retainedPlanLosBytes, hashRetainedPlanGrids,
+});

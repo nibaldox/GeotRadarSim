@@ -145,6 +145,23 @@ describe("quality summary — useful coverage and distribution", () => {
     snapshot: activeSnapshot,
   };
 
+  it.each(["INCIDENCE", "PROJECTION"] as const)("matches visible pairs and dense %s, including missing indices", (metric) => {
+    const dense = v2Result({
+      rows: 2, cols: 3, resolution: 2, states: [5, 4, 5, 3, 5, 0],
+      incidence: [0.3, -1, 0.7, -1, NaN, -1], projection: [0, NaN, NaN, NaN, 1, NaN],
+    });
+    const context = { ...baseInput, metric, terrainGrid: [[1, 1, 1], [1, 1, NaN]] };
+    const losResult = { ...dense, flat_quality_grid: undefined, flat_projection_grid: undefined };
+    const visibleMetricPairs = new Float32Array([0.3, 0, 0.7, NaN, NaN, 1]);
+    const expected = computeQualitySummary({ ...context, losResult: dense });
+    expect(expected).not.toBeNull();
+    expect(computeQualitySummary({ ...context, losResult, visibleMetricPairs })).toEqual(expected);
+    for (const length of [0, 4, 5, 7, 8]) {
+      expect(computeQualitySummary({ ...context, losResult, visibleMetricPairs: new Float32Array(length) })).toBeNull();
+    }
+    expect(computeQualitySummary({ ...baseInput, metric, losResult, visibleMetricPairs })).toBeNull();
+  });
+
   it("computes useful coverage over the common target and media+alta over all visible cells", () => {
     const summary = computeQualitySummary({
       ...baseInput,

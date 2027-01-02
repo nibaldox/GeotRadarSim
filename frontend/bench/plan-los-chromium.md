@@ -89,3 +89,54 @@ Chromium 159.0.8154.6, AMD Ryzen 9 9900X con 24 hilos lógicos. Dos sesiones por
 En frío, las muestras cubrieron 57,154–57,593 s en la base y 5,618–5,708 s en el candidato. La mediana mejoró 10,13 veces. Al cargar el ejemplo, la mediana mejoró 6,67 veces y los dos LOS de «Actual» usaron doce particiones en ambas muestras del candidato.
 
 Chromium registró un pico de doce workers vivos a la vez, un coordinador y once auxiliares, y cero al terminar cada sesión candidata. La traza en frío registró tareas de cálculo en doce hilos dedicados y al menos 2769,6 ms de CPU solapada. El control de Ahorro de recursos completó los 18 LOS en 26,662 s, con dos workers en el pico y cero al terminar. Todas las cifras coincidieron exactamente con la base.
+
+## Fase 5 · memoria del Plan
+
+`--phase5` compara el frontend base de `abd6e9f` con el candidato, cada uno con su propio WASM. Usa el mismo Plan de ejemplo con nueve DEM sintéticos de 536 × 680 celdas a 2 m y dos radares activos por período. El perfil Automático conserva el paralelismo que selecciona cada versión. Las dos deben completar 2 LOS en la carga, 18 en frío, 0 al cambiar umbrales o métrica y 1 al mover R1 en «Año 5». La evaluación en frío parte con los DEM residentes, las cifras descartadas y la caché LOS vacía.
+
+Cada sesión arranca una instancia nueva de Chromium headless. En cada fase se mide la latencia de la llamada al store. La PSS suma los procesos de renderizado que Chromium informa por CDP, incluidos los que alojan los workers, y se lee de `/proc/<pid>/smaps_rollup`. Se registra justo antes de la fase, cada 50 ms durante su ejecución, al terminar y tras un segundo de reposo sin forzar GC. El pico es el mayor valor muestreado hasta el final de la fase y puede omitir picos breves entre muestras. El JSON registra por separado los bytes de los buffers de LOS que contabiliza la caché. La PSS incluye los DEM, los heaps y otras asignaciones de los renderizadores.
+
+Se comprueban las cifras vigentes de cada radar y unión en los nueve períodos y su igualdad exacta entre las sesiones. Tras todas las mediciones, el banco recupera las grillas retenidas según la clave vigente y compara SHA-256 del estado por celda y de los bytes Float32 de incidencia y proyección de ambos radares y la unión. Comprueba los mismos DEM, metadatos y CSP, verifica que se haya servido el WASM correspondiente a cada compilación y registra las huellas de sus fuentes y assets.
+
+### Reproducción
+
+Desde la raíz del candidato en Linux, con las dependencias instaladas, herramientas Rust y `wasm-bindgen` según el `Cargo.lock`, y Chromium disponible para Playwright:
+
+```sh
+base=$(mktemp -d /tmp/geot-plan-phase5.XXXXXX)
+git archive abd6e9f | tar -x -C "$base"
+ln -s "$PWD/frontend/node_modules" "$base/frontend/node_modules"
+npm --prefix "$base/frontend" run build:wasm
+npm --prefix frontend run build:wasm
+
+PLAYWRIGHT_MODULE=/ruta/a/node_modules/playwright \
+CHROMIUM_EXECUTABLE=/ruta/a/chromium \
+node frontend/bench/plan-los-chromium.mjs "$base/frontend" frontend 3 --phase5 \
+  > /tmp/plan-los-phase5-chromium-results.json
+```
+
+Tres pares dan seis sesiones con orden base–candidato, candidato–base y base–candidato. Usa `1` para un piloto marcado como tal en el JSON. La corrida requiere acceso a los archivos `smaps_rollup` de los renderizadores propios.
+
+### Resultados
+
+Chromium 159.0.8154.6 en Linux, AMD Ryzen 9 9900X con 24 hilos lógicos. Cada intervalo muestra el mínimo y el máximo de las tres sesiones de su variante. [Muestras, cifras, PSS y huellas](plan-los-phase5-chromium-results.json).
+
+| Fase | Base, ms | Fase 5, ms | LOS por sesión y variante |
+| --- | ---: | ---: | ---: |
+| Carga y cálculo de «Actual» | 721,5 (692,0–804,2) | 736,9 (679,1–768,5) | 2 |
+| Cálculo en frío de nueve períodos | 5841,3 (5753,4–5846,7) | 5737,7 (5713,0–5790,5) | 18 |
+| Recálculo por umbrales | 100,9 (99,1–101,6) | 113,8 (111,5–114,7) | 0 |
+| Recálculo por métrica | 127,6 (123,0–130,1) | 102,3 (101,9–107,1) | 0 |
+| Traslado de R1 en «Año 5» | 608,5 (600,0–622,5) | 630,7 (620,9–632,1) | 1 |
+
+El cambio de métrica ahorró 25,3 ms en la mediana. Los umbrales sumaron 12,9 ms y el traslado sumó 22,2 ms. Los rangos de la carga y del cálculo en frío se superpusieron.
+
+| PSS del cálculo en frío | Base, MiB | Fase 5, MiB |
+| --- | ---: | ---: |
+| Antes de evaluar, con los DEM residentes | 220,3 (219,7–221,8) | 225,6 (218,6–228,9) |
+| Pico muestreado | 634,5 (633,0–636,8) | 613,2 (607,9–617,9) |
+| Tras un segundo de reposo | 287,2 (286,4–289,1) | 272,7 (270,9–277,4) |
+
+Tras evaluar los nueve períodos, la caché retuvo 88 568 640 bytes en la base y 28 228 120 bytes en la Fase 5, una reducción del 68,1 % en los tres pares. Los recálculos por umbrales y métrica conservaron esos mismos tamaños. La mediana de PSS del cálculo en frío bajó 21,4 MiB en el pico y 14,5 MiB tras el reposo. Ambas variantes alcanzaron doce workers simultáneos y terminaron con cero.
+
+Las cifras de los dos radares y de la unión coincidieron exactamente en cada período y fase de evaluación. Al cierre, también coincidieron las 81 huellas de las capas recuperadas. La base sirvió el WASM con SHA-256 `292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99` y la Fase 5 sirvió `8198f179f0f383d7d7099b207ce56051a50a5150c4af957b2cf86d5ff3efa5ee`.

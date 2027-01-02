@@ -140,6 +140,8 @@ export interface QualitySummaryInput {
   metric: QualityMetric;
   policy: QualityPolicy;
   losResult: LOSResponse;
+  /** Plan cache layout instead of dense grids: one incidence/projection pair per VISIBLE cell, in raster order. */
+  visibleMetricPairs?: Float32Array;
   terrainGrid: readonly (readonly number[])[];
   terrainResolution: number;
   /** Active terrain key; combined with the result/snapshot key as an epoch guard. */
@@ -190,8 +192,10 @@ export function computeQualitySummary(input: QualitySummaryInput): QualitySummar
   if (!sameKey(input.terrainKey, resultKey)) return null;
 
   const size = rows * cols;
-  const metricGrid = metric === "PROJECTION" ? losResult.flat_projection_grid : losResult.flat_quality_grid;
-  if (!(metricGrid instanceof Float32Array) || metricGrid.length !== size) return null;
+  const pairs = input.visibleMetricPairs;
+  const metricGrid = pairs ?? (metric === "PROJECTION" ? losResult.flat_projection_grid : losResult.flat_quality_grid);
+  if (!(metricGrid instanceof Float32Array) || (!pairs && metricGrid.length !== size)) return null;
+  const pairOffset = metric === "PROJECTION" ? 1 : 0;
 
   const target = computeCommonTarget(terrainGrid, terrainResolution);
   let visibleCount = 0;
@@ -210,8 +214,8 @@ export function computeQualitySummary(input: QualitySummaryInput): QualitySummar
     // would summarize coverage over 100 % or against a shrunk shared target.
     if (state === LOSCellState.NODATA ? terrainFinite : !terrainFinite) return null;
     if (state !== LOSCellState.VISIBLE) continue;
+    const value = metricGrid[pairs ? visibleCount * 2 + pairOffset : idx]!;
     visibleCount++;
-    const value = metricGrid[idx]!;
     // v2 incidence reserves -1 as the non-visible sentinel; NaN means missing index.
     const measured = Number.isFinite(value) && value >= 0 && value <= 1;
     if (!measured) {
@@ -227,6 +231,7 @@ export function computeQualitySummary(input: QualitySummaryInput): QualitySummar
     if (band === "medium" || band === "high") usefulCount++;
   }
 
+  if (pairs && pairs.length !== visibleCount * 2) return null;
   return {
     metric,
     qualityModel: QUALITY_MODEL_V2,

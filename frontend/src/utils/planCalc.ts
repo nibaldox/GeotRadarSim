@@ -11,6 +11,7 @@ import { aoiMaskForGrid } from "./aoi/aoiMask";
 import { AoiError, validateAoiPolygon } from "./aoi/aoiPolygon";
 import { computeAoiCoverage } from "./aoi/aoiCoverage";
 import { mergeResults } from "./losMerge";
+import { restoreLos, type StoredLos } from "./planLosCache";
 import { validateTerrainGridDimensions, validateTerrainResolution } from "./terrainLimits";
 
 export interface PlanExclusion {
@@ -183,9 +184,12 @@ function finite(value: number | null | undefined): number | null {
 }
 
 export function planCoverage(
-  los: LOSResponse, terrain: PlanPeriodTerrain, policy: QualityPolicy, metric: QualityMetric, area: PlanArea | null,
+  stored: StoredLos, terrain: PlanPeriodTerrain, policy: QualityPolicy, metric: QualityMetric, area: PlanArea | null,
 ): PlanCoverage {
   checkTerrain(terrain);
+  // El área usa acceso por celda. Para el total basta recorrer los pares de índices visibles.
+  const packed = !area && "indices" in stored ? stored : null;
+  const los = packed ? packed.base : restoreLos(stored);
   const { rows, cols, resolution } = terrain.ref;
   if (los.grid_rows !== rows || los.grid_cols !== cols || los.resolution !== resolution ||
       !(los.cell_states instanceof Uint8Array) || los.cell_states.length !== rows * cols) {
@@ -193,7 +197,9 @@ export function planCoverage(
   }
   const snapshot = { terrainKey: terrain.key, analysisId: null, sourceAnalysisIds: [], generation: 0, radars: [] };
   const ctx = { metric, terrainGrid: terrain.grid, terrainResolution: resolution, terrainKey: terrain.key, snapshot };
-  const summary = computeQualitySummary({ ...ctx, policy, losResult: los });
+  const summary = computeQualitySummary({
+    ...ctx, policy, losResult: los, visibleMetricPairs: packed ? new Float32Array(packed.indices.buffer) : undefined,
+  });
   let areaUsefulPct: number | null = null;
   if (area) {
     try {
@@ -222,9 +228,9 @@ export function planUnionCoverage(
 }
 
 /** El orden de equipo fija la suma de proyecciones, incluso si los LOS llegan en otro orden. */
-export function planNetworkLos(results: readonly { number: number; result: LOSResponse }[]): LOSResponse | null {
+export function planNetworkLos(results: readonly { number: number; result: StoredLos }[]): LOSResponse | null {
   if (!results.length) return null;
-  const sorted = [...results].sort((a, b) => a.number - b.number).map((item) => item.result);
+  const sorted = [...results].sort((a, b) => a.number - b.number).map((item) => restoreLos(item.result));
   return mergeResults(sorted, { materializeLayers: false });
 }
 
@@ -235,15 +241,15 @@ export function usefulLossPts(current: PlanCoverage | null, installation: PlanCo
 
 export function planPeriodResult(
   plan: Plan, periodId: PlanPeriodId, terrains: ReadonlyMap<PlanPeriodId, PlanPeriodTerrain>,
-  los: ReadonlyMap<PlanRadarId, LOSResponse>, _previous: ReadonlyMap<PlanPeriodId, PlanPeriodResult>,
-  policy: QualityPolicy, metric: QualityMetric, networkLos?: LOSResponse | null,
+  los: ReadonlyMap<PlanRadarId, StoredLos>, _previous: ReadonlyMap<PlanPeriodId, PlanPeriodResult>,
+  policy: QualityPolicy, metric: QualityMetric, networkLos?: StoredLos | null,
 ): PlanPeriodResult {
   const index = plan.periods.findIndex((p) => p.id === periodId);
   const terrain = terrains.get(periodId);
   if (index < 0 || !terrain) throw new RangeError("Falta el terreno del período.");
   checkTerrain(terrain);
   const period = plan.periods[index]!;
-  const operational: { number: number; result: LOSResponse }[] = [];
+  const operational: { number: number; result: StoredLos }[] = [];
   let operationalCount = 0;
   const radars = plan.radars.map((radar, i) => {
     const entry = period.placements[i];

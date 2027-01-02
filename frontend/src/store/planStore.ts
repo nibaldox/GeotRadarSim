@@ -455,7 +455,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
           result = planPeriodResult(plan, id, new Map([[id, terrain]]), new Map(), new Map(), policy, metric);
         } else {
           const output = await evaluatePlanPeriod({
-            plan, periodId: id, terrain, policy, metric, batch: queue.batch,
+            plan, periodId: id, terrain, policy, metric, batch: queue.batch, pending: queue.pending,
             currentKey: () => (stale() ? null : planEvaluationKey(id)),
             onProgress: several ? undefined : (done, total) => {
               if (!stale()) set({ evaluation: { ...get().evaluation, done, total } });

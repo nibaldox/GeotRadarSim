@@ -4,8 +4,8 @@ import type { PlanPeriodId, PlanRadarId } from "../types/plan";
 import type { OptimizerRadar } from "./optimizerWorker";
 import type { LOSPerformanceMode } from "../services/losPerformance";
 import { planRadarArgs, type PlanWasmLos } from "../utils/planLos";
-import { LOSPartitionPool, LOSPartitionUnavailableError, losTimeNow, mergeLOSPartitions, selectLOSPartitionCount,
-  type LOSGridArgs } from "./losParallel";
+import { LOSPartitionPool, LOSPartitionUnavailableError, losTimeNow, selectLOSPartitionCount,
+  type LOSGeometryBuffers, type LOSGridArgs } from "./losParallel";
 import type { LosTerrain } from "../wasm/pkg/radar_wasm";
 
 // Debe coincidir con LOS_RUNTIME_DEADLINE_MS de losWorker sin importar ese Worker.
@@ -44,51 +44,48 @@ export async function runPlanWorkerJob(
   const grid: LOSGridArgs = [rows, cols, min_x, min_y, resolution];
   let terrain: LosTerrain | undefined;
   let partitionUnavailable = false;
+  let transferable: Float64Array | undefined = values;
   try {
     for (const [i, job] of jobs.entries()) {
+      terrain ??= new wasm.LosTerrain(values, ...grid);
       const radar = planRadarArgs(job);
       let partitionsUsed = !partitionPool || performanceMode === undefined || partitionUnavailable
         ? 1 : selectLOSPartitionCount(grid, radar, performanceMode);
-      let result: PlanWasmLos;
-      if (partitionsUsed === 1 || !partitionPool) {
-        result = terrain ? terrain.compute_analysis(...radar, PLAN_LOS_DEADLINE_MS)
-          : wasm.compute_los_analysis(values, ...grid, ...radar, PLAN_LOS_DEADLINE_MS);
-      } else {
-        terrain ??= new wasm.LosTerrain(values, ...grid);
-        const expiresAt = losTimeNow() + PLAN_LOS_DEADLINE_MS;
+      const expiresAt = losTimeNow() + PLAN_LOS_DEADLINE_MS;
+      let buffers: LOSGeometryBuffers | undefined;
+      if (partitionsUsed > 1 && partitionPool) {
         try {
-          const partitions = await partitionPool.compute(
-            terrain, undefined, grid, radar, partitionsUsed, expiresAt, PLAN_LOS_DEADLINE_MS, planTimeout,
-          );
-          const buffers = mergeLOSPartitions(partitions, rows * cols, false);
-          // El plan solo consume los tres conteos. Evita construir puntos, zonas e incidencia f64 de la unión.
-          let visible_count = 0;
-          let shadow_count = 0;
-          let unknown_ray_count = 0;
-          for (const state of buffers.cell_states) {
-            if (state === LOSCellState.VISIBLE) visible_count++;
-            else if (state === LOSCellState.SHADOW) shadow_count++;
-            else if (state === LOSCellState.UNKNOWN_RAY) unknown_ray_count++;
-          }
-          if (losTimeNow() > expiresAt) throw planTimeout();
-          result = { ...buffers, visible_count, shadow_count, unknown_ray_count };
+          // El DEM ya reside en WASM. El primer reparto puede transferir el original de JS.
+          buffers = await partitionPool.compute({
+            output: "plan", handle: terrain, values: transferable, grid, radar, count: partitionsUsed,
+            expiresAt, deadline: PLAN_LOS_DEADLINE_MS, timeoutError: planTimeout,
+          });
+          transferable = undefined;
         } catch (error) {
           if (!(error instanceof LOSPartitionUnavailableError)) throw error;
           partitionUnavailable = true;
           partitionsUsed = 1;
-          const remaining = expiresAt - losTimeNow();
-          if (remaining <= 0) throw planTimeout();
-          result = terrain.compute_analysis(...radar, remaining);
+          if (losTimeNow() >= expiresAt) throw planTimeout();
         }
       }
+      buffers ??= terrain.compute_plan_partition(...radar, 0, 1, expiresAt, PLAN_LOS_DEADLINE_MS) as LOSGeometryBuffers;
+      const { cell_states, quality, projection } = buffers;
+      let visible_count = 0;
+      let shadow_count = 0;
+      let unknown_ray_count = 0;
+      for (let index = 0; index < cell_states.length; index++) {
+        const state = cell_states[index];
+        if (state === LOSCellState.VISIBLE) visible_count++;
+        else if (state === LOSCellState.SHADOW) shadow_count++;
+        else if (state === LOSCellState.UNKNOWN_RAY) unknown_ray_count++;
+      }
+      if (losTimeNow() > expiresAt) throw planTimeout();
       const message: PlanWorkerMessage = { type: "los", runId, radarId: job.radarId, partitionsUsed,
-        cell_states: result.cell_states, quality: result.quality, projection: result.projection,
-        visible_count: result.visible_count, shadow_count: result.shadow_count,
-        unknown_ray_count: result.unknown_ray_count };
+        cell_states, quality, projection, visible_count, shadow_count, unknown_ray_count };
       post(message, [message.cell_states.buffer, message.quality.buffer, message.projection.buffer]);
       post({ type: "progress", runId, done: i + 1, total: jobs.length });
     }
-    if (!terrain) partitionPool?.dispose();
+    if (transferable) partitionPool?.dispose();
     terrain?.free();
     terrain = undefined;
     post({ type: "done", runId });

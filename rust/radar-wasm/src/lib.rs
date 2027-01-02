@@ -407,6 +407,57 @@ impl LosTerrain {
         }
         Ok(los_buffers_object(&result.buffers, Some(&result.incidence))?.into())
     }
+
+    /// Plan-only layers (states, quality and projection) with a shared absolute deadline.
+    /// The coordinator counts states directly, so this skips all viewer reductions.
+    ///
+    /// # Errors
+    /// Reports the same validation and tracing errors as [`Self::compute_partition`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "same scalar WASM interface as compute_partition"
+    )]
+    pub fn compute_plan_partition(
+        &self,
+        rx: f64,
+        ry: f64,
+        rz: f64,
+        min_range_m: f64,
+        max_range_m: f64,
+        elevation_min_deg: f64,
+        elevation_max_deg: f64,
+        azimuth_limited: bool,
+        azimuth_start_deg: f64,
+        azimuth_end_deg: f64,
+        partition_index: u32,
+        partition_count: u32,
+        expires_at_ms: f64,
+        deadline_ms: f64,
+    ) -> Result<JsValue, JsValue> {
+        let radar = los_radar_params(
+            min_range_m,
+            max_range_m,
+            elevation_min_deg,
+            elevation_max_deg,
+            azimuth_limited,
+            azimuth_start_deg,
+            azimuth_end_deg,
+        );
+        let mut should_abort = shared_los_deadline(expires_at_ms, deadline_ms)?;
+        let result = los::compute_plan_partition(
+            &self.grid(),
+            [rx, ry, rz],
+            &radar,
+            partition_index as usize,
+            partition_count as usize,
+            &mut should_abort,
+        )
+        .map_err(|e| los_error(e, deadline_ms))?;
+        if should_abort() {
+            return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+        }
+        Ok(los_buffers_object(&result, None)?.into())
+    }
 }
 
 impl LosTerrain {

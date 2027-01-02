@@ -644,13 +644,26 @@ fn interleaved_partitions_match_serial_analysis() {
         for index in 0..count {
             let part = compute_los_partition(&grid, position, &radar, index, count, &mut || false)
                 .unwrap();
+            let plan = compute_plan_partition(&grid, position, &radar, index, count, &mut || false)
+                .unwrap();
             let len = (cell_count - index).div_ceil(count);
+            assert_eq!(plan.cell_states, part.buffers.cell_states);
+            assert_eq!(plan.quality.len(), len);
+            assert_eq!(plan.projection.len(), len);
             assert_eq!(part.buffers.cell_states.len(), len);
             assert_eq!(part.buffers.quality.len(), len);
             assert_eq!(part.buffers.projection.len(), len);
             assert_eq!(part.incidence.len(), len);
             for (local, global) in (index..cell_count).step_by(count).enumerate() {
                 merged_states[global] = part.buffers.cell_states[local];
+                assert_eq!(
+                    plan.quality[local].to_bits(),
+                    serial.buffers.quality[global].to_bits()
+                );
+                assert_eq!(
+                    plan.projection[local].to_bits(),
+                    serial.buffers.projection[global].to_bits()
+                );
                 assert_eq!(
                     part.buffers.quality[local].to_bits(),
                     serial.buffers.quality[global].to_bits(),
