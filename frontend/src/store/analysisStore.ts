@@ -16,6 +16,7 @@ import {
   getBuiltinRadars as apiGetBuiltinRadars,
   getLOSJob,
 } from "../services/api";
+import { resetLOSWorkerReuse } from "../services/losWorkerReuse";
 import { CUSTOM_RADAR_NOT_FOUND_ERROR, deleteCustomRadar, isCustomRadarId, saveCustomRadar } from "../services/customRadars";
 import type { CustomRadarInput } from "../services/customRadars";
 import type {
@@ -802,6 +803,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
     beginTerrainTransition: () => {
       advanceRequestGeneration();
+      resetLOSWorkerReuse();
       const state = get();
       if (!state.terrainTransitioning) {
         preTransitionTerrainKey = state.terrainKey ? { ...state.terrainKey } : null;
@@ -951,7 +953,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
             el_max_deg: radar.elMax,
             az_center_deg: radar.azCenter,
             az_width_deg: radar.azWidth,
-          });
+          }, { parallel: deployedSnapshot.length === 1 });
           trackLOSJob(requestId, job.job_id);
           if (!snapshotIsCurrent()) settleLOSJob(requestId, job.job_id, true);
           return job;

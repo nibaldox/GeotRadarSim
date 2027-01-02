@@ -1,0 +1,714 @@
+{
+  "chromium": "159.0.8154.6",
+  "environment": {
+    "os": "linux",
+    "release": "7.4.0-6-cachyos",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "startLoad": [
+      1.84,
+      1.59,
+      1.78
+    ],
+    "endLoad": [
+      2.23,
+      1.8,
+      1.83
+    ],
+    "available_parallelism": 24
+  },
+  "pairs": 2,
+  "repetitions_per_page": 4,
+  "cases": {
+    "full": {
+      "radar": {
+        "model": "groundprobe-ssr-fx",
+        "position": {
+          "x": 2093.3394775390625,
+          "y": 1732,
+          "z": 965.7056143131301
+        },
+        "azimuth": [
+          168,
+          -42
+        ],
+        "range_max_m": 2500
+      },
+      "result": {
+        "coverage_pct": 63.02,
+        "completeness_pct": 100,
+        "visible_area_m2": 666820,
+        "rows": 536,
+        "cols": 680,
+        "resolution_m": 2,
+        "quality_grid_sha256": "9d6cbc70b2753e6c0b1854c6c3ad7d9c2b892afd8d8ad82d687598a249e06748",
+        "projection_grid_sha256": "ff68835c0cad0319c279dbeef508a2a66d88a5787245adede2675e8bbf531291",
+        "quality_model": "geometric-v2",
+        "cells_compared_per_run": 364480,
+        "cell_states_sha256": "95ae17d70743aeedb9f3059916ee17931e1f649b9d4a97888a6405516f1870b5",
+        "coverage_polygon_sha256": "3781b93abb8b8ef21a4378d53d89ed5254d0ce2f8b516de937e8df1bb0f942bf",
+        "shadow_zones_sha256": "5bf021d4e7fdcedbed30bbff428a221a13c22267bc156c5ff80a881d404967e0",
+        "binary_parity": {
+          "cell_states": {
+            "bytes": 364480,
+            "sha256": "95ae17d70743aeedb9f3059916ee17931e1f649b9d4a97888a6405516f1870b5"
+          },
+          "quality": {
+            "bytes": 1457920,
+            "sha256": "9d6cbc70b2753e6c0b1854c6c3ad7d9c2b892afd8d8ad82d687598a249e06748"
+          },
+          "projection": {
+            "bytes": 1457920,
+            "sha256": "ff68835c0cad0319c279dbeef508a2a66d88a5787245adede2675e8bbf531291"
+          },
+          "coverage_polygon": {
+            "bytes": 1600,
+            "sha256": "85fcf6738c346813941399267ca19fb3118b9cb2d041d39a417dab16a3212368"
+          },
+          "shadow_zones": {
+            "bytes": 11200,
+            "sha256": "33929a8d90ca84d33adb2c3bdde1b6b7863d358db02c7b242fc0543c4b31cf78"
+          }
+        }
+      },
+      "before": {
+        "assets": {
+          "entry_sha256": "bf89efb00b1d4e3d96dc84d6a5fe7c08bb5b8e570763b62eea00069b36da59fd",
+          "los_worker_sha256": "b302db6c75bb910638b49ec639c54017a405d46ff0b49a3581ed8d3810da8bd2",
+          "wasm_sha256": "106b8d954dd4f60ddb780d491f55ceac19664344997cd70a1df673b1e5e757e4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+          "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735"
+        },
+        "sessions": [
+          {
+            "first_ms": 7594.5999999940395,
+            "repeated_ms": [
+              5430.700000017881,
+              5413.199999988079,
+              5442.9000000059605,
+              5423
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.599999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          },
+          {
+            "first_ms": 7534,
+            "repeated_ms": [
+              5419.799999982119,
+              5404.699999988079,
+              5425.199999988079,
+              5400.0999999940395
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 10.099999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          }
+        ],
+        "first": {
+          "median_ms": 7564.29999999702,
+          "min_ms": 7534,
+          "max_ms": 7594.5999999940395
+        },
+        "repeated": {
+          "median_ms": 5421.399999991059,
+          "min_ms": 5400.0999999940395,
+          "max_ms": 5442.9000000059605
+        },
+        "first_post": {
+          "median_ms": 10.849999994039536,
+          "min_ms": 10.099999994039536,
+          "max_ms": 11.599999994039536
+        },
+        "repeated_post": {
+          "median_ms": 0.04999999701976776,
+          "min_ms": 0,
+          "max_ms": 0.09999999403953552
+        },
+        "workers_created": 2,
+        "nested_workers_created": 0,
+        "dem_transmissions": 2
+      },
+      "after": {
+        "assets": {
+          "entry_sha256": "ec2d4d1e8c46b8d079e70b26783c4f0168bca1ef0d6949e955126410e6b30c50",
+          "los_worker_sha256": "ed3dc1fdfd0decfb189859f0073939c680572e20e8709b7d8071e33804310432",
+          "wasm_sha256": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+          "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735",
+          "los_partition_worker_sha256": "273d22287b01bbf66a1c416998fc20f2aef671265a5a37a99bf6d80c6b7aaeaa"
+        },
+        "sessions": [
+          {
+            "first_ms": 4586.5,
+            "repeated_ms": [
+              1988.6000000238419,
+              1988.0999999940395,
+              2004.199999988079,
+              2020.2999999821186
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 10
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 3,
+            "nested_workers_created": 2,
+            "workers_observed_by_playwright": 3,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          },
+          {
+            "first_ms": 4571,
+            "repeated_ms": [
+              2007.0999999940395,
+              2028.5,
+              2007.5999999940395,
+              2004.800000011921
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.200000017881393
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 3,
+            "nested_workers_created": 2,
+            "workers_observed_by_playwright": 3,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          }
+        ],
+        "first": {
+          "median_ms": 4578.75,
+          "min_ms": 4571,
+          "max_ms": 4586.5
+        },
+        "repeated": {
+          "median_ms": 2005.9500000029802,
+          "min_ms": 1988.0999999940395,
+          "max_ms": 2028.5
+        },
+        "first_post": {
+          "median_ms": 10.600000008940697,
+          "min_ms": 10,
+          "max_ms": 11.200000017881393
+        },
+        "repeated_post": {
+          "median_ms": 0,
+          "min_ms": 0,
+          "max_ms": 0
+        },
+        "workers_created": 6,
+        "nested_workers_created": 4,
+        "dem_transmissions": 2
+      }
+    },
+    "short": {
+      "radar": {
+        "model": "groundprobe-ssr-fx",
+        "position": {
+          "x": 2093.3394775390625,
+          "y": 1732,
+          "z": 965.7056143131301
+        },
+        "azimuth": [
+          168,
+          -42
+        ],
+        "range_max_m": 100
+      },
+      "result": {
+        "coverage_pct": 63.87,
+        "completeness_pct": 100,
+        "visible_area_m2": 6280,
+        "rows": 536,
+        "cols": 680,
+        "resolution_m": 2,
+        "quality_grid_sha256": "c7ade16dfa58822b57d1dff577344fde4de4fee7075f4aac938b785320fae90b",
+        "projection_grid_sha256": "a295c8a65b5c98a788f68b89dd5d9fd905e6fbd2b4d07ed7dc0587155a71a1d0",
+        "quality_model": "geometric-v2",
+        "cells_compared_per_run": 364480,
+        "cell_states_sha256": "6397f7ced09005b022bb2d964f3716fba5fbbd325715d79127e65631913651c4",
+        "coverage_polygon_sha256": "7644711dcb118e4339a31946dbce9d6ef3343308d12904e83d226ded745e6f3a",
+        "shadow_zones_sha256": "ccdd84d8d1f3c9886104e4cd68e7012b0cd21d7b8a006b96fac89bbb275b107e",
+        "binary_parity": {
+          "cell_states": {
+            "bytes": 364480,
+            "sha256": "6397f7ced09005b022bb2d964f3716fba5fbbd325715d79127e65631913651c4"
+          },
+          "quality": {
+            "bytes": 1457920,
+            "sha256": "c7ade16dfa58822b57d1dff577344fde4de4fee7075f4aac938b785320fae90b"
+          },
+          "projection": {
+            "bytes": 1457920,
+            "sha256": "a295c8a65b5c98a788f68b89dd5d9fd905e6fbd2b4d07ed7dc0587155a71a1d0"
+          },
+          "coverage_polygon": {
+            "bytes": 1600,
+            "sha256": "65368b14296ddb63d2f7ab006965e08876f200514d342670c3eac574e6df2fb7"
+          },
+          "shadow_zones": {
+            "bytes": 168,
+            "sha256": "e340613da82e127a2832100d0ce3215f8fa4655cb9c56893756f9773ddfb306e"
+          }
+        }
+      },
+      "before": {
+        "assets": {
+          "entry_sha256": "bf89efb00b1d4e3d96dc84d6a5fe7c08bb5b8e570763b62eea00069b36da59fd",
+          "los_worker_sha256": "b302db6c75bb910638b49ec639c54017a405d46ff0b49a3581ed8d3810da8bd2",
+          "wasm_sha256": "106b8d954dd4f60ddb780d491f55ceac19664344997cd70a1df673b1e5e757e4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+          "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735"
+        },
+        "sessions": [
+          {
+            "first_ms": 58.19999998807907,
+            "repeated_ms": [
+              16.099999994039536,
+              15.400000005960464,
+              15.799999982118607,
+              15.400000005960464
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.700000017881393
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          },
+          {
+            "first_ms": 60,
+            "repeated_ms": [
+              17.399999976158142,
+              16.099999994039536,
+              17.599999994039536,
+              15.799999982118607
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.099999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          }
+        ],
+        "first": {
+          "median_ms": 59.099999994039536,
+          "min_ms": 58.19999998807907,
+          "max_ms": 60
+        },
+        "repeated": {
+          "median_ms": 15.949999988079071,
+          "min_ms": 15.400000005960464,
+          "max_ms": 17.599999994039536
+        },
+        "first_post": {
+          "median_ms": 11.400000005960464,
+          "min_ms": 11.099999994039536,
+          "max_ms": 11.700000017881393
+        },
+        "repeated_post": {
+          "median_ms": 0,
+          "min_ms": 0,
+          "max_ms": 0.09999999403953552
+        },
+        "workers_created": 2,
+        "nested_workers_created": 0,
+        "dem_transmissions": 2
+      },
+      "after": {
+        "assets": {
+          "entry_sha256": "ec2d4d1e8c46b8d079e70b26783c4f0168bca1ef0d6949e955126410e6b30c50",
+          "los_worker_sha256": "ed3dc1fdfd0decfb189859f0073939c680572e20e8709b7d8071e33804310432",
+          "wasm_sha256": "292c509c92d5b515e17e0ebf550ec6bd5cc9cf882a77368e1a1fce0ec6e3cd99",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792",
+          "csp_sha256": "7f201f8c549b75829a234eeca090f23d43101acb3326de4af377ec199610d735",
+          "los_partition_worker_sha256": "273d22287b01bbf66a1c416998fc20f2aef671265a5a37a99bf6d80c6b7aaeaa"
+        },
+        "sessions": [
+          {
+            "first_ms": 55.599999994039536,
+            "repeated_ms": [
+              16.400000005960464,
+              15.400000005960464,
+              15.699999988079071,
+              16.30000001192093
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 9.099999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          },
+          {
+            "first_ms": 58,
+            "repeated_ms": [
+              17.19999998807907,
+              15.800000011920929,
+              16,
+              15.5
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 10.200000017881393
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0.09999999403953552
+              }
+            ],
+            "workers_created": 1,
+            "nested_workers_created": 0,
+            "workers_observed_by_playwright": 1,
+            "execution_context": {
+              "cross_origin_isolated": false,
+              "shared_array_buffer": false,
+              "logical_cores": 24
+            }
+          }
+        ],
+        "first": {
+          "median_ms": 56.79999999701977,
+          "min_ms": 55.599999994039536,
+          "max_ms": 58
+        },
+        "repeated": {
+          "median_ms": 15.900000005960464,
+          "min_ms": 15.400000005960464,
+          "max_ms": 17.19999998807907
+        },
+        "first_post": {
+          "median_ms": 9.650000005960464,
+          "min_ms": 9.099999994039536,
+          "max_ms": 10.200000017881393
+        },
+        "repeated_post": {
+          "median_ms": 0,
+          "min_ms": 0,
+          "max_ms": 0.09999999403953552
+        },
+        "workers_created": 2,
+        "nested_workers_created": 0,
+        "dem_transmissions": 2
+      }
+    }
+  },
+  "worker_diagnostics": {
+    "before": {
+      "compute_threads": [
+        {
+          "renderer_pid": 2480124,
+          "thread_id": 15,
+          "trace_event": "RunTask",
+          "started_ms": 0,
+          "wall_ms": 7641.696,
+          "cpu_ms": 7576.428
+        }
+      ],
+      "active_task_wall_ms": 7641.696,
+      "overlapping_thread_cpu_ms_lower_bound": 0,
+      "concurrent_cpu_verified": false,
+      "renderer_rss_sample_interval_ms": 200,
+      "renderer_rss_kib_samples": [
+        137592,
+        187100,
+        187144,
+        187296,
+        187332,
+        188144,
+        188196,
+        188232,
+        188280,
+        188648,
+        188688,
+        188804,
+        189096,
+        189140,
+        189180,
+        189212,
+        189260,
+        189292,
+        189344,
+        189380,
+        189432,
+        189476,
+        189512,
+        189548,
+        189588,
+        189624,
+        189672,
+        189708,
+        189748,
+        189792,
+        189836,
+        189876,
+        189908,
+        189956,
+        189992,
+        190032,
+        190072,
+        190112,
+        190160,
+        238152
+      ],
+      "renderer_rss_kib_peak": 238152,
+      "workers_created": 1,
+      "nested_workers_created": 0,
+      "workers_observed_by_playwright": 1,
+      "execution_context": {
+        "cross_origin_isolated": false,
+        "shared_array_buffer": false,
+        "logical_cores": 24
+      }
+    },
+    "after": {
+      "compute_threads": [
+        {
+          "renderer_pid": 2494738,
+          "thread_id": 15,
+          "trace_event": "RunTask",
+          "started_ms": 0,
+          "wall_ms": 2596.768,
+          "cpu_ms": 2572.382
+        },
+        {
+          "renderer_pid": 2494738,
+          "thread_id": 27,
+          "trace_event": "RunTask",
+          "started_ms": 2603.536,
+          "wall_ms": 1959.356,
+          "cpu_ms": 1944.863
+        },
+        {
+          "renderer_pid": 2494738,
+          "thread_id": 28,
+          "trace_event": "RunTask",
+          "started_ms": 2604.331,
+          "wall_ms": 1951.306,
+          "cpu_ms": 1935.374
+        }
+      ],
+      "active_task_wall_ms": 4556.124,
+      "overlapping_thread_cpu_ms_lower_bound": 1896.495,
+      "concurrent_cpu_verified": true,
+      "renderer_rss_sample_interval_ms": 200,
+      "renderer_rss_kib_samples": [
+        137196,
+        184764,
+        184936,
+        184992,
+        185024,
+        185880,
+        185920,
+        185964,
+        186008,
+        186372,
+        186416,
+        186532,
+        186832,
+        186876,
+        204764,
+        204864,
+        204984,
+        205088,
+        205172,
+        205260,
+        205408,
+        205476,
+        205516,
+        230020,
+        256620
+      ],
+      "renderer_rss_kib_peak": 256620,
+      "workers_created": 3,
+      "nested_workers_created": 2,
+      "workers_observed_by_playwright": 3,
+      "execution_context": {
+        "cross_origin_isolated": false,
+        "shared_array_buffer": false,
+        "logical_cores": 24
+      }
+    }
+  }
+}

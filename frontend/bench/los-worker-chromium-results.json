@@ -1,0 +1,124 @@
+{
+  "chromium": "159.0.8154.6",
+  "environment": {
+    "os": "linux",
+    "release": "7.4.0-6-cachyos",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "startLoad": [
+      3.23,
+      4,
+      4.95
+    ],
+    "endLoad": [
+      6.87,
+      4.6,
+      4.99
+    ]
+  },
+  "pairs": 2,
+  "repetitions_per_page": 4,
+  "radar": {
+    "model": "groundprobe-ssr-fx",
+    "position": {
+      "x": 2093.3394775390625,
+      "y": 1732,
+      "z": 965.7056143131301
+    },
+    "azimuth": [
+      168,
+      -42
+    ]
+  },
+  "result": {
+    "coverage_pct": 63.02,
+    "completeness_pct": 100,
+    "visible_area_m2": 666820,
+    "rows": 536,
+    "cols": 680,
+    "resolution_m": 2,
+    "cells_compared_per_run": 364480,
+    "cell_states_sha256": "95ae17d70743aeedb9f3059916ee17931e1f649b9d4a97888a6405516f1870b5"
+  },
+  "before": {
+    "assets": {
+      "entry_sha256": "c0461b93fba4d68c5144ee82e8dac081a10477d301b4a566e8e41cbcd5dcf4e8",
+      "los_worker_sha256": "51907c0e4944a2854aa80a0d2c68bf58b0aef876bf5caef154e36aa9935787b0",
+      "wasm_sha256": "48ea917cd37069d4a53d8f191993bb874d695c649c2d1d8b4b12b1fa696efca4",
+      "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+    },
+    "sessions": [
+      {
+        "first_ms": 7852.9000000059605,
+        "repeated_ms": [
+          7952.9000000059605,
+          7953.5,
+          7953.600000023842,
+          8035
+        ],
+        "workers_created": 5
+      },
+      {
+        "first_ms": 8152.5,
+        "repeated_ms": [
+          8076.799999982119,
+          8085.9000000059605,
+          7941.0999999940395,
+          7895.300000011921
+        ],
+        "workers_created": 5
+      }
+    ],
+    "first": {
+      "median_ms": 8002.70000000298,
+      "min_ms": 7852.9000000059605,
+      "max_ms": 8152.5
+    },
+    "repeated": {
+      "median_ms": 7953.550000011921,
+      "min_ms": 7895.300000011921,
+      "max_ms": 8085.9000000059605
+    },
+    "workers_created": 10
+  },
+  "after": {
+    "assets": {
+      "entry_sha256": "491194adc7c2a7fe66066b3275508e115536745ece16edbb7a0a066fc01639a1",
+      "los_worker_sha256": "88050621eb091883cbfc3430b19876b1f12fc6ca24ad03744af2542cb3cbfc09",
+      "wasm_sha256": "48ea917cd37069d4a53d8f191993bb874d695c649c2d1d8b4b12b1fa696efca4",
+      "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+    },
+    "sessions": [
+      {
+        "first_ms": 7979.799999982119,
+        "repeated_ms": [
+          5758.700000017881,
+          5735.4000000059605,
+          5755.9000000059605,
+          5746.5
+        ],
+        "workers_created": 1
+      },
+      {
+        "first_ms": 7933.299999982119,
+        "repeated_ms": [
+          5705.299999982119,
+          5769.799999982119,
+          5827.0999999940395,
+          5915.299999982119
+        ],
+        "workers_created": 1
+      }
+    ],
+    "first": {
+      "median_ms": 7956.549999982119,
+      "min_ms": 7933.299999982119,
+      "max_ms": 7979.799999982119
+    },
+    "repeated": {
+      "median_ms": 5757.300000011921,
+      "min_ms": 5705.299999982119,
+      "max_ms": 5915.299999982119
+    },
+    "workers_created": 2
+  }
+}

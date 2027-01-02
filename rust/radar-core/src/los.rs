@@ -82,6 +82,7 @@ pub enum LosError {
     NonFinitePosition,
     InvalidRangeLimits,
     InvalidElevationLimits,
+    InvalidPartition,
     DeadlineExceeded,
     RayNonFiniteCoordinate,
     RayPrecisionStall,
@@ -101,6 +102,7 @@ impl LosError {
             Self::NonFinitePosition => "LOS_NON_FINITE_POSITION",
             Self::InvalidRangeLimits => "LOS_INVALID_RANGE_LIMITS",
             Self::InvalidElevationLimits => "LOS_INVALID_ELEVATION_LIMITS",
+            Self::InvalidPartition => "LOS_INVALID_PARTITION",
             Self::DeadlineExceeded => "LOS_DEADLINE_EXCEEDED",
             Self::RayNonFiniteCoordinate => "LOS_RAY_NON_FINITE_COORDINATE",
             Self::RayPrecisionStall => "LOS_RAY_PRECISION_STALL",
@@ -135,6 +137,7 @@ impl LosError {
             Self::InvalidElevationLimits => {
                 "LOS elevation limits must be finite, within [-90, 90], and ordered".into()
             }
+            Self::InvalidPartition => "LOS partition index and count are out of bounds".into(),
             Self::DeadlineExceeded => deadline_exceeded_message(LOS_RUNTIME_DEADLINE_MS),
             Self::RayNonFiniteCoordinate => "LOS ray traversal left finite grid coordinates".into(),
             Self::RayPrecisionStall => {
@@ -743,7 +746,38 @@ pub fn compute_los(
     radar: &LosRadarParams,
     should_abort: &mut dyn FnMut() -> bool,
 ) -> Result<LosBuffers, LosError> {
-    compute_cells(grid, radar_position, radar, should_abort, None)
+    compute_cells(grid, radar_position, radar, should_abort, 0, 1, None)
+}
+
+/// The compact per-cell outputs for one interleaved partition of the DEM.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LosPartitionBuffers {
+    pub buffers: LosBuffers,
+    /// f64 incidence with the same semantics as [`LosAnalysis::incidence`].
+    pub incidence: Vec<f64>,
+}
+
+/// Trace row-major cells at indices `partition_index + k * partition_count` against the
+/// full DEM. Outputs follow that order and contain only this partition's cells.
+pub fn compute_los_partition(
+    grid: &GridView<'_>,
+    radar_position: [f64; 3],
+    radar: &LosRadarParams,
+    partition_index: usize,
+    partition_count: usize,
+    should_abort: &mut dyn FnMut() -> bool,
+) -> Result<LosPartitionBuffers, LosError> {
+    let mut incidence = Vec::new();
+    let buffers = compute_cells(
+        grid,
+        radar_position,
+        radar,
+        should_abort,
+        partition_index,
+        partition_count,
+        Some(&mut incidence),
+    )?;
+    Ok(LosPartitionBuffers { buffers, incidence })
 }
 
 /// Everything `computeLOS` derives from the DEM, under one deadline window.
@@ -767,14 +801,8 @@ pub fn compute_los_analysis(
     radar: &LosRadarParams,
     should_abort: &mut dyn FnMut() -> bool,
 ) -> Result<LosAnalysis, LosError> {
-    let mut incidence = Vec::new();
-    let buffers = compute_cells(
-        grid,
-        radar_position,
-        radar,
-        should_abort,
-        Some(&mut incidence),
-    )?;
+    let LosPartitionBuffers { buffers, incidence } =
+        compute_los_partition(grid, radar_position, radar, 0, 1, should_abort)?;
     let summary = crate::los_summary::summarize_los(
         &buffers.cell_states,
         grid.rows,
@@ -797,12 +825,18 @@ fn compute_cells(
     radar_position: [f64; 3],
     radar: &LosRadarParams,
     should_abort: &mut dyn FnMut() -> bool,
+    partition_index: usize,
+    partition_count: usize,
     mut incidence_out: Option<&mut Vec<f64>>,
 ) -> Result<LosBuffers, LosError> {
     let cell_count = validate_los_input(grid, radar_position, radar)?;
+    if partition_count > cell_count || partition_index >= partition_count {
+        return Err(LosError::InvalidPartition);
+    }
+    let output_count = (cell_count - partition_index).div_ceil(partition_count);
     if let Some(incidence) = incidence_out.as_deref_mut() {
         incidence.clear();
-        incidence.resize(cell_count, 0.0);
+        incidence.resize(output_count, 0.0);
     }
     let [rx, ry, rz] = radar_position;
     let rows = grid.rows as usize;
@@ -819,17 +853,23 @@ fn compute_cells(
     let max_elevation = radar.elevation_max_deg;
     let degrees_per_radian = 180.0 / std::f64::consts::PI;
 
-    let mut cell_states = vec![cell_state::NODATA; cell_count];
-    let mut quality = vec![-1.0_f32; cell_count];
-    let mut projection = vec![f32::NAN; cell_count];
+    let mut cell_states = vec![cell_state::NODATA; output_count];
+    let mut quality = vec![-1.0_f32; output_count];
+    let mut projection = vec![f32::NAN; output_count];
 
+    let mut global_index = partition_index;
+    let mut output_index = 0;
     for r in 0..rows {
         if should_abort() {
             return Err(LosError::DeadlineExceeded);
         }
         let cy = grid.min_y + r as f64 * resolution;
-        for c in 0..cols {
-            let idx = r * cols + c;
+        let row_start = r * cols;
+        while global_index < row_start + cols {
+            let c = global_index - row_start;
+            let idx = output_index;
+            global_index += partition_count;
+            output_index += 1;
             let target_z = dem.at(r, c);
             if !target_z.is_finite() {
                 cell_states[idx] = cell_state::NODATA;

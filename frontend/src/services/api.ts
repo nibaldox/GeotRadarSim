@@ -40,10 +40,12 @@ import {
   acquireLocalTerrainLease,
 } from "./localDataStore";
 import type { TerrainWorkerInput, TerrainWorkerMessage, TerrainWorkerOutput, TerrainBoundsWorkerOutput } from "../workers/terrainWorker";
-import type { LOSWorkerInput, LOSWorkerOutput } from "../workers/losWorker";
+import type { LOSWorkerInput, LOSWorkerOutput, LOSWorkerRequest } from "../workers/losWorker";
 import type { SensitivityWorkerInput, SensitivityWorkerOutput } from "../workers/vectorWorker";
 import { getComputeEngineSelection } from "./computeEngine";
+import { getLOSPerformanceMode } from "./losPerformance";
 import { createModuleWorker } from "./moduleWorker";
+import { acquireReusableLOSWorker, claimLOSParallelCoordinator, keepLOSWorkerIdle, resetLOSWorkerReuse, terminateLOSWorker } from "./losWorkerReuse";
 import { loadCustomRadars } from "./customRadars";
 import terrainWorkerUrl from "../workers/terrainWorker.ts?worker&url";
 import losWorkerUrl from "../workers/losWorker.ts?worker&url";
@@ -95,6 +97,18 @@ function clearLosJobWatchdog(jobId: string): void {
   if (!timer) return;
   losJobWatchdogs.delete(jobId);
   clearTimeout(timer);
+}
+
+function detachLOSJobWorker(jobId: string): Worker | undefined {
+  const worker = activeLOSWorkers.get(jobId);
+  activeLOSWorkers.delete(jobId);
+  clearLosJobWatchdog(jobId);
+  return worker;
+}
+
+function terminateLOSJobWorker(jobId: string): void {
+  const worker = detachLOSJobWorker(jobId);
+  if (worker) terminateLOSWorker(worker);
 }
 
 // ────────────────────────────────────────────
@@ -445,7 +459,7 @@ export function releaseTerrain(terrainId: string): void {
 // Analysis endpoints
 // ────────────────────────────────────────────
 
-export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
+export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boolean }): Promise<JobResponse> {
   const terrain = getLocalTerrain(req.terrain_id);
   if (!terrain) throw new Error("No hay terreno cargado.");
 
@@ -486,15 +500,12 @@ export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
   jobStore.set(jobId, { job_id: jobId, status: "PENDING", created_at: createdAt });
 
   const selection = getComputeEngineSelection();
-  const workerInput: LOSWorkerInput = {
-    grid: terrain.grid,
-    bounds: terrain.metadata.bounds,
-    resolution: terrain.metadata.resolution,
+  const radarInput = {
     radar_position: [req.radar_position.x, req.radar_position.y, req.radar_position.z],
     radar_config: effectiveRadar,
     engine: selection.engine,
     engine_explicit: selection.explicit,
-  };
+  } satisfies Pick<LOSWorkerInput, "radar_position" | "radar_config" | "engine" | "engine_explicit">;
   jobTerrainLeaseReleases.set(jobId, acquireLocalTerrainLease(req.terrain_id));
   const markFailed = (error: string) => {
     if (!losJobIds.has(jobId) || jobStore.get(jobId)?.status !== "PENDING") return;
@@ -506,49 +517,55 @@ export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
   // path (completion, worker error, construction or postMessage failure,
   // cancellation) must clear it; late timers after those paths are ignored.
   losJobWatchdogs.set(jobId, setTimeout(() => {
-    losJobWatchdogs.delete(jobId);
     if (!losJobIds.has(jobId) || jobStore.get(jobId)?.status !== "PENDING") return;
     markFailed(LOS_WORKER_WATCHDOG_ERROR);
-    const watchdogWorker = activeLOSWorkers.get(jobId);
-    if (watchdogWorker) {
-      activeLOSWorkers.delete(jobId);
-      watchdogWorker.onmessage = null;
-      watchdogWorker.onerror = null;
-      try {
-        watchdogWorker.terminate();
-      } catch {
-        // The FAILED status and lease release are already recorded.
-      }
-    }
+    terminateLOSJobWorker(jobId);
   }, LOS_WORKER_WATCHDOG_MS));
 
-  let worker: Worker | undefined;
   let synchronousFailure = false;
   try {
-    worker = createModuleWorker(losWorkerUrl);
-    const activeWorker = worker;
+    if (selection.engine !== "wasm") resetLOSWorkerReuse();
+    const reusable = selection.engine === "wasm" ? acquireReusableLOSWorker(req.terrain_id) : undefined;
+    const activeWorker = reusable?.worker ?? createModuleWorker(losWorkerUrl);
+    // An overlapping batch already has one worker per radar. At most one active LOS job
+    // can fan out, and a multi-radar caller can reserve the threads for its own jobs.
+    const allowParallel = selection.engine === "wasm" && options?.parallel !== false &&
+      activeLOSWorkers.size === 0 && claimLOSParallelCoordinator(activeWorker);
+    const workerRadarInput = selection.engine === "wasm"
+      ? { ...radarInput, performance_mode: getLOSPerformanceMode(), ...(allowParallel ? { allow_parallel: true } : {}) }
+      : radarInput;
+    const workerInput: LOSWorkerRequest = reusable?.worker
+      ? { ...workerRadarInput, engine: "wasm", job_id: jobId, terrain_id: req.terrain_id }
+      : {
+          ...workerRadarInput,
+          ...(reusable ? { job_id: jobId, terrain_id: req.terrain_id } : {}),
+          grid: terrain.grid,
+          bounds: terrain.metadata.bounds,
+          resolution: terrain.metadata.resolution,
+        };
     activeLOSWorkers.set(jobId, activeWorker);
-    const cleanup = () => {
-      clearLosJobWatchdog(jobId);
-      if (activeLOSWorkers.get(jobId) === activeWorker) activeLOSWorkers.delete(jobId);
-      activeWorker.onmessage = null;
-      activeWorker.onerror = null;
-      try {
-        activeWorker.terminate();
-      } catch {
-        // Keep the result or failure already recorded for this LOS job.
-      }
-    };
     const isActive = () => losJobIds.has(jobId) &&
       activeLOSWorkers.get(jobId) === activeWorker && jobStore.get(jobId)?.status === "PENDING";
 
-    activeWorker.onmessage = (e: MessageEvent<LOSWorkerOutput & {error?: string}>) => {
+    activeWorker.onmessage = (e: MessageEvent<LOSWorkerOutput>) => {
       if (!isActive()) return;
+      const replyJobId = e.data?.job_id;
+      const matchesJob = replyJobId === jobId;
+      // A legacy untagged reply is only accepted from a fresh worker. On a
+      // reused worker, a duplicate or late reply must never settle the new job.
+      if (!matchesJob && (replyJobId !== undefined || reusable?.worker !== undefined)) return;
+      let keepWorker = false;
       try {
-        if (e.data.error) {
+        if (typeof e.data.error === "string") {
           markFailed(e.data.error);
         } else {
-          const resultData = { ...e.data } as LOSResponse;
+          const { job_id: _replyJobId, terrain_id: replyTerrainId, ...resultData } = e.data;
+          const confirmsTerrain = replyTerrainId === req.terrain_id &&
+            resultData.engine_used === "wasm" && resultData.engine_fallback === undefined;
+          if ((reusable?.worker !== undefined || replyTerrainId !== undefined) && !confirmsTerrain) {
+            markFailed("El worker LOS no confirmó el terreno del análisis.");
+            return;
+          }
           if (resultData.flat_quality_grid && (!resultData.shadow_grid || !resultData.quality_grid)) {
             const { shadow_grid, quality_grid } = inflateLOSResult(
               resultData.flat_quality_grid,
@@ -566,35 +583,31 @@ export async function runLOSAnalysis(req: LOSRequest): Promise<JobResponse> {
             created_at: createdAt
           });
           releaseJobTerrainLease(jobId);
+          keepWorker = matchesJob && confirmsTerrain && getLocalTerrain(req.terrain_id) === terrain;
         }
       } catch (error) {
         markFailed(error instanceof Error ? error.message : String(error));
       } finally {
-        cleanup();
+        detachLOSJobWorker(jobId);
+        if (!(keepWorker && reusable && keepLOSWorkerIdle(activeWorker, reusable.generation))) {
+          terminateLOSWorker(activeWorker);
+        }
       }
     };
 
-    activeWorker.onerror = (e) => {
+    const failWorker = (message: string) => {
       if (!isActive()) return;
-      markFailed(e.message);
-      cleanup();
+      markFailed(message);
+      terminateLOSJobWorker(jobId);
     };
+    activeWorker.onerror = (event) => failWorker(event.message);
+    activeWorker.onmessageerror = () => failWorker("No se pudo recibir el resultado del análisis LOS.");
 
     activeWorker.postMessage(workerInput);
   } catch (err) {
     synchronousFailure = true;
-    clearLosJobWatchdog(jobId);
     markFailed(err instanceof Error ? err.message : String(err));
-    if (worker) {
-      if (activeLOSWorkers.get(jobId) === worker) activeLOSWorkers.delete(jobId);
-      worker.onmessage = null;
-      worker.onerror = null;
-      try {
-        worker.terminate();
-      } catch {
-        // Keep the recorded FAILED state even if termination itself also throws.
-      }
-    }
+    terminateLOSJobWorker(jobId);
   }
 
   return { job_id: jobId, status: synchronousFailure ? "FAILED" : "PENDING" };
@@ -620,19 +633,9 @@ export function releaseLOSJob(jobId: string): void {
 export function cancelLOSAnalysis(jobId: string): void {
   if (!losJobIds.has(jobId)) return;
   losJobIds.delete(jobId);
-  clearLosJobWatchdog(jobId);
   jobStore.delete(jobId);
   releaseJobTerrainLease(jobId);
-  const worker = activeLOSWorkers.get(jobId);
-  if (!worker) return;
-  activeLOSWorkers.delete(jobId);
-  worker.onmessage = null;
-  worker.onerror = null;
-  try {
-    worker.terminate();
-  } catch {
-    // The job has already been removed, so late worker messages are fenced off.
-  }
+  terminateLOSJobWorker(jobId);
 }
 
 // ────────────────────────────────────────────

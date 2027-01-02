@@ -17,6 +17,7 @@ import { VectorSynthesisPanel } from "./components/VectorSynthesisPanel";
 import { AnalysisHistory } from "./components/AnalysisHistory";
 import { QualityDashboard } from "./components/QualityDashboard";
 import { QualityPolicyControl } from "./components/QualityPolicyControl";
+import { LOSPerformanceControl } from "./components/LOSPerformanceControl";
 import { ExportPanel } from "./components/ExportPanel";
 import { UploadTerrainDialog } from "./components/UploadTerrainDialog";
 import { SuggestPositionsPanel } from "./components/SuggestPositionsPanel";
@@ -486,6 +487,7 @@ function App() {
               defaultOpen={false}
               storageKey="geotradar-collapse-settings"
             >
+              <LOSPerformanceControl />
               <QualityPolicyControl />
               <label className="checkbox-label">
                 <input

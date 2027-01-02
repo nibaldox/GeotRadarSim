@@ -598,6 +598,100 @@ fn deadline_is_polled_per_row_and_every_1024_intervals() {
         });
         assert_eq!(out, Err(LosError::DeadlineExceeded), "abort at {abort_at}");
     }
+
+    let mut calls = 0;
+    let partition = compute_los_partition(&grid, [0.0, 0.0, 10.0], &radar, 1, 2, &mut || {
+        calls += 1;
+        calls == 2
+    });
+    assert_eq!(partition, Err(LosError::DeadlineExceeded));
+    assert_eq!(calls, 2, "the partition aborts inside the long ray");
+}
+
+#[test]
+fn interleaved_partitions_match_serial_analysis() {
+    let rows = 11;
+    let cols = 17;
+    let cell_count = rows * cols;
+    let mut values: Vec<f64> = (0..cell_count)
+        .map(|i| {
+            let (r, c) = (i / cols, i % cols);
+            if c == 8 { 25.0 } else { (r + c) as f64 / 3.0 }
+        })
+        .collect();
+    values[3 * cols + 5] = f64::NAN;
+    values[4 * cols + 5] = f64::NAN;
+    let grid = GridView {
+        min_x: 10.0,
+        min_y: -20.0,
+        resolution: 2.0,
+        ..view(&values, rows as u32, cols as u32)
+    };
+    let position = [14.0, -16.0, 9.0];
+    let radar = open_radar(100.0);
+    let serial = compute_los_analysis(&grid, position, &radar, &mut || false).unwrap();
+    assert!(serial.summary.visible_count > 0);
+    assert!(
+        serial
+            .summary
+            .shadow_zone_cell_counts
+            .iter()
+            .any(|&n| n > 1)
+    );
+
+    for count in [1, 2, 3, cols, cols + 2, cell_count] {
+        let mut merged_states = vec![u8::MAX; cell_count];
+        for index in 0..count {
+            let part = compute_los_partition(&grid, position, &radar, index, count, &mut || false)
+                .unwrap();
+            let len = (cell_count - index).div_ceil(count);
+            assert_eq!(part.buffers.cell_states.len(), len);
+            assert_eq!(part.buffers.quality.len(), len);
+            assert_eq!(part.buffers.projection.len(), len);
+            assert_eq!(part.incidence.len(), len);
+            for (local, global) in (index..cell_count).step_by(count).enumerate() {
+                merged_states[global] = part.buffers.cell_states[local];
+                assert_eq!(
+                    part.buffers.quality[local].to_bits(),
+                    serial.buffers.quality[global].to_bits(),
+                );
+                assert_eq!(
+                    part.buffers.projection[local].to_bits(),
+                    serial.buffers.projection[global].to_bits(),
+                );
+                assert_eq!(
+                    part.incidence[local].to_bits(),
+                    serial.incidence[global].to_bits()
+                );
+            }
+        }
+        assert_eq!(merged_states, serial.buffers.cell_states);
+        let summary = crate::los_summary::summarize_los(
+            &merged_states,
+            grid.rows,
+            grid.cols,
+            grid.min_x,
+            grid.min_y,
+            grid.resolution,
+            &mut || false,
+        )
+        .unwrap();
+        assert_eq!(summary, serial.summary);
+    }
+}
+
+#[test]
+fn invalid_partition_does_not_start_tracing() {
+    let grid = view(&[0.0; 6], 2, 3);
+    let radar = open_radar(100.0);
+    for (index, count) in [(0, 0), (2, 2), (0, 7), (usize::MAX, usize::MAX)] {
+        assert_eq!(
+            compute_los_partition(&grid, [0.0; 3], &radar, index, count, &mut || panic!(
+                "invalid partitions should not be traced"
+            )),
+            Err(LosError::InvalidPartition),
+        );
+    }
 }
 
 #[test]

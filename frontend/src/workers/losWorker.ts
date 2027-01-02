@@ -3,11 +3,27 @@
 import { LOSCellState } from "../types/api";
 import type { LOSResponse, RadarConfig } from "../types/api";
 import { resolveWorkerComputeEngine, type ComputeEngine } from "../services/computeEngine";
+import type { LOSPerformanceMode } from "../services/losPerformance";
 import { flattenGridForWasm, loadRadarWasm } from "../wasm/loader";
+import type { LosTerrain } from "../wasm/pkg/radar_wasm";
 import { terrainGradientAt } from "../utils/sensitivity";
 import { validateTerrainGridDimensions, validateTerrainResolution, validateTerrainTotalArea } from "../utils/terrainLimits";
+import { computeLOSPartitions, discardLOSPartitionWorkers, LOSPartitionUnavailableError, losTimeNow, selectLOSPartitionCount } from "./losParallel";
+import type { LOSGridArgs, LOSPartitionBuffers, LOSRadarArgs } from "./losParallel";
 
-export interface LOSWorkerInput {
+interface LOSWorkerJob {
+  radar_position: [number, number, number];
+  radar_config: RadarConfig;
+  /** Compute engine; missing means "ts". Any other value is rejected. */
+  engine?: ComputeEngine;
+  engine_explicit?: boolean;
+  /** The coordinator may start child workers for a large, standalone WASM analysis. */
+  allow_parallel?: boolean;
+  performance_mode?: LOSPerformanceMode;
+  job_id?: string;
+}
+
+export interface LOSWorkerInput extends LOSWorkerJob {
   grid: number[][]; // rows x cols
   bounds: {
     min_x: number;
@@ -16,25 +32,36 @@ export interface LOSWorkerInput {
     max_y: number;
   };
   resolution: number;
-  radar_position: [number, number, number];
-  radar_config: RadarConfig;
-  /** Compute engine; missing means "ts". Any other value is rejected. */
-  engine?: ComputeEngine;
-  engine_explicit?: boolean;
+  /** Install this terrain in a WASM worker dedicated to the ID. */
+  terrain_id?: string;
 }
+
+export interface LOSWorkerTerrainRefInput extends LOSWorkerJob {
+  engine: "wasm";
+  job_id: string;
+  terrain_id: string;
+}
+
+export type LOSWorkerRequest = LOSWorkerInput | LOSWorkerTerrainRefInput;
 
 export interface LOSWorkerOutput extends LOSResponse {
   error?: string;
+  job_id?: string;
+  /** A successful WASM result acknowledges the resident terrain. */
+  terrain_id?: string;
 }
 
-function postLOSResult(result: LOSWorkerOutput): void {
+function postLOSResult(result: LOSWorkerOutput, jobId?: string): void {
   // Same Transferables for both engines, so an A/B measures only the engine.
-  self.postMessage(result, [result.flat_quality_grid!.buffer, result.flat_projection_grid!.buffer]);
+  self.postMessage(jobId === undefined ? result : { ...result, job_id: jobId }, [
+    result.flat_quality_grid!.buffer, result.flat_projection_grid!.buffer,
+  ]);
 }
 
-function postLOSError(err: unknown, engine?: ComputeEngine): void {
+function postLOSError(err: unknown, engine?: ComputeEngine, jobId?: string): void {
   const message = err instanceof Error ? err.message : String(err);
-  self.postMessage(engine === undefined ? { error: message } : { error: message, engine_used: engine });
+  const reply = engine === undefined ? { error: message } : { error: message, engine_used: engine };
+  self.postMessage(jobId === undefined ? reply : { ...reply, job_id: jobId });
 }
 
 /**
@@ -42,27 +69,34 @@ function postLOSError(err: unknown, engine?: ComputeEngine): void {
  * promise of its asynchronous run (WASM initialisation is asynchronous), which resolves once
  * the result or the error has been posted.
  */
-self.onmessage = (e: MessageEvent<LOSWorkerInput>): void | Promise<void> => {
+self.onmessage = (e: MessageEvent<LOSWorkerRequest>): void | Promise<void> => {
+  const jobId = e.data?.job_id;
   let engine: ComputeEngine;
   try {
     engine = resolveWorkerComputeEngine((e.data as { engine?: unknown } | null | undefined)?.engine, "LOS");
   } catch (err) {
-    postLOSError(err);
+    postLOSError(err, undefined, jobId);
     return;
   }
   if (engine === "wasm") {
+    if (partitionInProgress) return postLOSError(new Error("LOS worker already has an active analysis"), "wasm", jobId);
     // Like the "ts" try/catch, a failure while posting the result is also reported as an error.
-    return computeLOSWithWasm(e.data).then(postLOSResult).catch((err: unknown) => {
-      if (!(err instanceof WasmInitError) || e.data.engine_explicit === true) return postLOSError(err, "wasm");
+    return computeLOSWithWasm(e.data).then((result) => postLOSResult(result, jobId)).catch((err: unknown) => {
+      if (!(err instanceof WasmInitError) || e.data.engine_explicit === true || !("grid" in e.data)) {
+        return postLOSError(err, "wasm", jobId);
+      }
       if (!warnedWasmFallback) { warnedWasmFallback = true; console.warn(err.message); }
-      try { postLOSResult({ ...computeLOS(e.data), engine_fallback: err.message }); }
-      catch (fallbackError) { postLOSError(fallbackError, "ts"); }
+      try { postLOSResult({ ...computeLOS(e.data), engine_fallback: err.message }, jobId); }
+      catch (fallbackError) { postLOSError(fallbackError, "ts", jobId); }
     });
   }
   try {
-    postLOSResult(computeLOS(e.data));
+    if (e.data?.terrain_id !== undefined && !("grid" in e.data)) {
+      throw new Error("LOS terrain references require the WASM engine");
+    }
+    postLOSResult(computeLOS(e.data as LOSWorkerInput), jobId);
   } catch (err) {
-    postLOSError(err, "ts");
+    postLOSError(err, "ts", jobId);
   }
 };
 
@@ -87,15 +121,19 @@ function createLOSRuntimeDeadline(): LOSRuntimeDeadline {
   return {
     check: (): void => {
       if (performance.now() - startedAt > LOS_RUNTIME_DEADLINE_MS) {
-        throw new RangeError(
-          `El cálculo de visibilidad LOS excedió el tiempo máximo de ejecución ` +
-            `(${Math.round(LOS_RUNTIME_DEADLINE_MS / 1000)} segundos). ` +
-            "Reduzca el área del terreno, aumente la resolución o disminuya el alcance del radar " +
-            "y vuelva a intentarlo.",
-        );
+        throw losTimeoutError();
       }
     },
   };
+}
+
+function losTimeoutError(): RangeError {
+  return new RangeError(
+    `El cálculo de visibilidad LOS excedió el tiempo máximo de ejecución ` +
+      `(${Math.round(LOS_RUNTIME_DEADLINE_MS / 1000)} segundos). ` +
+      "Reduzca el área del terreno, aumente la resolución o disminuya el alcance del radar " +
+      "y vuelva a intentarlo.",
+  );
 }
 
 type RayTraceState = typeof LOSCellState.VISIBLE | typeof LOSCellState.SHADOW | typeof LOSCellState.UNKNOWN_RAY;
@@ -421,27 +459,17 @@ export function sampleTerrainAtCoordinates(
   return height;
 }
 
-interface ValidatedLOSInput {
-  grid: number[][];
+interface ValidatedLOSTerrain {
   bounds: LOSWorkerInput["bounds"];
   resolution: number;
-  rx: number;
-  ry: number;
-  rz: number;
-  radar_config: RadarConfig;
   rows: number;
   cols: number;
   cellCount: number;
   cellArea: number;
-  minRange: number;
-  maxRange: number;
-  minElevation: number;
-  maxElevation: number;
 }
 
 /** Every guard of computeLOS, in its original order; shared by both engines. */
-function validateLOSInput(input: LOSWorkerInput): ValidatedLOSInput {
-  const { grid, bounds, resolution, radar_position: [rx, ry, rz], radar_config } = input;
+function validateLOSTerrain({ grid, bounds, resolution }: LOSWorkerInput): ValidatedLOSTerrain {
   if (!Array.isArray(grid) || grid.length === 0 || !Array.isArray(grid[0]) || grid[0].length === 0) {
     throw new Error("LOS grid must be non-empty and rectangular");
   }
@@ -453,6 +481,13 @@ function validateLOSInput(input: LOSWorkerInput): ValidatedLOSInput {
   }
   const cellArea = validateTerrainResolution(resolution, "LOS");
   validateTerrainTotalArea(cellArea, cellCount, "LOS");
+  return { bounds, resolution, rows, cols, cellCount, cellArea };
+}
+
+function validateLOSRadar(
+  { radar_position: [rx, ry, rz], radar_config }: LOSWorkerJob,
+  { bounds }: ValidatedLOSTerrain,
+) {
   if (![bounds.min_x, bounds.min_y, rx, ry, rz].every(Number.isFinite)) {
     throw new RangeError("LOS bounds and radar position must be finite");
   }
@@ -468,10 +503,7 @@ function validateLOSInput(input: LOSWorkerInput): ValidatedLOSInput {
       minElevation < -90 || maxElevation > 90 || minElevation > maxElevation) {
     throw new RangeError("LOS elevation limits must be finite, within [-90, 90], and ordered");
   }
-  return {
-    grid, bounds, resolution, rx, ry, rz, radar_config, rows, cols, cellCount, cellArea,
-    minRange, maxRange, minElevation, maxElevation,
-  };
+  return { rx, ry, rz, radar_config, minRange, maxRange, minElevation, maxElevation };
 }
 
 /** Coverage and completeness percentages from the candidate counts (shared by both engines). */
@@ -489,10 +521,10 @@ function coveragePercentages(
 }
 
 function computeLOS(input: LOSWorkerInput): LOSWorkerOutput {
-  const {
-    grid, bounds, resolution, rx, ry, rz, radar_config, rows, cols, cellCount, cellArea,
-    minRange, maxRange, minElevation, maxElevation,
-  } = validateLOSInput(input);
+  const terrain = validateLOSTerrain(input);
+  const { grid } = input;
+  const { bounds, resolution, rows, cols, cellCount, cellArea } = terrain;
+  const { rx, ry, rz, radar_config, minRange, maxRange, minElevation, maxElevation } = validateLOSRadar(input, terrain);
 
   // Every compute owns a fresh monotonic deadline. Start timing before allocating the
   // memory-bounded result buffers; feasibility is checked during execution, not estimated.
@@ -674,11 +706,7 @@ function computeLOS(input: LOSWorkerInput): LOSWorkerOutput {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Shape returned by `compute_los_analysis` in rust/radar-wasm/src/lib.rs. */
-interface WasmLOSAnalysis {
-  cell_states: Uint8Array;
-  quality: Float32Array;
-  projection: Float32Array;
-  incidence: Float64Array;
+interface WasmLOSSummary {
   visible_count: number;
   shadow_count: number;
   unknown_ray_count: number;
@@ -686,9 +714,23 @@ interface WasmLOSAnalysis {
   shadow_zone_cell_counts: Uint32Array;
 }
 
+type WasmLOSAnalysis = LOSPartitionBuffers & WasmLOSSummary;
+
 /** Only loader failures are eligible for an implicit-engine fallback. */
 class WasmInitError extends Error {}
 let warnedWasmFallback = false;
+
+interface ResidentLOSTerrain {
+  id: string;
+  geometry: ValidatedLOSTerrain;
+  handle: LosTerrain;
+}
+
+// The API dedicates this worker to one terrain and terminates it when that terrain
+// is released or the worker is discarded. Only the WASM handle owns the elevations.
+let residentTerrain: ResidentLOSTerrain | undefined;
+let partitionInProgress = false;
+let partitionWorkersUnavailable = false;
 
 async function loadLOSWasm(): Promise<Awaited<ReturnType<typeof loadRadarWasm>>> {
   try {
@@ -704,16 +746,25 @@ function isNumberOrMissing(value: unknown): value is number | undefined {
 
 /**
  * computeLOS through the Rust core. The validation is the same TS code as the "ts" engine
- * (same messages and order); Rust revalidates everything at its boundary. The single 120 s
- * deadline window lives in Rust and covers the per-cell phase and the shadow-zone BFS with the
- * same clock reads as createLOSRuntimeDeadline(). Only the O(1) percentage formatting and the
- * nested boolean[][]/number[][] views are built here, from the Rust buffers.
+ * (same messages and order); Rust revalidates everything at its boundary. The ray traversal
+ * and shadow-zone summary run in Rust with one 120 s deadline. Large standalone jobs can
+ * distribute the traversal across independent WASM instances.
  */
-async function computeLOSWithWasm(input: LOSWorkerInput): Promise<LOSWorkerOutput> {
-  const {
-    grid, bounds, resolution, rx, ry, rz, radar_config, rows, cols, cellArea,
-    minRange, maxRange, minElevation, maxElevation,
-  } = validateLOSInput(input);
+async function computeLOSWithWasm(input: LOSWorkerRequest): Promise<LOSWorkerOutput> {
+  const terrainId = input.terrain_id;
+  if (terrainId !== undefined &&
+      (typeof terrainId !== "string" || terrainId.length === 0 ||
+       typeof input.job_id !== "string" || input.job_id.length === 0)) {
+    throw new Error("LOS terrain requests require a terrain ID and a job ID");
+  }
+  const fullInput = "grid" in input || terrainId === undefined ? input as LOSWorkerInput : undefined;
+  const resident = fullInput === undefined ? residentTerrain : undefined;
+  if (fullInput === undefined && resident?.id !== terrainId) {
+    throw new Error("LOS terrain reference does not match the resident terrain");
+  }
+  const geometry = fullInput === undefined ? resident!.geometry : validateLOSTerrain(fullInput);
+  const { bounds, resolution, rows, cols } = geometry;
+  const { rx, ry, rz, radar_config, minRange, maxRange, minElevation, maxElevation } = validateLOSRadar(input, geometry);
 
   // azimuth_limited = scan_pattern !== "SAR360" && !!azimuth_range_deg (isInsideAzimuth).
   const range = radar_config.azimuth_range_deg;
@@ -731,22 +782,83 @@ async function computeLOSWithWasm(input: LOSWorkerInput): Promise<LOSWorkerOutpu
     azimuthEnd = range[1] ?? Number.NaN;
   }
 
-  const wasm = await loadLOSWasm();
-  const values = flattenGridForWasm(grid);
-  let out: WasmLOSAnalysis;
+  const radar: LOSRadarArgs = [
+    rx, ry, rz, minRange, maxRange, minElevation, maxElevation,
+    azimuthLimited, azimuthStart, azimuthEnd,
+  ];
+  const grid: LOSGridArgs = [rows, cols, bounds.min_x, bounds.min_y, resolution];
+  const partitions = input.allow_parallel === true && !partitionWorkersUnavailable
+    ? selectLOSPartitionCount(grid, radar, input.performance_mode)
+    : 1;
+  if (partitions === 1) discardLOSPartitionWorkers();
+  let newHandle: LosTerrain | undefined;
   try {
-    out = wasm.compute_los_analysis(
-      values, rows, cols, bounds.min_x, bounds.min_y, resolution, rx, ry, rz,
-      minRange, maxRange, minElevation, maxElevation,
-      azimuthLimited, azimuthStart, azimuthEnd, LOS_RUNTIME_DEADLINE_MS,
-    ) as WasmLOSAnalysis;
+    if (resident && partitions === 1) {
+      const out = resident.handle.compute_analysis(...radar, LOS_RUNTIME_DEADLINE_MS) as WasmLOSAnalysis;
+      return { ...formatWasmLOSResult(out, geometry), terrain_id: terrainId };
+    }
+    const wasm = await loadLOSWasm();
+    if (fullInput && terrainId !== undefined && residentTerrain !== undefined) {
+      throw new Error("LOS worker already has a resident terrain");
+    }
+    const values = fullInput ? flattenGridForWasm(fullInput.grid) : undefined;
+    if (terrainId === undefined && partitions === 1) {
+      const out = wasm.compute_los_analysis(
+        values!, ...grid, ...radar, LOS_RUNTIME_DEADLINE_MS,
+      ) as WasmLOSAnalysis;
+      return formatWasmLOSResult(out, geometry);
+    }
+    const handle = resident?.handle ?? (newHandle = new wasm.LosTerrain(values!, ...grid));
+    let out: WasmLOSAnalysis;
+    let partitionsUsed = partitions;
+    if (partitions === 1) {
+      out = handle.compute_analysis(...radar, LOS_RUNTIME_DEADLINE_MS) as WasmLOSAnalysis;
+    } else {
+      const expiresAt = losTimeNow() + LOS_RUNTIME_DEADLINE_MS;
+      partitionInProgress = true;
+      try {
+        const buffers = await computeLOSPartitions(
+          handle, values, grid, radar, partitions, expiresAt, LOS_RUNTIME_DEADLINE_MS, losTimeoutError,
+        );
+        const summary = wasm.summarize_los_partitions(
+          buffers.cell_states, ...grid, expiresAt, LOS_RUNTIME_DEADLINE_MS,
+        ) as WasmLOSSummary;
+        out = { ...buffers, ...summary };
+      } catch (error) {
+        if (!(error instanceof LOSPartitionUnavailableError)) throw error;
+        partitionWorkersUnavailable = true;
+        partitionsUsed = 1;
+        const remaining = expiresAt - losTimeNow();
+        if (remaining <= 0) throw losTimeoutError();
+        out = handle.compute_analysis(...radar, remaining) as WasmLOSAnalysis;
+      } finally {
+        partitionInProgress = false;
+      }
+    }
+    const result = formatWasmLOSResult(out, geometry, partitionsUsed);
+    if (terrainId === undefined) return result;
+    residentTerrain = { id: terrainId, handle, geometry };
+    newHandle = undefined;
+    return { ...result, terrain_id: terrainId };
   } catch (error) {
+    discardLOSPartitionWorkers();
     if (error instanceof WebAssembly.RuntimeError) {
+      // Avoid making a second WASM call into a trapped instance.
+      newHandle = undefined;
       throw new Error("El motor WebAssembly se quedó sin memoria o falló internamente. Vuelva a intentarlo con un terreno más pequeño.");
     }
     throw error;
+  } finally {
+    if (terrainId === undefined) discardLOSPartitionWorkers();
+    newHandle?.free();
   }
+}
 
+function formatWasmLOSResult(
+  out: WasmLOSAnalysis,
+  { rows, cols, resolution, cellArea }: ValidatedLOSTerrain,
+  partitionsUsed = 1,
+): LOSWorkerOutput {
   const { cell_states, incidence } = out;
   // Same construction as computeLOS: false/0 everywhere, then SHADOW and VISIBLE cells.
   const shadow_grid: boolean[][] = Array.from({ length: rows }, () => Array(cols).fill(false));
@@ -790,5 +902,6 @@ async function computeLOSWithWasm(input: LOSWorkerInput): Promise<LOSWorkerOutpu
     shadow_zones,
     coverage_polygon: coverage_polygon.slice(0, 100),
     engine_used: "wasm",
+    worker_count: partitionsUsed,
   };
 }

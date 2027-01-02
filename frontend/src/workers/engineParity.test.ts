@@ -134,11 +134,13 @@ function transferredFields(posted: Posted): string[] {
   });
 }
 
-/** Compare the complete posted messages of both engines; returns the "ts" message. */
+/** Compare posted messages apart from engine metadata; returns the "ts" message. */
 function expectSamePosted(label: string, ts: Posted, rs: Posted): Record<string, unknown> {
   expect(ts.message.engine_used, `${label}: ts engine_used`).toBe("ts");
   expect(rs.message.engine_used, `${label}: wasm engine_used`).toBe("wasm");
-  const difference = firstDifference({ ...ts.message, engine_used: "*" }, { ...rs.message, engine_used: "*" });
+  const { worker_count: workerCount, ...wasmResult } = rs.message;
+  if ("shadow_grid" in wasmResult) expect(workerCount, `${label}: WASM partitions`).toBe(1);
+  const difference = firstDifference({ ...ts.message, engine_used: "*" }, { ...wasmResult, engine_used: "*" });
   expect(difference, `${label}: first difference`).toBeNull();
   expect(transferredFields(rs), `${label}: transferables`).toEqual(transferredFields(ts));
   return ts.message;
@@ -293,6 +295,37 @@ function sensitivityInput(grid: number[][], minX: number, minY: number, resoluti
 }
 
 describe("LOS worker: ts ↔ wasm complete-response parity", () => {
+  it("echoes each job ID on successive WASM results and on errors", async () => {
+    const input = losInput([[0, 0, 0], [0, 0, 0]], 0, 0, 2, [0, 0, 10], openRadar);
+    const first = await runHandler(losHandler, { ...input, engine: "wasm", job_id: "first" });
+    expect(first.message).toMatchObject({
+      job_id: "first",
+      engine_used: "wasm",
+      cell_states: new Uint8Array(6).fill(LOSCellState.VISIBLE),
+    });
+    expect(transferredFields(first)).toEqual(["flat_quality_grid", "flat_projection_grid"]);
+
+    const second = await runHandler(losHandler, {
+      ...input,
+      radar_position: [20, 20, 10],
+      radar_config: { ...openRadar, max_range_m: 4 },
+      engine: "wasm",
+      job_id: "second",
+    });
+    expect(second.message).toMatchObject({
+      job_id: "second",
+      engine_used: "wasm",
+      cell_states: new Uint8Array(6).fill(LOSCellState.OUT_OF_RANGE),
+    });
+    expect(transferredFields(second)).toEqual(["flat_quality_grid", "flat_projection_grid"]);
+
+    const invalid = await runHandler(losHandler, { ...input, resolution: 0, engine: "wasm", job_id: "invalid" });
+    expect(invalid).toEqual({
+      message: { job_id: "invalid", engine_used: "wasm", error: "LOS resolution must be finite and positive" },
+      transfer: [],
+    });
+  });
+
   it("matches on rectangular terrainEngine pits with the 4 catalog radars at several positions", async () => {
     expect(catalog.map((radar) => radar.model_id)).toEqual(["groundprobe-ssr-fx", "ibis-arcsar360", "reutech-msr", "chcnav-ps-2000"]);
     let visibleCases = 0;
@@ -515,6 +548,49 @@ describe("LOS worker: ts ↔ wasm complete-response parity", () => {
     expect(rs.message).toEqual({ error: "LOS azimuth range must be null or a [start, end] pair of numbers for the WASM engine", engine_used: "wasm" });
     // Missing entries are NaN in both engines, so a one-element sector still matches.
     await compareLOS("azimuth [start]", losInput(grid, 0, 0, 1, [1, 1, 9], { ...radar, azimuth_range_deg: [45] as unknown as [number, number] }));
+  });
+});
+
+describe("LOS worker: WASM terrain residency", () => {
+  it("matches complete TS results for two distinct radars using one terrain upload", async () => {
+    const terrain_id = "resident-parity";
+    const grid = [[0, 2, 6, 0], [0, 2, 6, 0], [0, 2, 6, Number.NaN]];
+    const input = losInput(grid, 100, -50, 2, [100, -48, 5], openRadar);
+    const second = losInput(grid, 100, -50, 2, [106, -46, 12], { ...openRadar, max_range_m: 3 });
+    const reference = { engine: "wasm", engine_explicit: true, terrain_id };
+
+    const first = await runHandler(losHandler, { ...input, ...reference, job_id: "first" });
+    const next = await runHandler(losHandler, {
+      ...reference,
+      job_id: "second",
+      radar_position: second.radar_position,
+      radar_config: second.radar_config,
+    });
+
+    const firstTs = await runHandler(losHandler, { ...input, engine: "ts", job_id: "first" });
+    const nextTs = await runHandler(losHandler, { ...second, engine: "ts", job_id: "second" });
+    for (const [id, actual, expected] of [["first", first, firstTs], ["second", next, nextTs]] as const) {
+      const { terrain_id: confirmedTerrain, ...result } = actual.message;
+      expect(confirmedTerrain).toBe(terrain_id);
+      expect(result.job_id).toBe(id);
+      expect(result.error).toBeUndefined();
+      expectSamePosted(id, expected, { ...actual, message: result });
+    }
+    expect(first.message.cell_states).not.toEqual(next.message.cell_states);
+
+    const wrongTerrain = await runHandler(losHandler, {
+      ...reference,
+      terrain_id: "missing-terrain",
+      job_id: "wrong-terrain",
+      radar_position: second.radar_position,
+      radar_config: second.radar_config,
+    });
+    expect(wrongTerrain.message).toEqual({ job_id: "wrong-terrain", engine_used: "wasm", error: expect.any(String) });
+    expect(wrongTerrain.transfer).toEqual([]);
+
+    const replacement = await runHandler(losHandler, { ...input, ...reference, terrain_id: "replacement", job_id: "replace" });
+    expect(replacement.message).toEqual({ job_id: "replace", engine_used: "wasm", error: expect.any(String) });
+    expect(replacement.transfer).toEqual([]);
   });
 });
 

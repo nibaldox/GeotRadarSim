@@ -1,4 +1,5 @@
 import type { DTMMetadata } from "../types/api";
+import { resetLOSWorkerReuse } from "./losWorkerReuse";
 
 export interface LocalTerrain {
   metadata: DTMMetadata;
@@ -43,6 +44,7 @@ export function getLocalTerrain(id: string): LocalTerrain | undefined {
 function evictIfUnowned(id: string, entry: CachedLocalTerrain): void {
   if (terrainCache.get(id) === entry && !entry.active && !entry.provisional && entry.leases === 0) {
     terrainCache.delete(id);
+    resetLOSWorkerReuse(id);
   }
 }
 
@@ -53,6 +55,7 @@ export function activateLocalTerrain(id: string): void {
 
   const previousId = activeTerrainId;
   const previousEntry = previousId ? terrainCache.get(previousId) : undefined;
+  if (previousId !== id) resetLOSWorkerReuse();
   if (previousEntry && previousId !== id) previousEntry.active = false;
 
   activeTerrainId = id;
@@ -94,6 +97,7 @@ export function getLocalTerrainCacheSize(): number {
 
 /** Test/reset helper. The monotonic ID allocator intentionally is not reset. */
 export function clearLocalTerrainCache(): void {
+  resetLOSWorkerReuse();
   terrainCache.clear();
   activeTerrainId = null;
 }

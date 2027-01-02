@@ -75,6 +75,17 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 To use your own topography, load a DXF or STL file with **Cargar STL / DXF** (load STL / DXF). The limit is 400 MB, the
 dialog suggests a resolution that fits, and a binary STL is read faster than an ASCII one.
 
+### LOS calculation performance
+
+Go to **Análisis → Ajustes → Rendimiento LOS** (Analysis → Settings → LOS performance) to adjust parallelism for
+line-of-sight calculations in WebAssembly. Your browser saves the choice for subsequent analyses. A multi-radar batch
+uses one worker per radar.
+
+- **Automático** (Automatic, default) adjusts the worker count to the device and the size of the calculation.
+- **Ahorro de recursos** (Resource saving) uses up to 2 calculation workers to reduce CPU and memory use.
+- **Máximo rendimiento** (Maximum performance) prioritizes speed and can use up to 12 workers when the device and
+  workload allow it.
+
 ## Plan radars across pit periods
 
 The plan compares up to ten topographies of the same pit (periods) and shows when a radar position stops being usable.

@@ -76,6 +76,33 @@ const sensitivityInput = {
 };
 
 describe("implicit WASM initialization fallback", () => {
+  it("falls back for a full terrain request and leaves no resident terrain", async () => {
+    loader.mockReset().mockRejectedValue(new Error("init unavailable"));
+    const handler = await handlerOf("./losWorker");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const job_id = "full-los";
+      const terrain_id = "fallback-terrain";
+      const expected = await run(handler, { ...losInput, engine: "ts", job_id });
+      const [result] = await run(handler, { ...losInput, engine: "wasm", terrain_id, job_id });
+      expect(result!.message).toEqual({ ...expected[0]!.message, engine_fallback: expect.stringContaining("init unavailable") });
+      expect(result!.transfer).toHaveLength(2);
+
+      const [reference] = await run(handler, {
+        engine: "wasm", terrain_id, job_id: "reference-los",
+        radar_position: losInput.radar_position, radar_config: losInput.radar_config,
+      });
+      expect(reference!.message).toEqual({ job_id: "reference-los", engine_used: "wasm", error: expect.any(String) });
+      expect(reference!.transfer).toEqual([]);
+      expect(loader).toHaveBeenCalledTimes(1);
+
+      const [explicit] = await run(handler, { ...losInput, engine: "wasm", engine_explicit: true, terrain_id, job_id });
+      expect(explicit!.message).toEqual({ job_id, engine_used: "wasm", error: expect.stringContaining("init unavailable") });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it.each([["./losWorker", losInput], ["./vectorWorker", sensitivityInput]] as const)("falls back once for %s and fails when explicit", async (path, input) => {
     loader.mockRejectedValue(new Error("init unavailable"));
     const handler = await handlerOf(path);

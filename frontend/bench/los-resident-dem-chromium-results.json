@@ -1,0 +1,464 @@
+{
+  "chromium": "159.0.8154.6",
+  "environment": {
+    "os": "linux",
+    "release": "7.4.0-6-cachyos",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "startLoad": [
+      1.86,
+      1.73,
+      2.44
+    ],
+    "endLoad": [
+      3.2,
+      2.22,
+      2.52
+    ]
+  },
+  "pairs": 2,
+  "repetitions_per_page": 4,
+  "cases": {
+    "full": {
+      "radar": {
+        "model": "groundprobe-ssr-fx",
+        "position": {
+          "x": 2093.3394775390625,
+          "y": 1732,
+          "z": 965.7056143131301
+        },
+        "azimuth": [
+          168,
+          -42
+        ],
+        "range_max_m": 2500
+      },
+      "result": {
+        "coverage_pct": 63.02,
+        "completeness_pct": 100,
+        "visible_area_m2": 666820,
+        "rows": 536,
+        "cols": 680,
+        "resolution_m": 2,
+        "quality_grid_sha256": "9d6cbc70b2753e6c0b1854c6c3ad7d9c2b892afd8d8ad82d687598a249e06748",
+        "projection_grid_sha256": "ff68835c0cad0319c279dbeef508a2a66d88a5787245adede2675e8bbf531291",
+        "cells_compared_per_run": 364480,
+        "cell_states_sha256": "95ae17d70743aeedb9f3059916ee17931e1f649b9d4a97888a6405516f1870b5",
+        "coverage_polygon_sha256": "3781b93abb8b8ef21a4378d53d89ed5254d0ce2f8b516de937e8df1bb0f942bf",
+        "shadow_zones_sha256": "5bf021d4e7fdcedbed30bbff428a221a13c22267bc156c5ff80a881d404967e0"
+      },
+      "before": {
+        "assets": {
+          "entry_sha256": "357eed6105899d5d98742c154a3016908fab8a63dc5a889cb6992123d9e65b55",
+          "los_worker_sha256": "88050621eb091883cbfc3430b19876b1f12fc6ca24ad03744af2542cb3cbfc09",
+          "wasm_sha256": "48ea917cd37069d4a53d8f191993bb874d695c649c2d1d8b4b12b1fa696efca4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+        },
+        "sessions": [
+          {
+            "first_ms": 7570.4000000059605,
+            "repeated_ms": [
+              5410.0999999940395,
+              5496,
+              5448.0999999940395,
+              5498.5
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 14.099999994039536
+              },
+              {
+                "dem": true,
+                "ms": 11.300000011920929
+              },
+              {
+                "dem": true,
+                "ms": 11.200000017881393
+              },
+              {
+                "dem": true,
+                "ms": 8.800000011920929
+              },
+              {
+                "dem": true,
+                "ms": 8.900000005960464
+              }
+            ],
+            "workers_created": 1
+          },
+          {
+            "first_ms": 7566.5999999940395,
+            "repeated_ms": [
+              5449.5,
+              5466.5,
+              5439.699999988079,
+              5465.5
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 12.199999988079071
+              },
+              {
+                "dem": true,
+                "ms": 9.599999994039536
+              },
+              {
+                "dem": true,
+                "ms": 10.800000011920929
+              },
+              {
+                "dem": true,
+                "ms": 9.900000005960464
+              },
+              {
+                "dem": true,
+                "ms": 9.800000011920929
+              }
+            ],
+            "workers_created": 1
+          }
+        ],
+        "first": {
+          "median_ms": 7568.5,
+          "min_ms": 7566.5999999940395,
+          "max_ms": 7570.4000000059605
+        },
+        "repeated": {
+          "median_ms": 5457.5,
+          "min_ms": 5410.0999999940395,
+          "max_ms": 5498.5
+        },
+        "first_post": {
+          "median_ms": 13.149999991059303,
+          "min_ms": 12.199999988079071,
+          "max_ms": 14.099999994039536
+        },
+        "repeated_post": {
+          "median_ms": 9.850000008940697,
+          "min_ms": 8.800000011920929,
+          "max_ms": 11.300000011920929
+        },
+        "workers_created": 2,
+        "dem_transmissions": 10
+      },
+      "after": {
+        "assets": {
+          "entry_sha256": "c6dc5db07cd24e97221da9ed87d1f146b9c5e810d601b3020c03827e45ad3d54",
+          "los_worker_sha256": "b302db6c75bb910638b49ec639c54017a405d46ff0b49a3581ed8d3810da8bd2",
+          "wasm_sha256": "106b8d954dd4f60ddb780d491f55ceac19664344997cd70a1df673b1e5e757e4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+        },
+        "sessions": [
+          {
+            "first_ms": 7547.5,
+            "repeated_ms": [
+              5410.100000023842,
+              5437,
+              5459.4000000059605,
+              5609.700000017881
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.900000005960464
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0.10000002384185791
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1
+          },
+          {
+            "first_ms": 7517.399999976158,
+            "repeated_ms": [
+              5427.699999988079,
+              5443.799999982119,
+              5411.199999988079,
+              5402.9000000059605
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 10.599999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1
+          }
+        ],
+        "first": {
+          "median_ms": 7532.449999988079,
+          "min_ms": 7517.399999976158,
+          "max_ms": 7547.5
+        },
+        "repeated": {
+          "median_ms": 5432.3499999940395,
+          "min_ms": 5402.9000000059605,
+          "max_ms": 5609.700000017881
+        },
+        "first_post": {
+          "median_ms": 11.25,
+          "min_ms": 10.599999994039536,
+          "max_ms": 11.900000005960464
+        },
+        "repeated_post": {
+          "median_ms": 0,
+          "min_ms": 0,
+          "max_ms": 0.10000002384185791
+        },
+        "workers_created": 2,
+        "dem_transmissions": 2
+      }
+    },
+    "short": {
+      "radar": {
+        "model": "groundprobe-ssr-fx",
+        "position": {
+          "x": 2093.3394775390625,
+          "y": 1732,
+          "z": 965.7056143131301
+        },
+        "azimuth": [
+          168,
+          -42
+        ],
+        "range_max_m": 100
+      },
+      "result": {
+        "coverage_pct": 63.87,
+        "completeness_pct": 100,
+        "visible_area_m2": 6280,
+        "rows": 536,
+        "cols": 680,
+        "resolution_m": 2,
+        "quality_grid_sha256": "c7ade16dfa58822b57d1dff577344fde4de4fee7075f4aac938b785320fae90b",
+        "projection_grid_sha256": "a295c8a65b5c98a788f68b89dd5d9fd905e6fbd2b4d07ed7dc0587155a71a1d0",
+        "cells_compared_per_run": 364480,
+        "cell_states_sha256": "6397f7ced09005b022bb2d964f3716fba5fbbd325715d79127e65631913651c4",
+        "coverage_polygon_sha256": "7644711dcb118e4339a31946dbce9d6ef3343308d12904e83d226ded745e6f3a",
+        "shadow_zones_sha256": "ccdd84d8d1f3c9886104e4cd68e7012b0cd21d7b8a006b96fac89bbb275b107e"
+      },
+      "before": {
+        "assets": {
+          "entry_sha256": "357eed6105899d5d98742c154a3016908fab8a63dc5a889cb6992123d9e65b55",
+          "los_worker_sha256": "88050621eb091883cbfc3430b19876b1f12fc6ca24ad03744af2542cb3cbfc09",
+          "wasm_sha256": "48ea917cd37069d4a53d8f191993bb874d695c649c2d1d8b4b12b1fa696efca4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+        },
+        "sessions": [
+          {
+            "first_ms": 63,
+            "repeated_ms": [
+              41.80000001192093,
+              40.599999994039536,
+              40.400000005960464,
+              37.400000005960464
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 10.5
+              },
+              {
+                "dem": true,
+                "ms": 11.199999988079071
+              },
+              {
+                "dem": true,
+                "ms": 9.900000005960464
+              },
+              {
+                "dem": true,
+                "ms": 10
+              },
+              {
+                "dem": true,
+                "ms": 10
+              }
+            ],
+            "workers_created": 1
+          },
+          {
+            "first_ms": 60.29999998211861,
+            "repeated_ms": [
+              41.69999998807907,
+              42.69999998807907,
+              40.79999998211861,
+              39.89999997615814
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.400000005960464
+              },
+              {
+                "dem": true,
+                "ms": 11
+              },
+              {
+                "dem": true,
+                "ms": 12.199999988079071
+              },
+              {
+                "dem": true,
+                "ms": 10.199999988079071
+              },
+              {
+                "dem": true,
+                "ms": 9.299999982118607
+              }
+            ],
+            "workers_created": 1
+          }
+        ],
+        "first": {
+          "median_ms": 61.6499999910593,
+          "min_ms": 60.29999998211861,
+          "max_ms": 63
+        },
+        "repeated": {
+          "median_ms": 40.69999998807907,
+          "min_ms": 37.400000005960464,
+          "max_ms": 42.69999998807907
+        },
+        "first_post": {
+          "median_ms": 10.950000002980232,
+          "min_ms": 10.5,
+          "max_ms": 11.400000005960464
+        },
+        "repeated_post": {
+          "median_ms": 10.099999994039536,
+          "min_ms": 9.299999982118607,
+          "max_ms": 12.199999988079071
+        },
+        "workers_created": 2,
+        "dem_transmissions": 10
+      },
+      "after": {
+        "assets": {
+          "entry_sha256": "c6dc5db07cd24e97221da9ed87d1f146b9c5e810d601b3020c03827e45ad3d54",
+          "los_worker_sha256": "b302db6c75bb910638b49ec639c54017a405d46ff0b49a3581ed8d3810da8bd2",
+          "wasm_sha256": "106b8d954dd4f60ddb780d491f55ceac19664344997cd70a1df673b1e5e757e4",
+          "dem_sha256": "a4cb642b399a17e694bebd144dea5fa7b8ed7fbf0f5d7f24bdc918ee9a07b792"
+        },
+        "sessions": [
+          {
+            "first_ms": 59,
+            "repeated_ms": [
+              16.099999994039536,
+              15.299999982118607,
+              16,
+              15.200000017881393
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.099999994039536
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1
+          },
+          {
+            "first_ms": 61.400000005960464,
+            "repeated_ms": [
+              16.599999994039536,
+              15.800000011920929,
+              16.600000023841858,
+              15.300000011920929
+            ],
+            "posts": [
+              {
+                "dem": true,
+                "ms": 11.5
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              },
+              {
+                "dem": false,
+                "ms": 0
+              }
+            ],
+            "workers_created": 1
+          }
+        ],
+        "first": {
+          "median_ms": 60.20000000298023,
+          "min_ms": 59,
+          "max_ms": 61.400000005960464
+        },
+        "repeated": {
+          "median_ms": 15.900000005960464,
+          "min_ms": 15.200000017881393,
+          "max_ms": 16.600000023841858
+        },
+        "first_post": {
+          "median_ms": 11.299999997019768,
+          "min_ms": 11.099999994039536,
+          "max_ms": 11.5
+        },
+        "repeated_post": {
+          "median_ms": 0,
+          "min_ms": 0,
+          "max_ms": 0
+        },
+        "workers_created": 2,
+        "dem_transmissions": 2
+      }
+    }
+  }
+}

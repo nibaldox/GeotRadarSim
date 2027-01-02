@@ -75,6 +75,15 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**. El tope es de 400 MB, el diálogo
 sugiere una resolución que cabe y un STL binario se lee más rápido que uno ASCII.
 
+### Rendimiento del cálculo LOS
+
+En **Análisis → Ajustes → Rendimiento LOS** puedes ajustar el paralelismo del cálculo de línea de visión en WebAssembly.
+El navegador guarda la preferencia para los próximos análisis. En un lote de varios radares se usa un worker por radar.
+
+- **Automático** (predeterminado) ajusta el número de hilos al equipo y al tamaño del cálculo.
+- **Ahorro de recursos** usa hasta 2 hilos de cálculo para reducir el uso de CPU y memoria.
+- **Máximo rendimiento** prioriza la velocidad y puede usar hasta 12 hilos si el equipo y la carga lo permiten.
+
 ## Planifica los radares por períodos del rajo
 
 El plan compara hasta diez topografías del mismo rajo (períodos) y muestra cuándo una posición de radar deja de servir.

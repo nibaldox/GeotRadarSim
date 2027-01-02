@@ -18,7 +18,7 @@
  * is, after the URL has been fetched and the Worker's message handler is installed. It is not
  * revoked right after `new Worker()`: Vite's own inline module-Worker wrapper notes that doing so
  * makes the Worker fail to run. If the module fails to load, or the Worker is terminated before it
- * evaluates, the bootstrap Blob (well under 1 KB) stays registered until the page unloads.
+ * evaluates, `revokeModuleWorkerBootstrap` lets its owner release the pending bootstrap.
  */
 
 /** Source of the bootstrap module that imports `absoluteModuleUrl` and then revokes itself. */
@@ -26,23 +26,34 @@ export function moduleWorkerBootstrapSource(absoluteModuleUrl: string): string {
   return `import ${JSON.stringify(absoluteModuleUrl)};\nURL.revokeObjectURL(import.meta.url);\n`;
 }
 
+const workerBootstrapUrls = new WeakMap<Worker, string>();
+
+export function revokeModuleWorkerBootstrap(worker: Worker): void {
+  const url = workerBootstrapUrls.get(worker);
+  if (!url) return;
+  URL.revokeObjectURL(url);
+  workerBootstrapUrls.delete(worker);
+}
+
 /**
  * Create a `{ type: "module" }` Worker that runs `moduleUrl` (the Vite-emitted URL of the Worker
- * module, absolute or relative to the document) from a `blob:` bootstrap.
+ * module, absolute or resolved against `base`) from a `blob:` bootstrap. A nested worker uses
+ * the owning module's `import.meta.url` as its base because its global location is a blob URL.
  *
- * Throws a `TypeError` if `moduleUrl` is not same-origin with the document: the bootstrap only
+ * Throws a `TypeError` if `moduleUrl` is not same-origin with the caller: the bootstrap only
  * ever loads this application's own Worker bundles.
  */
-export function createModuleWorker(moduleUrl: string): Worker {
-  const base = globalThis.location.href;
+export function createModuleWorker(moduleUrl: string, base = globalThis.location.href): Worker {
   const absolute = new URL(moduleUrl, base);
-  if (absolute.origin !== new URL(base).origin) {
+  if (absolute.origin !== new URL(globalThis.location.href).origin) {
     throw new TypeError(`Refusing to start a Worker from a cross-origin module: ${absolute.origin}`);
   }
   const bootstrap = new Blob([moduleWorkerBootstrapSource(absolute.href)], { type: "text/javascript" });
   const bootstrapUrl = URL.createObjectURL(bootstrap);
   try {
-    return new Worker(bootstrapUrl, { type: "module" });
+    const worker = new Worker(bootstrapUrl, { type: "module" });
+    workerBootstrapUrls.set(worker, bootstrapUrl);
+    return worker;
   } catch (error) {
     // The Worker never started, so nothing else will release the bootstrap.
     URL.revokeObjectURL(bootstrapUrl);

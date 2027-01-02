@@ -11,6 +11,9 @@ extern "C" {
     /// Resolved through the global `performance` at call time, exactly like `losWorker.ts`.
     #[wasm_bindgen(js_namespace = performance, js_name = now)]
     fn performance_now() -> f64;
+
+    #[wasm_bindgen(thread_local_v2, js_namespace = performance, js_name = timeOrigin)]
+    static PERFORMANCE_TIME_ORIGIN: f64;
 }
 
 #[wasm_bindgen]
@@ -92,14 +95,34 @@ fn los_request<'a>(
         min_y,
         resolution,
     };
-    let radar = LosRadarParams {
+    let radar = los_radar_params(
+        min_range_m,
+        max_range_m,
+        elevation_min_deg,
+        elevation_max_deg,
+        azimuth_limited,
+        azimuth_start_deg,
+        azimuth_end_deg,
+    );
+    (grid, radar)
+}
+
+fn los_radar_params(
+    min_range_m: f64,
+    max_range_m: f64,
+    elevation_min_deg: f64,
+    elevation_max_deg: f64,
+    azimuth_limited: bool,
+    azimuth_start_deg: f64,
+    azimuth_end_deg: f64,
+) -> LosRadarParams {
+    LosRadarParams {
         min_range_m,
         max_range_m,
         elevation_min_deg,
         elevation_max_deg,
         azimuth_range_deg: azimuth_limited.then_some([azimuth_start_deg, azimuth_end_deg]),
-    };
-    (grid, radar)
+    }
 }
 
 /// Validates like `computeLOS`, then the deadline budget.
@@ -110,6 +133,10 @@ fn validate_los_request(
     deadline_ms: f64,
 ) -> Result<(), JsValue> {
     los::validate_los_input(grid, position, radar).map_err(|e| los_error(e, deadline_ms))?;
+    validate_deadline_budget(deadline_ms)
+}
+
+fn validate_deadline_budget(deadline_ms: f64) -> Result<(), JsValue> {
     if !(0.0..=los::MAX_DEADLINE_MS).contains(&deadline_ms) {
         return Err(coded_error(
             "LOS_INVALID_DEADLINE",
@@ -118,6 +145,23 @@ fn validate_los_request(
         ));
     }
     Ok(())
+}
+
+/// Convert the coordinator's absolute deadline to this worker's monotonic clock.
+fn shared_los_deadline(
+    expires_at_ms: f64,
+    deadline_ms: f64,
+) -> Result<impl FnMut() -> bool, JsValue> {
+    validate_deadline_budget(deadline_ms)?;
+    if !expires_at_ms.is_finite() {
+        return Err(coded_error(
+            "LOS_INVALID_DEADLINE",
+            "LOS absolute deadline must be a finite timestamp in milliseconds",
+            true,
+        ));
+    }
+    let local_expires_at_ms = PERFORMANCE_TIME_ORIGIN.with(|origin| expires_at_ms - origin);
+    Ok(move || performance_now() > local_expires_at_ms)
 }
 
 /// Per-cell LOS (`cell_states`, incidence `quality`, slope `projection`) of `losWorker.ts`.
@@ -174,14 +218,7 @@ pub fn compute_los(
     let buffers = los::compute_los(&grid, position, &radar, &mut should_abort)
         .map_err(|e| los_error(e, deadline_ms))?;
 
-    let object = Object::new();
-    let cell_states = Uint8Array::from(buffers.cell_states.as_slice());
-    let quality = Float32Array::from(buffers.quality.as_slice());
-    let projection = Float32Array::from(buffers.projection.as_slice());
-    Reflect::set(&object, &JsValue::from_str("cell_states"), &cell_states)?;
-    Reflect::set(&object, &JsValue::from_str("quality"), &quality)?;
-    Reflect::set(&object, &JsValue::from_str("projection"), &projection)?;
-    Ok(object.into())
+    Ok(los_buffers_object(&buffers, None)?.into())
 }
 
 /// The whole `computeLOS` of `losWorker.ts` under **one** deadline window: the per-cell phase
@@ -234,35 +271,247 @@ pub fn compute_los_analysis(
         azimuth_start_deg,
         azimuth_end_deg,
     );
-    let position = [rx, ry, rz];
-    validate_los_request(&grid, position, &radar, deadline_ms)?;
+    analyze_los(&grid, [rx, ry, rz], &radar, deadline_ms)
+}
 
+/// Owns one fixed terrain in WASM memory for repeated analysis in the same instance.
+#[wasm_bindgen]
+pub struct LosTerrain {
+    values: Vec<f64>,
+    rows: u32,
+    cols: u32,
+    min_x: f64,
+    min_y: f64,
+    resolution: f64,
+}
+
+#[wasm_bindgen]
+impl LosTerrain {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        values: Float64Array,
+        rows: u32,
+        cols: u32,
+        min_x: f64,
+        min_y: f64,
+        resolution: f64,
+    ) -> Result<LosTerrain, JsValue> {
+        // Check the input before allocating or copying it into WASM.
+        let cells = u64::from(rows) * u64::from(cols);
+        let area = resolution * resolution;
+        let invalid = if cells == 0 {
+            Some(LosError::EmptyGrid)
+        } else if rows > los::MAX_GRID_DIMENSION || cols > los::MAX_GRID_DIMENSION {
+            Some(LosError::GridDimensionLimit)
+        } else if cells > los::MAX_GRID_CELLS {
+            Some(LosError::GridCellLimit)
+        } else if u64::from(values.length()) != cells {
+            Some(LosError::GridNotRectangular)
+        } else if !resolution.is_finite() || resolution <= 0.0 {
+            Some(LosError::InvalidResolution)
+        } else if !area.is_finite() || area <= 0.0 {
+            Some(LosError::ResolutionAreaUnrepresentable)
+        } else if !(area * cells as f64).is_finite() {
+            Some(LosError::TotalAreaNotFinite)
+        } else if !min_x.is_finite() || !min_y.is_finite() {
+            Some(LosError::NonFinitePosition)
+        } else {
+            None
+        };
+        if let Some(error) = invalid {
+            return Err(los_error(error, 0.0));
+        }
+        Ok(Self {
+            values: values.to_vec(),
+            rows,
+            cols,
+            min_x,
+            min_y,
+            resolution,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_analysis(
+        &self,
+        rx: f64,
+        ry: f64,
+        rz: f64,
+        min_range_m: f64,
+        max_range_m: f64,
+        elevation_min_deg: f64,
+        elevation_max_deg: f64,
+        azimuth_limited: bool,
+        azimuth_start_deg: f64,
+        azimuth_end_deg: f64,
+        deadline_ms: f64,
+    ) -> Result<JsValue, JsValue> {
+        let radar = los_radar_params(
+            min_range_m,
+            max_range_m,
+            elevation_min_deg,
+            elevation_max_deg,
+            azimuth_limited,
+            azimuth_start_deg,
+            azimuth_end_deg,
+        );
+        analyze_los(&self.grid(), [rx, ry, rz], &radar, deadline_ms)
+    }
+
+    /// Copies the resident DEM into a transferable JS array to initialize another worker.
+    pub fn copy_elevations(&self) -> Float64Array {
+        Float64Array::from(self.values.as_slice())
+    }
+
+    /// Returns densely packed results for cell indices `partition_index + k * partition_count`.
+    /// `expires_at_ms` is a common deadline on the `performance.timeOrigin + now()` timeline.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_partition(
+        &self,
+        rx: f64,
+        ry: f64,
+        rz: f64,
+        min_range_m: f64,
+        max_range_m: f64,
+        elevation_min_deg: f64,
+        elevation_max_deg: f64,
+        azimuth_limited: bool,
+        azimuth_start_deg: f64,
+        azimuth_end_deg: f64,
+        partition_index: u32,
+        partition_count: u32,
+        expires_at_ms: f64,
+        deadline_ms: f64,
+    ) -> Result<JsValue, JsValue> {
+        let radar = los_radar_params(
+            min_range_m,
+            max_range_m,
+            elevation_min_deg,
+            elevation_max_deg,
+            azimuth_limited,
+            azimuth_start_deg,
+            azimuth_end_deg,
+        );
+        let mut should_abort = shared_los_deadline(expires_at_ms, deadline_ms)?;
+        let result = los::compute_los_partition(
+            &self.grid(),
+            [rx, ry, rz],
+            &radar,
+            partition_index as usize,
+            partition_count as usize,
+            &mut should_abort,
+        )
+        .map_err(|e| los_error(e, deadline_ms))?;
+        if should_abort() {
+            return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+        }
+        Ok(los_buffers_object(&result.buffers, Some(&result.incidence))?.into())
+    }
+}
+
+impl LosTerrain {
+    fn grid(&self) -> GridView<'_> {
+        GridView {
+            values: &self.values,
+            rows: self.rows,
+            cols: self.cols,
+            min_x: self.min_x,
+            min_y: self.min_y,
+            resolution: self.resolution,
+        }
+    }
+}
+
+fn analyze_los(
+    grid: &GridView<'_>,
+    position: [f64; 3],
+    radar: &LosRadarParams,
+    deadline_ms: f64,
+) -> Result<JsValue, JsValue> {
+    validate_los_request(grid, position, radar, deadline_ms)?;
     // One window for both phases: a single start read, shared by every check point.
     let started_at = performance_now();
     let mut should_abort = || performance_now() - started_at > deadline_ms;
-    let analysis = los::compute_los_analysis(&grid, position, &radar, &mut should_abort)
+    let analysis = los::compute_los_analysis(grid, position, radar, &mut should_abort)
         .map_err(|e| los_error(e, deadline_ms))?;
 
-    let summary = &analysis.summary;
-    let coverage: Vec<f64> = summary.coverage_points.iter().flatten().copied().collect();
+    let object = los_buffers_object(&analysis.buffers, Some(&analysis.incidence))?;
+    set_los_summary(&object, &analysis.summary)?;
+    Ok(object.into())
+}
+
+/// Reduce the complete row-major cell states after the coordinator interleaves the results.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn summarize_los_partitions(
+    cell_states: &[u8],
+    rows: u32,
+    cols: u32,
+    min_x: f64,
+    min_y: f64,
+    resolution: f64,
+    expires_at_ms: f64,
+    deadline_ms: f64,
+) -> Result<JsValue, JsValue> {
+    let mut should_abort = shared_los_deadline(expires_at_ms, deadline_ms)?;
+    if should_abort() {
+        return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+    }
+    let summary = radar_core::los_summary::summarize_los(
+        cell_states,
+        rows,
+        cols,
+        min_x,
+        min_y,
+        resolution,
+        &mut should_abort,
+    )
+    .map_err(|e| los_error(e, deadline_ms))?;
+    if should_abort() {
+        return Err(los_error(LosError::DeadlineExceeded, deadline_ms));
+    }
+    let object = Object::new();
+    set_los_summary(&object, &summary)?;
+    Ok(object.into())
+}
+
+fn los_buffers_object(
+    buffers: &los::LosBuffers,
+    incidence: Option<&[f64]>,
+) -> Result<Object, JsValue> {
     let object = Object::new();
     for (key, value) in [
         (
             "cell_states",
-            JsValue::from(Uint8Array::from(analysis.buffers.cell_states.as_slice())),
+            JsValue::from(Uint8Array::from(buffers.cell_states.as_slice())),
         ),
         (
             "quality",
-            JsValue::from(Float32Array::from(analysis.buffers.quality.as_slice())),
+            JsValue::from(Float32Array::from(buffers.quality.as_slice())),
         ),
         (
             "projection",
-            JsValue::from(Float32Array::from(analysis.buffers.projection.as_slice())),
+            JsValue::from(Float32Array::from(buffers.projection.as_slice())),
         ),
-        (
-            "incidence",
-            JsValue::from(Float64Array::from(analysis.incidence.as_slice())),
-        ),
+    ] {
+        Reflect::set(&object, &JsValue::from_str(key), &value)?;
+    }
+    if let Some(incidence) = incidence {
+        Reflect::set(
+            &object,
+            &JsValue::from_str("incidence"),
+            &Float64Array::from(incidence),
+        )?;
+    }
+    Ok(object)
+}
+
+fn set_los_summary(
+    object: &Object,
+    summary: &radar_core::los_summary::LosSummary,
+) -> Result<(), JsValue> {
+    let coverage: Vec<f64> = summary.coverage_points.iter().flatten().copied().collect();
+    for (key, value) in [
         (
             "visible_count",
             JsValue::from_f64(f64::from(summary.visible_count)),
@@ -286,9 +535,9 @@ pub fn compute_los_analysis(
             )),
         ),
     ] {
-        Reflect::set(&object, &JsValue::from_str(key), &value)?;
+        Reflect::set(object, &JsValue::from_str(key), &value)?;
     }
-    Ok(object.into())
+    Ok(())
 }
 
 /// Test-only probe of the JS `Math.*` ports (not part of the frozen API).

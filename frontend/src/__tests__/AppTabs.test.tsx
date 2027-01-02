@@ -54,6 +54,7 @@ import { useSidebarTabStore } from "../store/sidebarTabStore";
 import { usePlanStore } from "../store/planStore";
 import { useAnalysisStore } from "../store/analysisStore";
 import { useTerrainStore } from "../store/terrainStore";
+import { LOS_PERFORMANCE_STORAGE_KEY } from "../services/losPerformance";
 
 const TAB_KEY = "geotradar-sidebar-tab";
 
@@ -159,6 +160,31 @@ describe("App: paneles", () => {
     const found = analisis.filter((id) => order.includes(id as string));
     expect(found).toEqual(order);
     expect(sections(panel(container, "plan"))).toEqual(["planning"]);
+  });
+
+  it("permite cambiar el rendimiento LOS en Ajustes de Análisis", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ajustes/ }));
+    const settings = screen.getByRole("region", { name: "Ajustes" });
+    const mode = within(settings).getByRole("combobox", { name: "Rendimiento LOS" });
+    expect(mode).toHaveValue("auto");
+    expect(within(mode).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Automático", "Ahorro de recursos", "Máximo rendimiento",
+    ]);
+
+    fireEvent.change(mode, { target: { value: "eco" } });
+    expect(mode).toHaveValue("eco");
+    expect(mode).toHaveAccessibleDescription(/hasta 2 hilos.*próximo análisis LOS/i);
+    expect(localStorage.getItem(LOS_PERFORMANCE_STORAGE_KEY)).toBe("eco");
+
+    fireEvent.change(mode, { target: { value: "max" } });
+    expect(mode).toHaveValue("max");
+    expect(mode).toHaveAccessibleDescription(/hasta 12 hilos.*próximo análisis LOS/i);
+    expect(localStorage.getItem(LOS_PERFORMANCE_STORAGE_KEY)).toBe("max");
+
+    localStorage.removeItem(LOS_PERFORMANCE_STORAGE_KEY);
+    fireEvent(window, new StorageEvent("storage", { key: LOS_PERFORMANCE_STORAGE_KEY, storageArea: localStorage }));
+    expect(mode).toHaveValue("auto");
   });
 
   it("la carga y el error del análisis se ven fuera de los paneles, en las dos pestañas", () => {

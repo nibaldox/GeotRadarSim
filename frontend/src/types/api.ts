@@ -79,6 +79,8 @@ export interface LOSResponse {
   /** Engine that computed this result in the LOS Worker (A/B provenance). */
   engine_used?: "ts" | "wasm";
   engine_fallback?: string;
+  /** Partitions used for a WASM result, including its coordinator (1 when serial). */
+  worker_count?: number;
 }
 
 export interface TerrainGridResponse {
