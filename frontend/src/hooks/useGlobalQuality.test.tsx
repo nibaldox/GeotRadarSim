@@ -159,12 +159,29 @@ beforeEach(() => {
   resetGlobalQualityCacheForTests();
   useAoiStore.getState().clear();
   useAnalysisStore.setState({
+    unifiedLos: null, deployedRadars: [],
     losResult: null, activeSnapshot: null, loading: false, multiLoading: false, terrainTransitioning: false, history: [], terrainKey: null,
   });
   useTerrainStore.setState({ grid: null, metadata: null, terrainKey: null, loading: false });
 });
 
 describe("useGlobalSummary ≡ legacy QualityDashboard computation", () => {
+  it("matches the deployed colors and current radar order after a removal", () => {
+    const radars = [aoiRadar("second", 1), aoiRadar("third", 2)];
+    const snapshot = { ...dashSnapshot(), analysisId: null, sourceAnalysisIds: ["two", "three"], radars };
+    setupDashboard({ snapshot });
+    const colors = ["#44aaff", "#44ff88"];
+    useAnalysisStore.setState({
+      unifiedLos: dashResult,
+      deployedRadars: radars.map((radar, index) => ({
+        id: radar.radarId, position: radar.position, modelId: "r", color: colors[index]!, result: dashResult,
+      })),
+    });
+    const { result } = renderHook(() => useGlobalQuality());
+    expect(result.current.radarColors).toEqual(colors);
+    expect(result.current.radarLabels).toEqual(["Radar 1", "Radar 2"]);
+  });
+
   const cases: Array<[string, Parameters<typeof setupDashboard>[0]]> = [
     ["current INCIDENCE", {}],
     ["current SENSITIVITY", { mode: "SENSITIVITY" }],

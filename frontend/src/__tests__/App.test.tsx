@@ -109,7 +109,10 @@ beforeEach(() => {
     selectedRadarId: null,
     radarPosition: null,
     losResult: null,
+    unifiedLos: null,
+    deployedRadars: [],
     loading: false,
+    multiLoading: false,
     error: null,
     terrainKey: null,
     terrainTransitioning: false,
@@ -202,6 +205,23 @@ describe("App — Terrain Upload UI", () => {
     const uploadBtn = screen.getByRole("button", { name: /cargar stl \/ dxf/i });
     expect(uploadBtn).toBeInTheDocument();
   });
+});
+
+it("ubica el radar por coordenadas o en el visor sin lanzar LOS al desmarcar Calcular al ubicar", () => {
+  useTerrainStore.setState({ metadata: sampleMetadata, grid: sampleGrid.grid });
+  useAnalysisStore.setState({ selectedRadarId: "groundprobe-ssr-fx" });
+  render(<App />);
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Calcular al ubicar" }));
+  fireEvent.change(screen.getByPlaceholderText("Este"), { target: { value: "5" } });
+  fireEvent.change(screen.getByPlaceholderText("Norte"), { target: { value: "6" } });
+  fireEvent.change(screen.getByPlaceholderText("Cota"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+  expect(useAnalysisStore.getState().radarPosition).toEqual({ x: 5, y: 6, z: 7 });
+
+  fireEvent.click(screen.getByTestId("terrain-placement"));
+  expect(useAnalysisStore.getState().radarPosition).toEqual({ x: 1, y: -3, z: -26 });
+  expect(runLOSAnalysis).not.toHaveBeenCalled();
 });
 
 describe("App — Auto loadGrid after the sample pit loads", () => {
@@ -433,18 +453,25 @@ describe("App — Cancelar análisis", () => {
 
   it("shows the cancel button while a multi analysis is loading and hides it after cancel", () => {
     act(() => {
-      useAnalysisStore.setState({ radars: [catalogRadar], multiLoading: true });
+      useAnalysisStore.setState({
+        radars: [catalogRadar],
+        deployedRadars: [{
+          id: "deployed-radar", modelId: catalogRadar.model_id, position: { x: 0, y: 0, z: 2 }, color: "#fff",
+        }],
+        multiLoading: true,
+      });
     });
     render(<App />);
 
-    expect(screen.getByText(/calculando cobertura/i)).toBeInTheDocument();
-    const cancelBtn = screen.getByRole("button", { name: /cancelar análisis/i });
-    expect(cancelBtn).toBeInTheDocument();
+    const network = within(screen.getByRole("region", { name: "Red de radares" }));
+    expect(network.getByRole("status")).toHaveTextContent("Calculando cobertura de la red");
+    const cancelBtn = screen.getByRole("button", { name: "Cancelar cálculo de red" });
+    expect(screen.queryByRole("button", { name: /cancelar análisis/i })).not.toBeInTheDocument();
 
     fireEvent.click(cancelBtn);
 
     expect(useAnalysisStore.getState().multiLoading).toBe(false);
-    expect(screen.queryByRole("button", { name: /cancelar análisis/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar cálculo de red" })).not.toBeInTheDocument();
     expect(screen.queryByText(/calculando cobertura/i)).not.toBeInTheDocument();
   });
 

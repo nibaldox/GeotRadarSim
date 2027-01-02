@@ -75,6 +75,20 @@ https://github.com/user-attachments/assets/10edac28-2e79-44cb-8682-89845da2f480
 To use your own topography, load a DXF or STL file with **Cargar STL / DXF** (load STL / DXF). The limit is 400 MB, the
 dialog suggests a resolution that fits, and a binary STL is read faster than an ASCII one.
 
+### Build a radar network on the active terrain
+
+1. Under **Análisis → Red de radares** (Analysis → Radar network), clear **Calcular al ubicar** (Compute on placement)
+   to prepare each position without running a separate analysis.
+2. Choose a model and its settings in **Radar**. Place it using **Agregar radar** in the viewer or enter its
+   coordinates in **Radar** and press **Aplicar** (Apply). Press **Agregar a la red** (Add to network) to keep the
+   configuration, then repeat for each position.
+3. Press **Calcular red** (Compute network). The panel shows figures for each radar and for **Red (unión)** (Network
+   union), which counts each cell once. **Visibilidad (candidatos)** measures line of sight over candidate cells.
+   **Cobertura útil (incidencia)** measures visible cells in the medium and high bands over the entire valid terrain.
+
+Use **Quitar** (Remove) or **Vaciar red** (Clear network) to edit the list. Press **Calcular red** to refresh the figures
+after editing. **Cancelar cálculo de red** (Cancel network calculation) stops the run and keeps the added positions.
+
 ### LOS calculation performance
 
 Go to **Análisis → Ajustes → Rendimiento LOS** (Analysis → Settings → LOS performance) to adjust parallelism for

@@ -75,6 +75,20 @@ https://github.com/user-attachments/assets/62386926-9e7e-4529-bf8e-1f565ffe0fa1
 Para usar tu propia topografía, carga un archivo DXF o STL con **Cargar STL / DXF**. El tope es de 400 MB, el diálogo
 sugiere una resolución que cabe y un STL binario se lee más rápido que uno ASCII.
 
+### Arma una red sobre el terreno activo
+
+1. En **Análisis → Red de radares**, desmarca **Calcular al ubicar** para preparar las posiciones sin ejecutar un
+   análisis individual cada vez.
+2. Elige un modelo y sus parámetros en **Radar**. Ubícalo con **Agregar radar** en el visor o escribe sus coordenadas
+   en **Radar** y presiona **Aplicar**. Presiona **Agregar a la red** para guardar esa configuración y repite para cada
+   posición.
+3. Presiona **Calcular red**. El panel muestra las cifras individuales y la **Red (unión)**, que cuenta cada celda
+   una sola vez. **Visibilidad (candidatos)** mide la línea de visión entre las celdas candidatas.
+   **Cobertura útil (incidencia)** mide las celdas visibles en bandas media o alta sobre toda la topografía válida.
+
+Usa **Quitar** o **Vaciar red** para editar la lista. Si cambia la red, presiona **Calcular red** para actualizar las cifras.
+**Cancelar cálculo de red** detiene el cálculo en curso y conserva las posiciones agregadas.
+
 ### Rendimiento del cálculo LOS
 
 En **Análisis → Ajustes → Rendimiento LOS** puedes ajustar el paralelismo del cálculo de línea de visión en WebAssembly.

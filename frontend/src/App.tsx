@@ -3,7 +3,7 @@
  *
  * Left sidebar, top to bottom: header, the tab row «Análisis | Plan» (fixed at the top of the scroll area),
  * two tab panels that stay mounted (`hidden`) and a sticky foot.
- * Panel «Análisis»: Terreno, Radar, Sensibilidad 3D, Historial, Resultados, Sugerir ubicación, Ajustes
+ * Panel «Análisis»: Terreno, Radar, Red de radares, Sensibilidad 3D, Historial, Resultados, Sugerir ubicación, Ajustes
  * (foot: export). Panel «Plan»: the planning panel (foot: slot that the plan panel fills).
  * Center: 3D terrain viewer with the KPI bar on top.
  * State managed via Zustand stores.
@@ -13,6 +13,7 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } fr
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { TerrainViewer } from "./components/TerrainViewer";
 import { RadarControls } from "./components/RadarControls";
+import { MultiRadarPanel } from "./components/MultiRadarPanel";
 import { VectorSynthesisPanel } from "./components/VectorSynthesisPanel";
 import { AnalysisHistory } from "./components/AnalysisHistory";
 import { QualityDashboard } from "./components/QualityDashboard";
@@ -50,6 +51,7 @@ const SIDEBAR_TABS: ReadonlyArray<{ id: SidebarTab; label: string }> = [
 
 function App() {
   const [showShadowOverlay, setShowShadowOverlay] = useState(false);
+  const [autoAnalyzeRadar, setAutoAnalyzeRadar] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Minimalist Theme, Sidebar Resize & Collapse States
@@ -251,7 +253,7 @@ function App() {
   const handleTerrainClick = useCallback(
     async (point: { x: number; y: number; z: number }) => {
       const analysisState = useAnalysisStore.getState();
-      if (analysisState.loading || analysisState.terrainTransitioning || useTerrainStore.getState().loading) return;
+      if (analysisState.loading || analysisState.multiLoading || analysisState.terrainTransitioning || useTerrainStore.getState().loading) return;
       if (!terrainMetadata) return;
       
       const bounds = terrainMetadata.bounds;
@@ -267,9 +269,9 @@ function App() {
       });
 
       // Fire and forget — the useEffect above will show the overlay when done
-      void runAnalysis(terrainMetadata.terrain_id);
+      if (autoAnalyzeRadar) void runAnalysis(terrainMetadata.terrain_id);
     },
-    [setRadarPosition, runAnalysis, terrainMetadata],
+    [autoAnalyzeRadar, setRadarPosition, runAnalysis, terrainMetadata],
   );
 
   const handleToggleOverlay = useCallback(() => {
@@ -464,7 +466,8 @@ function App() {
               )}
             </Section>
 
-            <RadarControls />
+            <RadarControls autoAnalyze={autoAnalyzeRadar} />
+            <MultiRadarPanel autoAnalyze={autoAnalyzeRadar} onAutoAnalyzeChange={setAutoAnalyzeRadar} />
             <VectorSynthesisPanel />
             <AnalysisHistory />
 
@@ -511,7 +514,7 @@ function App() {
             <PlanningPanel />
           </div>
 
-          {(analysisLoading || multiLoading) && (
+          {(analysisLoading || (multiLoading && sidebarTab === "plan")) && (
             <div className="loading-banner">
               Calculando cobertura…
               {radarCatalogReady && (

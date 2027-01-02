@@ -26,16 +26,8 @@ export function VectorSynthesisPanel() {
   );
 
   const metadata = useTerrainStore((s) => s.metadata);
-  const history = useAnalysisStore((s) => s.history);
-  
-  const deployedRadars = useMemo(() => {
-    const selected = history.filter(h => h.selected);
-    return selected.map((h, idx) => ({
-      id: h.timestamp + '-' + idx,
-      modelId: h.radarId,
-      position: h.position
-    }));
-  }, [history]);
+  const selectedCount = useAnalysisStore((s) => s.history.filter(entry => entry.selected).length);
+  const showingNetwork = useAnalysisStore((s) => s.unifiedLos !== null && s.losResult === s.unifiedLos);
 
   const handleComputeSensitivity = () => {
     if (metadata?.terrain_id) {
@@ -46,11 +38,13 @@ export function VectorSynthesisPanel() {
   return (
     <Section id="vector" title="Sensibilidad 3D" summary={visualizationMode === "QUALITY" ? "Incidencia superficial" : "Proyección del movimiento"} defaultOpen={false} storageKey="geotradar-collapse-vector">
       <div className="panel-fields">
-        {deployedRadars.length < 1 ? (
+        {showingNetwork ? (
+          <div className="panel-muted">La red muestra incidencia superficial. Para calcular la sensibilidad, selecciona uno o más análisis en Historial.</div>
+        ) : selectedCount < 1 ? (
           <div className="panel-muted">Sin radares seleccionados: selecciona al menos un análisis en Historial.</div>
         ) : <>
           <div className="panel-info-row">
-            <span className="panel-muted">{deployedRadars.length === 1 ? "Una postura" : "Varias posturas"}</span>
+            <span className="panel-muted">{selectedCount === 1 ? "Una postura" : "Varias posturas"}</span>
             <details className="panel-info"><summary aria-label="Información de sensibilidad">i</summary>
               <div>Una postura: cuando el LOS individual es VISIBLE y el gradiente es calculable, el valor es |dot| entre la dirección de movimiento de máxima pendiente y la línea de vista del radar. Varias posturas: sensibilidad por celda √(Σ dot² / número de radares contribuyentes); solo aportan análisis con LOS individual VISIBLE y gradiente calculable.</div>
               <div>Incidencia superficial: alineación de la normal del terreno con el LOS; la distancia no multiplica el índice. Proyección del movimiento: vista geotécnica del movimiento — proyección escalar sobre la dirección de máxima pendiente (movimiento supuesto de máxima pendiente; no es una inversión de desplazamiento en 3 ejes).</div>

@@ -325,6 +325,42 @@ describe("useAnalysisStore — clearResult", () => {
 // Multi-Radar actions
 // ────────────────────────────────────────────
 describe("useAnalysisStore — Multi-Radar actions", () => {
+  it("keeps independent ids and colors for rapid deployments and replacements", () => {
+    vi.useFakeTimers();
+    const store = useAnalysisStore.getState();
+    store.selectRadar(sampleRadar.model_id);
+    for (const x of [1, 2, 3]) {
+      store.setRadarPosition({ x, y: 10, z: 1 });
+      store.deployCurrentRadar();
+    }
+    const initial = useAnalysisStore.getState().deployedRadars;
+    expect(new Set(initial.map(r => r.id)).size).toBe(3);
+    store.removeDeployedRadar(initial[0]!.id);
+    store.deployCurrentRadar();
+    const replaced = useAnalysisStore.getState().deployedRadars;
+    expect(replaced.slice(0, 2)).toEqual(initial.slice(1));
+    expect(new Set(replaced.map(r => r.color)).size).toBe(3);
+    expect(initial.map(r => r.id)).not.toContain(replaced[2]!.id);
+  });
+
+  it("rejects invalid positions and overrides before deployment or worker dispatch", async () => {
+    const store = useAnalysisStore.getState();
+    store.selectRadar(sampleRadar.model_id);
+    store.setRadarPosition({ x: NaN, y: 10, z: 1 });
+    store.deployCurrentRadar();
+    expect(useAnalysisStore.getState().deployedRadars).toHaveLength(0);
+    store.setRadarPosition({ x: 1, y: 10, z: 1 });
+    store.setRangeOverrides(0, Infinity);
+    store.deployCurrentRadar();
+    expect(useAnalysisStore.getState().deployedRadars).toHaveLength(0);
+    useAnalysisStore.setState({
+      deployedRadars: [{ id: "bad", modelId: sampleRadar.model_id, color: "#ff4444", position: { x: 1, y: 10, z: 1 }, azWidth: NaN }],
+    });
+    await store.runMultiAnalysis("t");
+    expect(runLOSAnalysis).not.toHaveBeenCalled();
+    expect(useAnalysisStore.getState()).toMatchObject({ multiLoading: false, error: expect.stringContaining("finitos") });
+  });
+
   it("deploys the current radar and clears deployed list", () => {
     useAnalysisStore.setState({
       selectedRadarId: "groundprobe-ssr-fx",
@@ -371,6 +407,52 @@ describe("useAnalysisStore — Multi-Radar actions", () => {
       id: "radar-" + x, modelId: sampleRadar.model_id, position: { x, y: 10, z: 1 }, color: "#ff4444",
     })),
   });
+
+  it.each(["clearResult", "clearHistory", "removeHistoryEntry", "toggleHistoryEntrySelection", "restoreHistoryEntry"] as const)(
+    "%s drops network metrics and keeps the deployed positions",
+    (action) => {
+      deployThree();
+      const store = useAnalysisStore.getState();
+      useAnalysisStore.setState({
+        deployedRadars: store.deployedRadars.map(radar => ({ ...radar, result: sampleLOS })),
+        losResult: sampleLOS, unifiedLos: sampleLOS,
+        history: [{
+          terrain_id: "t", terrain_epoch: 0, position: { x: 2, y: 10, z: 1 }, selected: false,
+          coveragePct: 100, timestamp: "now", radarId: sampleRadar.model_id, result: { ...sampleLOS, coverage_pct: 100 },
+        }],
+      });
+      store[action](0);
+      const current = useAnalysisStore.getState();
+      expect(current.deployedRadars).toEqual(store.deployedRadars);
+      expect(current.unifiedLos).toBeNull();
+      expect(current.losResult).not.toBe(sampleLOS);
+    },
+  );
+
+  it.each(["clearResult", "clearHistory", "terrain"] as const)(
+    "%s cancels an in-flight network and ignores its late result",
+    async (action) => {
+      const store = useAnalysisStore.getState();
+      store.activateTerrain({ terrain_id: "t", epoch: 1 });
+      deployThree();
+      vi.mocked(selectLOSBatchConcurrency).mockReturnValueOnce(1);
+      vi.mocked(runLOSAnalysis).mockResolvedValueOnce({ job_id: "late", status: "PENDING" });
+      const first = deferred<Awaited<ReturnType<typeof getLOSJob>>>();
+      vi.mocked(getLOSJob).mockReturnValueOnce(first.promise);
+      const pending = store.runMultiAnalysis("t");
+      await Promise.resolve();
+      expect(useAnalysisStore.getState().multiLoading).toBe(true);
+      if (action === "terrain") store.activateTerrain({ terrain_id: "t", epoch: 2 });
+      else store[action]();
+      expect(cancelLOSAnalysis).toHaveBeenCalledWith("late");
+      first.resolve({ job_id: "late", status: "COMPLETED", created_at: "now", result: sampleLOS });
+      await pending;
+      expect(runLOSAnalysis).toHaveBeenCalledTimes(1);
+      const current = useAnalysisStore.getState();
+      expect(current).toMatchObject({ multiLoading: false, unifiedLos: null, activeSnapshot: null, inFlightOrigin: null });
+      expect(current.deployedRadars).toHaveLength(action === "terrain" ? 0 : 3);
+    },
+  );
 
   it("stops a partitioned batch immediately on cancellation without starting queued radars", async () => {
     deployThree();

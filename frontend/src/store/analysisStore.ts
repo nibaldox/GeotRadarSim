@@ -30,7 +30,7 @@ import type {
   RadarConfig,
   LOSResponse,
 } from "../types/api";
-import { HISTORY_LIMIT, nextAnalysisIdentity } from "../utils/analysisIdentity";
+import { ANALYSIS_COLORS, HISTORY_LIMIT, nextAnalysisIdentity } from "../utils/analysisIdentity";
 import { freezeRadarScan, isValidScanTimeMin, SCAN_TIME_RANGE_ERROR } from "../utils/scanTime";
 
 export interface TerrainKey {
@@ -159,16 +159,11 @@ export interface AnalysisState {
   runMultiAnalysis: (terrainId: string) => Promise<void>;
 }
 
-// ─── Helper: merge multiple LOSResponse results into one ────────────────────
-
-/**
- * Merge individual LOS results into their union view. Geometric quality v2:
- * merged incidence = max over individual VISIBLE finite incidence values;
- * merged projection = RMS over individual VISIBLE finite projections only.
- * Missing/legacy projections stay unavailable (NaN), never fabricated zeros,
- * and the merge only claims the geometric-v2 tag when every source result does.
- */
-
+const INVALID_RADAR_NUMBERS = "La posición y los ajustes del radar deben ser números finitos.";
+const finiteRadar = (position: Point3D, overrides: Partial<RadarOverrides>): boolean =>
+  [position.x, position.y, position.z].every(Number.isFinite) &&
+  [overrides.rangeMin, overrides.rangeMax, overrides.elMin, overrides.elMax, overrides.azCenter, overrides.azWidth]
+    .every(value => value == null || Number.isFinite(value));
 
 const samePoint = (left: Point3D | null, right: Point3D): boolean =>
   left !== null && left.x === right.x && left.y === right.y && left.z === right.z;
@@ -213,6 +208,7 @@ const createAnalysisSnapshot = (
 
 export const useAnalysisStore = create<AnalysisState>((set, get) => {
   let requestGeneration = 0;
+  let deploymentSequence = 0;
   let lastHistoryNumber = 0;
   const waiters = new Map<number, (outcome: InternalOutcome) => void>();
   const finish = (id: number, outcome: InternalOutcome) => { const resolve = waiters.get(id); waiters.delete(id); resolve?.(outcome); };
@@ -304,6 +300,12 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
   const entryMatchesKey = (entry: HistoryEntry, key: TerrainKey): boolean =>
     entry.terrain_id === key.terrain_id && entry.terrain_epoch === key.epoch;
 
+  const clearNetworkAnalysis = (state: AnalysisState) => ({
+    deployedRadars: clearDeployedResults(state.deployedRadars),
+    unifiedLos: null,
+    multiLoading: false,
+  });
+
   const invalidateCurrentResults = (state: AnalysisState): Partial<AnalysisState> => ({
     losResult: null,
     activeSnapshot: null,
@@ -311,9 +313,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
     inFlightOrigin: null,
     error: null,
     history: state.history.map((entry) => ({ ...entry, selected: false })),
-    deployedRadars: clearDeployedResults(state.deployedRadars),
-    unifiedLos: null,
-    multiLoading: false,
+    ...clearNetworkAnalysis(state),
   });
 
   const snapshotIsCurrent = (state: AnalysisState, snapshot: SingleAnalysisSnapshot): boolean =>
@@ -385,13 +385,14 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       if (initialState.terrainTransitioning) { resolve?.({ status: "superseded", analysisId: null, error: null }); return; }
       const { selectedRadarId, radarPosition } = initialState;
       if (resolve && signal?.aborted) { resolve({ status: "cancelled", analysisId: null, error: null, reason: "agent" }); return; }
-      if (!resolve && radarPosition && (![radarPosition.x, radarPosition.y, radarPosition.z].every(Number.isFinite) || Object.values(overridesFor(initialState)).some(v => v !== null && !Number.isFinite(v)))) {
+      if (radarPosition && !finiteRadar(radarPosition, overridesFor(initialState))) {
+        if (resolve) {
+          resolve({ status: "failed", analysisId: null, error: "INVALID_ARGUMENT" });
+          return;
+        }
         advanceRequestGeneration();
-        set({ loading: false, multiLoading: false, inFlightOrigin: null, error: "La posición y los ajustes del radar deben ser números finitos." });
+        set({ loading: false, multiLoading: false, inFlightOrigin: null, error: INVALID_RADAR_NUMBERS });
         return;
-      }
-      if (resolve && radarPosition && (![radarPosition.x, radarPosition.y, radarPosition.z].every(Number.isFinite) || Object.values(overridesFor(initialState)).some(v => v !== null && !Number.isFinite(v)))) {
-        resolve({ status: "failed", analysisId: null, error: "INVALID_ARGUMENT" }); return;
       }
       if (initialState.scanTimeOverride !== null && !isValidScanTimeMin(initialState.scanTimeOverride)) {
         if (resolve) resolve({ status: "failed", analysisId: null, error: "INVALID_ARGUMENT" });
@@ -715,7 +716,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       const losResult = recomputeSelectedHistory(history, state);
       advanceRequestGeneration();
       const activeSnapshot = snapshotForSelectedHistory(history, state, requestGeneration);
-      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, multiLoading: false, error: null, unifiedLos: null });
+      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, error: null, ...clearNetworkAnalysis(state) });
       return true;
     },
 
@@ -734,12 +735,12 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
     clearResult: () => {
       advanceRequestGeneration();
-      set({ losResult: null, activeSnapshot: null, loading: false, inFlightOrigin: null });
+      set({ losResult: null, activeSnapshot: null, loading: false, inFlightOrigin: null, ...clearNetworkAnalysis(get()) });
     },
 
     clearHistory: () => {
       advanceRequestGeneration();
-      set({ history: [], losResult: null, activeSnapshot: null, loading: false, inFlightOrigin: null, error: null });
+      set({ history: [], losResult: null, activeSnapshot: null, loading: false, inFlightOrigin: null, error: null, ...clearNetworkAnalysis(get()) });
     },
 
     restoreHistoryEntry: (index) => {
@@ -769,9 +770,8 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         } : {}),
         loading: false,
         inFlightOrigin: null,
-        multiLoading: false,
+        ...clearNetworkAnalysis(state),
         error: null,
-        unifiedLos: null,
       });
     },
 
@@ -787,7 +787,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       });
       const losResult = recomputeSelectedHistory(history, state);
       const activeSnapshot = snapshotForSelectedHistory(history, state, requestGeneration);
-      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, multiLoading: false, error: null, unifiedLos: null });
+      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, error: null, ...clearNetworkAnalysis(state) });
     },
 
     removeHistoryEntry: (index) => {
@@ -796,7 +796,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       const history = state.history.filter((_, idx) => idx !== index);
       const losResult = recomputeSelectedHistory(history, state);
       const activeSnapshot = snapshotForSelectedHistory(history, state, requestGeneration);
-      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, multiLoading: false, error: null });
+      set({ history, losResult, activeSnapshot, loading: false, inFlightOrigin: null, error: null, ...clearNetworkAnalysis(state) });
     },
 
     beginTerrainTransition: () => {
@@ -849,6 +849,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
     deployCurrentRadar: () => {
       const state = get();
+      if (state.terrainTransitioning) return;
       const {
         selectedRadarId, radarPosition, deployedRadars,
         rangeMinOverride, rangeMaxOverride,
@@ -858,6 +859,10 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
       if (!selectedRadarId || !radarPosition) {
         set({ error: "Elige un modelo de radar y ubícalo en el terreno antes de calcular." });
+        return;
+      }
+      if (!finiteRadar(radarPosition, overridesFor(state))) {
+        set({ error: INVALID_RADAR_NUMBERS });
         return;
       }
       if (state.scanTimeOverride !== null && !isValidScanTimeMin(state.scanTimeOverride)) { set({ error: SCAN_TIME_RANGE_ERROR }); return; }
@@ -870,10 +875,11 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         return;
       }
 
-      const colorIndex = deployedRadars.length % RADAR_COLORS.length;
-      const color = RADAR_COLORS[colorIndex]!;
+      const usedColors = new Set(deployedRadars.map(radar => radar.color));
+      const color = ANALYSIS_COLORS.find(candidate => !usedColors.has(candidate))
+        ?? ANALYSIS_COLORS[deployedRadars.length % ANALYSIS_COLORS.length]!;
       const newRadar: DeployedRadar = {
-        id: `radar-${Date.now()}`,
+        id: `radar-${Date.now()}-${++deploymentSequence}`,
         modelId: selectedRadarId,
         position: { ...radarPosition },
         color,
@@ -922,6 +928,10 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
         return;
       }
 
+      if (state.deployedRadars.some(r => !finiteRadar(r.position, r))) {
+        set({ error: INVALID_RADAR_NUMBERS, multiLoading: false });
+        return;
+      }
       if (state.deployedRadars.some(r => r.scanTimeMin !== undefined && !isValidScanTimeMin(r.scanTimeMin))) { set({ error: SCAN_TIME_RANGE_ERROR, multiLoading: false }); return; }
       const deployedSnapshot = clearDeployedResults(state.deployedRadars);
       const scans = deployedSnapshot.map(r => { const model = resolveScanProfile(state, r.modelId); return model ? freezeRadarScan(model, r.scanTimeMin ?? null) ?? undefined : undefined; });

@@ -85,6 +85,8 @@ function resetViewerStores() {
   useAnalysisStore.setState({
     radarPosition: null,
     history: [],
+    deployedRadars: [],
+    unifiedLos: null,
     activeSnapshot: null,
     losResult: null,
     terrainKey: null,
@@ -179,6 +181,26 @@ describe("TerrainViewer radar markers", () => {
       terrainEpoch: key.epoch,
     });
   }
+
+  it("shows each network location once and keeps its deployed color before and after the calculation", () => {
+    activateTestTerrain();
+    const deployedRadars = multiSnapshot.radars.map((radar, index) => ({
+      id: radar.radarId, modelId: radar.radarModelId, position: radar.position, color: RADAR_COLORS[index + 1]!,
+    }));
+    useAnalysisStore.setState({ deployedRadars, radarPosition: deployedRadars[1]!.position });
+    render(<TerrainViewer />);
+    const scene = screen.getByTestId("terrain-scene");
+    const colors = (prefix: string) => Array.from(scene.querySelectorAll(`group[name^="radar-${prefix}-"]`))
+      .map(marker => marker.querySelector("meshStandardMaterial")?.getAttribute("color"));
+    expect(colors("deployed")).toEqual(deployedRadars.map(radar => radar.color));
+    expect(scene.querySelector('mesh[name="radar-current-marker"]')).toBeNull();
+    act(() => useAnalysisStore.setState({ activeSnapshot: multiSnapshot, losResult, unifiedLos: losResult }));
+    expect(colors("deployed")).toEqual([]);
+    expect(colors("snapshot")).toEqual(deployedRadars.map(radar => radar.color));
+    act(() => useAnalysisStore.getState().beginTerrainTransition());
+    expect(colors("deployed")).toEqual([]);
+    expect(colors("snapshot")).toEqual([]);
+  });
 
   it("keeps the placed radar and current-epoch history without duplicate or stale markers when no snapshot exists", () => {
     activateTestTerrain();

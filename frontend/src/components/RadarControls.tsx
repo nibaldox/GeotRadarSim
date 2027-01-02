@@ -44,11 +44,11 @@ const EMPTY_DRAFT: CustomRadarDraft = {
 /** Empty or non-numeric text becomes NaN so validation rejects it instead of reading 0. */
 const draftNumber = (text: string): number => (text.trim() === "" ? Number.NaN : Number(text));
 
-export function RadarControls() {
+export function RadarControls({ autoAnalyze = true }: { autoAnalyze?: boolean } = {}) {
   const radars = useAnalysisStore((s) => s.radars);
   const selectedRadarId = useAnalysisStore((s) => s.selectedRadarId);
   const radarPosition = useAnalysisStore((s) => s.radarPosition);
-  const terrainTransitioning = useAnalysisStore((s) => s.terrainTransitioning);
+  const configurationLocked = useAnalysisStore((s) => s.terrainTransitioning || s.multiLoading);
   const loadRadars = useAnalysisStore((s) => s.loadRadars);
   const selectRadar = useAnalysisStore((s) => s.selectRadar);
   const rangeMinOverride = useAnalysisStore((s) => s.rangeMinOverride);
@@ -96,21 +96,22 @@ export function RadarControls() {
   }, [radarPosition]);
 
   const handleApplyPosition = useCallback(async () => {
-    if (useAnalysisStore.getState().terrainTransitioning) return;
+    const { terrainTransitioning, multiLoading } = useAnalysisStore.getState();
+    if (terrainTransitioning || multiLoading || useTerrainStore.getState().loading) return;
     if (!inputX || !inputY || !inputZ) return;
     
     const x = Number(inputX);
     const y = Number(inputY);
     const z = Number(inputZ);
     
-    if (isNaN(x) || isNaN(y) || isNaN(z)) return;
+    if (![x, y, z].every(Number.isFinite)) return;
     
     setRadarPosition({ x, y, z });
     
-    if (terrainMetadata) {
+    if (autoAnalyze && terrainMetadata) {
       await runAnalysis(terrainMetadata.terrain_id);
     }
-  }, [inputX, inputY, inputZ, terrainMetadata, setRadarPosition, runAnalysis]);
+  }, [autoAnalyze, inputX, inputY, inputZ, terrainMetadata, setRadarPosition, runAnalysis]);
 
   useEffect(() => {
     if (radars.length === 0) {
@@ -200,7 +201,7 @@ export function RadarControls() {
     <Section id="radar" title="Radar" summary={summary} defaultOpen storageKey="geotradar-collapse-radar">
       <div className="panel-fields">
         <label className="cs-label" htmlFor="radar-select">Modelo de radar</label>
-        <select id="radar-select" aria-label="Modelo de radar" className="select-box" value={selectedRadarId ?? ""} onChange={(e) => selectRadar(e.target.value || null)} disabled={terrainTransitioning}>
+        <select id="radar-select" aria-label="Modelo de radar" className="select-box" value={selectedRadarId ?? ""} onChange={(e) => selectRadar(e.target.value || null)} disabled={configurationLocked}>
           <option value="">Elige un modelo</option>
           {builtinRadars.map((r) => <option key={r.model_id} value={r.model_id}>{r.display_name}</option>)}
           {customRadars.length > 0 && <optgroup label="Personalizados">
@@ -208,27 +209,27 @@ export function RadarControls() {
           </optgroup>}
         </select>
         <div className="panel-custom-actions">
-          <button type="button" className="btn-compact" aria-expanded={customOpen} aria-controls="custom-radar-form" onClick={() => (customOpen ? handleCancelCustom() : setCustomOpen(true))} disabled={terrainTransitioning}>Radar personalizado</button>
-          {selectedIsCustom && <button type="button" className="btn-compact" onClick={handleRemoveCustom} disabled={terrainTransitioning}>Eliminar perfil</button>}
+          <button type="button" className="btn-compact" aria-expanded={customOpen} aria-controls="custom-radar-form" onClick={() => (customOpen ? handleCancelCustom() : setCustomOpen(true))} disabled={configurationLocked}>Radar personalizado</button>
+          {selectedIsCustom && <button type="button" className="btn-compact" onClick={handleRemoveCustom} disabled={configurationLocked}>Eliminar perfil</button>}
         </div>
         {removeError && <span className="panel-custom-error" role="alert" title={removeError}>{removeError}</span>}
         {customOpen && <div id="custom-radar-form" className="panel-custom-form" role="group" aria-label="Nuevo radar personalizado">
           <div className="panel-custom-grid field-row">
-            <label htmlFor="custom-radar-name">Nombre<input id="custom-radar-name" type="text" className="select-box" maxLength={40} value={draft.name} onChange={(e) => updateDraft("name", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-manufacturer">Fabricante<input id="custom-radar-manufacturer" type="text" className="select-box" maxLength={40} placeholder="Perfil local" value={draft.manufacturer} onChange={(e) => updateDraft("manufacturer", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-range-min">Rango mín (m)<input id="custom-radar-range-min" type="number" className="select-box" value={draft.minRangeM} onChange={(e) => updateDraft("minRangeM", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-range-max">Rango máx (m)<input id="custom-radar-range-max" type="number" className="select-box" value={draft.maxRangeM} onChange={(e) => updateDraft("maxRangeM", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-el-min">Elev. mín (°)<input id="custom-radar-el-min" type="number" className="select-box" value={draft.elMinDeg} onChange={(e) => updateDraft("elMinDeg", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-el-max">Elev. máx (°)<input id="custom-radar-el-max" type="number" className="select-box" value={draft.elMaxDeg} onChange={(e) => updateDraft("elMaxDeg", e.target.value)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-pattern">Cobertura<select id="custom-radar-pattern" className="select-box" value={draft.pattern} onChange={(e) => updateDraft("pattern", e.target.value)} disabled={terrainTransitioning}>
+            <label htmlFor="custom-radar-name">Nombre<input id="custom-radar-name" type="text" className="select-box" maxLength={40} value={draft.name} onChange={(e) => updateDraft("name", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-manufacturer">Fabricante<input id="custom-radar-manufacturer" type="text" className="select-box" maxLength={40} placeholder="Perfil local" value={draft.manufacturer} onChange={(e) => updateDraft("manufacturer", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-range-min">Rango mín (m)<input id="custom-radar-range-min" type="number" className="select-box" value={draft.minRangeM} onChange={(e) => updateDraft("minRangeM", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-range-max">Rango máx (m)<input id="custom-radar-range-max" type="number" className="select-box" value={draft.maxRangeM} onChange={(e) => updateDraft("maxRangeM", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-el-min">Elev. mín (°)<input id="custom-radar-el-min" type="number" className="select-box" value={draft.elMinDeg} onChange={(e) => updateDraft("elMinDeg", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-el-max">Elev. máx (°)<input id="custom-radar-el-max" type="number" className="select-box" value={draft.elMaxDeg} onChange={(e) => updateDraft("elMaxDeg", e.target.value)} disabled={configurationLocked} /></label>
+            <label htmlFor="custom-radar-pattern">Cobertura<select id="custom-radar-pattern" className="select-box" value={draft.pattern} onChange={(e) => updateDraft("pattern", e.target.value)} disabled={configurationLocked}>
               <option value="SAR360">360°</option>
               <option value="RAR">Sector</option>
             </select></label>
-            <label htmlFor="custom-radar-aperture">Apertura (°)<input id="custom-radar-aperture" type="number" className="select-box" value={draft.apertureDeg} onChange={(e) => updateDraft("apertureDeg", e.target.value)} disabled={draft.pattern !== "RAR" || terrainTransitioning} /></label>
-            <label htmlFor="custom-radar-scan-time">Tiempo de escaneo (min)<input id="custom-radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" value={draft.scanTimeMin} onChange={(e) => updateDraft("scanTimeMin", e.target.value)} disabled={terrainTransitioning} /></label>
+            <label htmlFor="custom-radar-aperture">Apertura (°)<input id="custom-radar-aperture" type="number" className="select-box" value={draft.apertureDeg} onChange={(e) => updateDraft("apertureDeg", e.target.value)} disabled={draft.pattern !== "RAR" || configurationLocked} /></label>
+            <label htmlFor="custom-radar-scan-time">Tiempo de escaneo (min)<input id="custom-radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" value={draft.scanTimeMin} onChange={(e) => updateDraft("scanTimeMin", e.target.value)} disabled={configurationLocked} /></label>
           </div>
           <div className="panel-custom-actions">
-            <button type="button" className="btn-compact" onClick={handleSaveCustom} disabled={terrainTransitioning}>Guardar</button>
+            <button type="button" className="btn-compact" onClick={handleSaveCustom} disabled={configurationLocked}>Guardar</button>
             <button type="button" className="btn-compact" onClick={handleCancelCustom}>Cancelar</button>
           </div>
           {customError && <span className="panel-custom-error" role="alert" title={customError}>{customError}</span>}
@@ -236,21 +237,21 @@ export function RadarControls() {
         {selectedRadar && <Section id="radar-params" title="Parámetros" summary={adjustedCount === 0 ? "de fábrica" : `${adjustedCount} ${adjustedCount === 1 ? "ajustado" : "ajustados"}`} defaultOpen={false} storageKey="geotradar-collapse-radar-params">
           <div className="panel-muted">Fábrica: rango {selectedRadar.min_range_m}–{selectedRadar.max_range_m} m, apertura {factoryWidth}°{factorySector?.centerDeg != null ? ` (azimut ${factorySector.centerDeg}°)` : ""}{selectedRadar.h_beam_width_deg !== factoryWidth ? ` · haz ${selectedRadar.h_beam_width_deg}°` : ""} · Escáner: {selectedRadar.scan_pattern} · barrido completo en {formatScanMinutes(profileScanTimeMin(selectedRadar))} min</div>
           <div className="panel-overrides field-row">
-            <label htmlFor="radar-range-min">Rango mín (m)<input id="radar-range-min" type="number" className="select-box" placeholder={String(selectedRadar.min_range_m)} value={rangeMinOverride ?? ""} onChange={(e) => setRangeOverrides(e.target.value ? Number(e.target.value) : null, rangeMaxOverride)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-range-max">Rango máx (m)<input id="radar-range-max" type="number" className="select-box" placeholder={String(selectedRadar.max_range_m)} value={rangeMaxOverride ?? ""} onChange={(e) => setRangeOverrides(rangeMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-el-min">Elev. mín (°)<input id="radar-el-min" type="number" className="select-box" placeholder={String(selectedRadar.elevation_min_deg)} value={elMinOverride ?? ""} onChange={(e) => setElevationOverrides(e.target.value ? Number(e.target.value) : null, elMaxOverride)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-el-max">Elev. máx (°)<input id="radar-el-max" type="number" className="select-box" placeholder={String(selectedRadar.elevation_max_deg)} value={elMaxOverride ?? ""} onChange={(e) => setElevationOverrides(elMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-az-center">Azimut (°)<input id="radar-az-center" type="number" className="select-box" placeholder={String(factoryCenter)} value={azCenterOverride ?? ""} onChange={(e) => setAzimuthOverrides(e.target.value ? Number(e.target.value) : null, azWidthOverride)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-az-width">Apertura (°)<input id="radar-az-width" type="number" className="select-box" placeholder={String(factoryWidth)} value={azWidthOverride ?? ""} onChange={(e) => setAzimuthOverrides(azCenterOverride, e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
-            <label htmlFor="radar-scan-time">Tiempo de escaneo (min)<input id="radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" placeholder={formatScanMinutes(profileScanTimeMin(selectedRadar))} value={scanTimeOverride ?? ""} onChange={(e) => setScanTimeOverride(e.target.value ? Number(e.target.value) : null)} disabled={terrainTransitioning} /></label>
+            <label htmlFor="radar-range-min">Rango mín (m)<input id="radar-range-min" type="number" className="select-box" placeholder={String(selectedRadar.min_range_m)} value={rangeMinOverride ?? ""} onChange={(e) => setRangeOverrides(e.target.value ? Number(e.target.value) : null, rangeMaxOverride)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-range-max">Rango máx (m)<input id="radar-range-max" type="number" className="select-box" placeholder={String(selectedRadar.max_range_m)} value={rangeMaxOverride ?? ""} onChange={(e) => setRangeOverrides(rangeMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-el-min">Elev. mín (°)<input id="radar-el-min" type="number" className="select-box" placeholder={String(selectedRadar.elevation_min_deg)} value={elMinOverride ?? ""} onChange={(e) => setElevationOverrides(e.target.value ? Number(e.target.value) : null, elMaxOverride)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-el-max">Elev. máx (°)<input id="radar-el-max" type="number" className="select-box" placeholder={String(selectedRadar.elevation_max_deg)} value={elMaxOverride ?? ""} onChange={(e) => setElevationOverrides(elMinOverride, e.target.value ? Number(e.target.value) : null)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-az-center">Azimut (°)<input id="radar-az-center" type="number" className="select-box" placeholder={String(factoryCenter)} value={azCenterOverride ?? ""} onChange={(e) => setAzimuthOverrides(e.target.value ? Number(e.target.value) : null, azWidthOverride)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-az-width">Apertura (°)<input id="radar-az-width" type="number" className="select-box" placeholder={String(factoryWidth)} value={azWidthOverride ?? ""} onChange={(e) => setAzimuthOverrides(azCenterOverride, e.target.value ? Number(e.target.value) : null)} disabled={configurationLocked} /></label>
+            <label htmlFor="radar-scan-time">Tiempo de escaneo (min)<input id="radar-scan-time" type="number" min="0.1" max="60" step="0.1" className="select-box" placeholder={formatScanMinutes(profileScanTimeMin(selectedRadar))} value={scanTimeOverride ?? ""} onChange={(e) => setScanTimeOverride(e.target.value ? Number(e.target.value) : null)} disabled={configurationLocked} /></label>
           </div>
         </Section>}
         <span className="cs-label">Posición</span>
         <div className="panel-position field-row">
-          <label htmlFor="radar-coord-x">E<input id="radar-coord-x" type="number" step="0.1" className="select-box" placeholder="Este" value={inputX} onChange={(e) => setInputX(e.target.value)} disabled={terrainTransitioning} /></label>
-          <label htmlFor="radar-coord-y">N<input id="radar-coord-y" type="number" step="0.1" className="select-box" placeholder="Norte" value={inputY} onChange={(e) => setInputY(e.target.value)} disabled={terrainTransitioning} /></label>
-          <label htmlFor="radar-coord-z">Cota<input id="radar-coord-z" type="number" step="0.1" className="select-box" placeholder="Cota" value={inputZ} onChange={(e) => setInputZ(e.target.value)} disabled={terrainTransitioning} /></label>
-          <button className="btn-compact" onClick={handleApplyPosition} disabled={!inputX || !inputY || !inputZ || !selectedRadarId || terrainTransitioning}>Aplicar</button>
+          <label htmlFor="radar-coord-x">E<input id="radar-coord-x" type="number" step="0.1" className="select-box" placeholder="Este" value={inputX} onChange={(e) => setInputX(e.target.value)} disabled={configurationLocked} /></label>
+          <label htmlFor="radar-coord-y">N<input id="radar-coord-y" type="number" step="0.1" className="select-box" placeholder="Norte" value={inputY} onChange={(e) => setInputY(e.target.value)} disabled={configurationLocked} /></label>
+          <label htmlFor="radar-coord-z">Cota<input id="radar-coord-z" type="number" step="0.1" className="select-box" placeholder="Cota" value={inputZ} onChange={(e) => setInputZ(e.target.value)} disabled={configurationLocked} /></label>
+          <button className="btn-compact" onClick={handleApplyPosition} disabled={!inputX || !inputY || !inputZ || !selectedRadarId || configurationLocked}>Aplicar</button>
         </div>
         {!radarPosition && <span className="panel-muted">Haz clic en el terreno con «Agregar radar» para ubicarlo.</span>}
       </div>

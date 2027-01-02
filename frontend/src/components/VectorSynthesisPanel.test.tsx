@@ -25,6 +25,8 @@ beforeEach(() => {
   useVectorStore.getState().reset();
   useAnalysisStore.setState({
     terrainKey,
+    unifiedLos: null,
+    losResult: null,
     terrainTransitioning: false,
     history: [{
       timestamp: "panel-entry",
@@ -47,6 +49,16 @@ beforeEach(() => {
 });
 
 describe("VectorSynthesisPanel", () => {
+  it("clarifies how to use sensitivity while displaying a deployed network", () => {
+    const network = useAnalysisStore.getState().history[0]!.result;
+    useAnalysisStore.setState({ history: [], unifiedLos: network, losResult: network });
+    localStorage.setItem("geotradar-collapse-vector", "false");
+    render(<VectorSynthesisPanel />);
+    expect(screen.getByText(/La red muestra incidencia superficial/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sin radares seleccionados/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Calcular mapa de sensibilidad/i })).not.toBeInTheDocument();
+  });
+
   it("empieza plegada y muestra los controles al abrirla", () => {
     render(<VectorSynthesisPanel />);
     const heading = screen.getByRole("button", { name: /Sensibilidad 3D/i });

@@ -13,7 +13,8 @@ import { OrbitControls, GizmoHelper, GizmoViewport } from "@react-three/drei";
 import * as THREE from "three";
 import { getTerrainExtent, getMinElevation } from "../utils/terrain";
 import { useTerrainStore } from "../store/terrainStore";
-import { useAnalysisStore, RADAR_COLORS } from "../store/analysisStore";
+import { useAnalysisStore } from "../store/analysisStore";
+import { radarMarkerColor, useSnapshotColors } from "../hooks/useGlobalQuality";
 import { useVectorStore } from "../store/vectorStore";
 import { useQualityPolicyStore } from "../store/qualityPolicyStore";
 import { formatBandRange } from "../utils/qualityMetrics";
@@ -23,7 +24,7 @@ import { AoiOverlay } from "./AoiOverlay";
 import { useAoiStore } from "../store/aoiStore";
 import type { Point3D } from "../types/api";
 import type { TerrainKey } from "../store/analysisStore";
-import { entryIdentity, radarColor } from "../utils/analysisIdentity";
+import { entryIdentity } from "../utils/analysisIdentity";
 import { LOCAL_NORTH, VIEWER_AXIS_LABELS } from "../utils/localFrame";
 import { CameraPresetCoordinator, type PresetControls } from "./cameraPreset";
 import { PlanMarkers } from "./PlanMarkers";
@@ -270,9 +271,11 @@ const positionKey = (position: Point3D): string =>
 const isFinitePosition = (position: Point3D): boolean =>
   Number.isFinite(position.x) && Number.isFinite(position.y) && Number.isFinite(position.z);
 
-/** The visible analysis snapshot is authoritative; fallback markers are placement/history only. */
+/** The visible analysis takes precedence over the network being assembled. */
 function RadarMarkers() {
   const radarPosition = useAnalysisStore((s) => s.radarPosition);
+  const deployedRadars = useAnalysisStore((s) => s.deployedRadars);
+  const snapshotColors = useSnapshotColors();
   const history = useAnalysisStore((s) => s.history);
   const activeSnapshot = useAnalysisStore((s) => s.activeSnapshot);
   const losResult = useAnalysisStore((s) => s.losResult);
@@ -315,13 +318,22 @@ function RadarMarkers() {
           key: `${radar.radarId}-${index}`,
           name: `radar-snapshot-${radar.radarId}`,
           position: radar.position,
-          color: radarColor(activeSnapshot, index, RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444"),
+          color: snapshotColors[index] ?? radarMarkerColor(index),
           kind: "analysis",
         });
       });
       return resolved;
     }
 
+    for (const radar of deployedRadars) {
+      addMarker({
+        key: radar.id,
+        name: `radar-deployed-${radar.id}`,
+        position: radar.position,
+        color: radar.color,
+        kind: "analysis",
+      });
+    }
     if (radarPosition) {
       addMarker({
         key: "placed-radar",
@@ -342,12 +354,12 @@ function RadarMarkers() {
         key: `history-${entry.timestamp}-${index}`,
         name: `radar-history-${entry.timestamp}-${index}`,
         position: entry.position,
-        color: entryIdentity(entry)?.color ?? (RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444"),
+        color: entryIdentity(entry)?.color ?? radarMarkerColor(index),
         kind: "analysis",
       });
     });
     return resolved;
-  }, [activeSnapshot, currentTerrainKey, history, metadata, radarPosition, snapshotIsVisible, terrainMatches]);
+  }, [activeSnapshot, currentTerrainKey, deployedRadars, history, metadata, radarPosition, snapshotColors, snapshotIsVisible, terrainMatches]);
 
   if (!metadata || markers.length === 0) return null;
   const bounds = metadata.bounds;

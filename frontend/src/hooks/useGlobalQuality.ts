@@ -38,6 +38,18 @@ export const metricForMode = (mode: "QUALITY" | "SENSITIVITY"): QualityMetric =>
 export const radarMarkerColor = (index: number): string =>
   RADAR_COLORS[index % RADAR_COLORS.length] || "#ff4444";
 
+/** A deployed radar keeps its color when a preceding radar is removed. */
+export function useSnapshotColors(): string[] {
+  const snapshot = useAnalysisStore(s => s.activeSnapshot);
+  const network = useAnalysisStore(s => s.unifiedLos && s.unifiedLos === s.losResult ? s.deployedRadars : null);
+  return useMemo(() => snapshot?.radars.map((radar, index) => {
+    const deployed = network?.[index];
+    return deployed && deployed.id === radar.radarId
+      ? deployed.color
+      : radarColor(snapshot, index, radarMarkerColor(index));
+  }) ?? [], [snapshot, network]);
+}
+
 // ─── Shared single-entry caches (identity-keyed, no logic of their own) ─────
 
 interface CacheSlot<T> { deps: readonly unknown[]; value: T }
@@ -223,10 +235,8 @@ export function useGlobalQuality(): GlobalQuality {
     // Drop individual LOS references as soon as the selection is no longer current.
     scanSlot.current = null;
   }
-  const radarColors = useMemo(
-    () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarColor(activeSnapshot, index, radarMarkerColor(index))) : []),
-    [summary, activeSnapshot],
-  );
+  const snapshotColors = useSnapshotColors();
+  const radarColors = summary ? snapshotColors : [];
   const radarLabels = useMemo(
     () => (summary && activeSnapshot ? activeSnapshot.radars.map((_, index) => radarLabel(activeSnapshot, index)) : []),
     [summary, activeSnapshot],
