@@ -9,6 +9,7 @@ import { useAnalysisStore } from "../store/analysisStore";
 
 // Mock the API client
 vi.mock("../services/api", () => ({
+  selectLOSBatchConcurrency: vi.fn((requests: unknown[]) => requests.length),
   runLOSAnalysis: vi.fn(),
   listRadars: vi.fn(),
   getRadar: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("../services/api", () => ({
   cancelLOSAnalysis: vi.fn(),
 }));
 
-import { runLOSAnalysis, listRadars, getLOSJob, releaseLOSJob, cancelLOSAnalysis } from "../services/api";
+import { selectLOSBatchConcurrency, runLOSAnalysis, listRadars, getLOSJob, releaseLOSJob, cancelLOSAnalysis } from "../services/api";
 import type { RadarConfig, LOSResponse, JobResponse } from "../types/api";
 
 beforeEach(() => {
@@ -209,10 +210,9 @@ describe("useAnalysisStore — runAnalysis", () => {
     });
 
     vi.useFakeTimers();
-    useAnalysisStore.getState().runAnalysis("terrain-1");
-    // Advance timers so setTimeout fires
-    vi.advanceTimersByTime(1100);
-    await vi.runAllTimersAsync();
+    await useAnalysisStore.getState().runAnalysis("terrain-1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
 
     expect(runLOSAnalysis).toHaveBeenCalledWith({
@@ -220,7 +220,7 @@ describe("useAnalysisStore — runAnalysis", () => {
       radar_position: { x: 100, y: 100, z: 5 },
       radar_model_id: "groundprobe-ssr-fx",
     });
-    expect(getLOSJob).toHaveBeenCalledWith("job-1");
+    expect(getLOSJob).toHaveBeenCalledWith("job-1", { waitForCompletion: true });
 
     const state = useAnalysisStore.getState();
     expect(state.losResult).toEqual(sampleLOS);
@@ -366,6 +366,66 @@ describe("useAnalysisStore — Multi-Radar actions", () => {
     expect(state.unifiedLos).toBeNull();
   });
 
+  const deployThree = () => useAnalysisStore.setState({
+    deployedRadars: [1, 2, 3].map(x => ({
+      id: "radar-" + x, modelId: sampleRadar.model_id, position: { x, y: 10, z: 1 }, color: "#ff4444",
+    })),
+  });
+
+  it("stops a partitioned batch immediately on cancellation without starting queued radars", async () => {
+    deployThree();
+    vi.mocked(selectLOSBatchConcurrency).mockReturnValueOnce(1);
+    vi.mocked(runLOSAnalysis).mockResolvedValueOnce({ job_id: "one", status: "PENDING" });
+    const first = deferred<Awaited<ReturnType<typeof getLOSJob>>>();
+    vi.mocked(getLOSJob).mockReturnValueOnce(first.promise);
+    const run = useAnalysisStore.getState().runMultiAnalysis("t");
+    await Promise.resolve();
+    expect(runLOSAnalysis).toHaveBeenCalledWith(expect.any(Object), { parallel: true });
+    useAnalysisStore.getState().cancelAnalysis();
+    first.resolve({ job_id: "one", status: "COMPLETED", created_at: "now", result: sampleLOS });
+    await run;
+    expect(runLOSAnalysis).toHaveBeenCalledTimes(1);
+    expect(cancelLOSAnalysis).toHaveBeenCalledWith("one");
+    expect(useAnalysisStore.getState()).toMatchObject({ multiLoading: false, unifiedLos: null, activeSnapshot: null });
+  });
+
+  it("retains deployment order when a second independent worker finishes two jobs before the first", async () => {
+    vi.useFakeTimers();
+    deployThree();
+    vi.mocked(selectLOSBatchConcurrency).mockReturnValueOnce(2);
+    const first = deferred<Awaited<ReturnType<typeof getLOSJob>>>();
+    vi.mocked(runLOSAnalysis).mockImplementation(async req => ({ job_id: String(req.radar_position.x), status: "PENDING" }));
+    vi.mocked(getLOSJob).mockImplementation(async job_id => job_id === "1" ? first.promise : {
+      job_id, status: "COMPLETED", created_at: "now", result: { ...sampleLOS, coverage_pct: Number(job_id) },
+    });
+    const run = useAnalysisStore.getState().runMultiAnalysis("t");
+    expect(runLOSAnalysis).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runLOSAnalysis).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(runLOSAnalysis).mock.calls.every(([, options]) => options?.parallel === false)).toBe(true);
+    expect(useAnalysisStore.getState().unifiedLos).toBeNull();
+    first.resolve({ job_id: "1", status: "COMPLETED", created_at: "now", result: { ...sampleLOS, coverage_pct: 1 } });
+    await run;
+    expect(useAnalysisStore.getState().activeSnapshot?.sourceAnalysisIds).toEqual(["1", "2", "3"]);
+    expect(useAnalysisStore.getState().deployedRadars.map(r => r.result?.coverage_pct)).toEqual([1, 2, 3]);
+  });
+
+  it("cancels a late submission and skips queued radars after another worker fails", async () => {
+    deployThree();
+    vi.mocked(selectLOSBatchConcurrency).mockReturnValueOnce(2);
+    const late = deferred<JobResponse>();
+    vi.mocked(runLOSAnalysis)
+      .mockResolvedValueOnce({ job_id: "one", status: "PENDING" })
+      .mockReturnValueOnce(late.promise);
+    vi.mocked(getLOSJob).mockResolvedValueOnce({ job_id: "one", status: "FAILED", created_at: "now", error: "failure" });
+    await useAnalysisStore.getState().runMultiAnalysis("t");
+    late.resolve({ job_id: "late", status: "PENDING" });
+    await Promise.resolve();
+    expect(cancelLOSAnalysis).toHaveBeenCalledWith("late");
+    expect(runLOSAnalysis).toHaveBeenCalledTimes(2);
+    expect(useAnalysisStore.getState()).toMatchObject({ error: "failure", multiLoading: false, unifiedLos: null });
+  });
+
   it("runs multi-radar analysis and merges results", async () => {
     const terrainId = "test-terrain";
     const radar1 = { id: "radar-1", modelId: "groundprobe-ssr-fx", position: { x: 10, y: 20, z: 3 }, color: "#ff4444" };
@@ -423,11 +483,8 @@ describe("useAnalysisStore — Multi-Radar actions", () => {
       .mockImplementationOnce(assertMultiResultsStored);
 
     vi.useFakeTimers();
-    useAnalysisStore.getState().runMultiAnalysis(terrainId);
-    
-    // Trigger polling checks
-    vi.advanceTimersByTime(1100);
-    await vi.runAllTimersAsync();
+    await useAnalysisStore.getState().runMultiAnalysis(terrainId);
+    expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
 
     const state = useAnalysisStore.getState();
@@ -542,7 +599,7 @@ describe("useAnalysisStore — stale request protection", () => {
     activate(1);
     await useAnalysisStore.getState().runAnalysis("terrain-same-id");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(getLOSJob).toHaveBeenCalledWith("job-old");
+    expect(getLOSJob).toHaveBeenCalledWith("job-old", { waitForCompletion: true });
 
     useAnalysisStore.getState().beginTerrainTransition();
     expect(cancelLOSAnalysis).toHaveBeenCalledWith("job-old");
@@ -680,7 +737,7 @@ describe("useAnalysisStore — cancelAnalysis", () => {
     activateForCancel();
     const run = useAnalysisStore.getState().runAnalysis("terrain-cancel");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(getLOSJob).toHaveBeenCalledWith("job-cancel");
+    expect(getLOSJob).toHaveBeenCalledWith("job-cancel", { waitForCompletion: true });
     expect(useAnalysisStore.getState().loading).toBe(true);
 
     useAnalysisStore.getState().cancelAnalysis();
@@ -739,8 +796,8 @@ describe("useAnalysisStore — cancelAnalysis", () => {
 
     const run = useAnalysisStore.getState().runMultiAnalysis("terrain-cancel");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(getLOSJob).toHaveBeenCalledWith("job-multi-1");
-    expect(getLOSJob).toHaveBeenCalledWith("job-multi-2");
+    expect(getLOSJob).toHaveBeenCalledWith("job-multi-1", { waitForCompletion: true });
+    expect(getLOSJob).toHaveBeenCalledWith("job-multi-2", { waitForCompletion: true });
     expect(useAnalysisStore.getState().multiLoading).toBe(true);
 
     useAnalysisStore.getState().cancelAnalysis();

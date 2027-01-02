@@ -3,7 +3,7 @@ import { useAnalysisStore } from "./analysisStore";
 import { getLOSJob, runLOSAnalysis } from "../services/api";
 import type { LOSResponse } from "../types/api";
 
-vi.mock("../services/api", () => ({ runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), releaseLOSJob: vi.fn(), cancelLOSAnalysis: vi.fn() }));
+vi.mock("../services/api", () => ({ selectLOSBatchConcurrency: (requests: unknown[]) => requests.length, runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), releaseLOSJob: vi.fn(), cancelLOSAnalysis: vi.fn() }));
 
 const result: LOSResponse = { shadow_grid: [[false]], cell_states: new Uint8Array([5]), grid_rows: 1, grid_cols: 1, resolution: 1, coverage_polygon: [], coverage_pct: 100, completeness_pct: 100, visible_area_m2: 1, shadow_zones: [] };
 const colors = ["#ff4444", "#44aaff", "#44ff88", "#ffaa00", "#cc44ff", "#ff88cc", "#00ffcc", "#ffff44", "#008877", "#777700"];
@@ -94,6 +94,7 @@ describe("identidad del historial", () => {
     Object.defineProperty(hostile, "coverage_pct", { get() { throw new Error("resultado hostil"); } });
     vi.mocked(getLOSJob).mockImplementationOnce(async job_id => ({ job_id, status: "COMPLETED", created_at: "now", result: hostile }));
     await publish();
+    expect(useAnalysisStore.getState()).toMatchObject({ loading: false, error: "resultado hostil" });
     expect(identities().map(x => x?.number)).toEqual([1]);
     await publish();
     expect(identities().map(x => x?.number)).toEqual([2, 1]);

@@ -1807,6 +1807,21 @@ describe("LOS worker watchdog", () => {
     return { job, worker: MockWorker.instances[0]!, terrain };
   }
 
+  it("delivers completion to all subscribers, including a late reader, even if released before resumption", async () => {
+    const { job, worker } = await startStalledLOSJob();
+    const wait = () => getLOSJob(job.job_id, { waitForCompletion: true });
+    const first = wait();
+    const second = wait();
+    expect(await getLOSJob(job.job_id)).toMatchObject({ status: "PENDING" });
+    worker.onmessage?.({ data: watchdogLosResult } as MessageEvent);
+    const late = wait();
+    releaseLOSJob(job.job_id);
+    await expect(wait()).rejects.toThrow("No se encontró el trabajo.");
+    for (const result of await Promise.all([first, second, late])) {
+      expect(result).toMatchObject({ status: "COMPLETED", result: watchdogLosResult });
+    }
+  });
+
   it("arms a 125000ms watchdog while a LOS job is pending and does not fire before the deadline", async () => {
     const { job } = await startStalledLOSJob();
 
@@ -1823,9 +1838,10 @@ describe("LOS worker watchdog", () => {
     const terrainB = await generateSynthetic({ size_x: 4, size_y: 4, depth: 1, resolution: 2 });
     activateTerrain(terrainB.terrain_id);
 
+    const waiting = getLOSJob(job.job_id, { waitForCompletion: true });
     vi.advanceTimersByTime(125000);
 
-    const status = await getLOSJob(job.job_id);
+    const status = await waiting;
     expect(status.status).toBe("FAILED");
     expect(status.error).toMatch(/125\s*segundos/i);
     expect(status.error).toMatch(/intente/i);
@@ -1858,7 +1874,9 @@ describe("LOS worker watchdog", () => {
     const { job, worker } = await startStalledLOSJob();
 
     vi.advanceTimersByTime(1); // flush the no-op mock delivery timer
+    const waiting = getLOSJob(job.job_id, { waitForCompletion: true });
     cancelLOSAnalysis(job.job_id);
+    expect(await waiting).toMatchObject({ status: "FAILED", error: expect.stringContaining("cancelado") });
     expect(vi.getTimerCount()).toBe(0);
 
     vi.advanceTimersByTime(125000);
@@ -1873,8 +1891,9 @@ describe("LOS worker watchdog", () => {
   it("clears the watchdog when the worker reports an error so the timer cannot overwrite it", async () => {
     MockWorker.mockResponses.push({ error: "worker failed" });
     const { job } = await startStalledLOSJob();
-
+    const waiting = getLOSJob(job.job_id, { waitForCompletion: true });
     vi.advanceTimersByTime(1);
+    expect(await waiting).toMatchObject({ status: "FAILED", error: "worker failed" });
 
     expect(await getLOSJob(job.job_id)).toMatchObject({ status: "FAILED", error: "worker failed" });
     expect(vi.getTimerCount()).toBe(0);
@@ -1887,6 +1906,7 @@ describe("LOS worker watchdog", () => {
   it("clears the watchdog when postMessage fails synchronously", async () => {
     MockWorker.postMessageError = new Error("postMessage unavailable");
     const { job, worker } = await startStalledLOSJob();
+    expect(await getLOSJob(job.job_id, { waitForCompletion: true })).toMatchObject({ status: "FAILED" });
 
     expect(await getLOSJob(job.job_id)).toMatchObject({ status: "FAILED", error: "postMessage unavailable" });
     expect(vi.getTimerCount()).toBe(0);

@@ -9,8 +9,9 @@ import type { PlanEvaluationState } from "./planStore";
 import { useAnalysisStore } from "./analysisStore";
 import { useQualityPolicyStore } from "./qualityPolicyStore";
 import { useTerrainStore } from "./terrainStore";
+import { evaluatePlanPeriod } from "../services/planEvaluation";
 import { setLOSPerformanceMode } from "../services/losPerformance";
-import { createPlanPeriodTerrain } from "../utils/planCalc";
+import { createPlanPeriodTerrain, planEvaluationKey } from "../utils/planCalc";
 import type { PlanWorkerRequest } from "../workers/planWorker";
 import type { Plan, PlanPeriodId, PlanPeriodTerrain, PlanPlacement, PlanRadar } from "../types/plan";
 
@@ -176,6 +177,49 @@ describe("R4 y R5 · `total` de la evaluación con la cola", () => {
     expect(keysOf()).toEqual(["P1", "P2"]);
   });
 
+  it.each([
+    ["evaluatePeriod", "max"], ["selectPeriod", "eco"], ["viewPeriod", "auto"],
+  ] as const)("%s usa el modo %s y cierra el coordinador al terminar el período", async (action, mode) => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 24, deviceMemory: 8 });
+    setLOSPerformanceMode(mode);
+    seed(1, 2, true);
+
+    const pending = store()[action]("P1");
+    const coordinator = await workerAt(0);
+    expect(coordinator.requests[0]).toMatchObject({ periodId: "P1", performanceMode: mode });
+    coordinator.progress(1, 2);
+    expect(store().evaluation).toMatchObject({ periodId: "P1", done: 1, total: 2 });
+    coordinator.finish();
+    await pending;
+    await waitIdle();
+    expect(coordinator.terminated).toBe(true);
+    expect(keysOf()).toEqual(["P1"]);
+
+    useQualityPolicyStore.getState().setPolicy({ mediumMin: 0.5, highMin: 0.8 });
+    await store().evaluatePeriod("P1");
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(keysOf()).toEqual(["P1"]);
+  });
+
+  it("una evaluación directa como la de los mapas del PDF usa el modo guardado y cierra su coordinador", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 24, deviceMemory: 8 });
+    setLOSPerformanceMode("eco");
+    seed(1, 1, true);
+    const { plan, terrains } = store();
+    const terrain = terrains.get("P1")!;
+    const { mediumMin, highMin } = useQualityPolicyStore.getState().policy;
+    const policy = { mediumMin, highMin };
+    const pending = evaluatePlanPeriod({
+      plan: plan!, periodId: "P1", terrain, policy, metric: "INCIDENCE",
+      currentKey: () => planEvaluationKey(plan!, "P1", terrain, policy, "INCIDENCE"),
+    });
+    const worker = await workerAt(0);
+    expect(worker.requests[0]).toMatchObject({ periodId: "P1", performanceMode: "eco" });
+    worker.finish();
+    expect((await pending)?.result.operationalCount).toBe(1);
+    expect(worker.terminated).toBe(true);
+  });
+
   it("usa la preferencia de rendimiento y cambia de DEM en el mismo coordinador durante Calcular todos", async () => {
     vi.stubGlobal("navigator", { hardwareConcurrency: 24, deviceMemory: 8 });
     setLOSPerformanceMode("max");
@@ -217,5 +261,24 @@ describe("R4 y R5 · `total` de la evaluación con la cola", () => {
     setLOSPerformanceMode("eco");
     await store().evaluateAll();
     expect(FakeWorker.instances).toHaveLength(2);
+  });
+
+  it("cancela el coordinador entre períodos, antes de poder iniciar otra corrida", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 24, deviceMemory: 8 });
+    setLOSPerformanceMode("max");
+    seed(2, 2, true);
+    const first = store().evaluatePeriod("P1");
+    const coordinator = await workerAt(0);
+    expect(coordinator.requests[0]?.performanceMode).toBe("max");
+    coordinator.finish();
+    // El Worker ya envió «done». Solo el store puede cerrar el coordinador de la cola en este punto.
+    store().cancelEvaluation();
+    expect(coordinator.terminated).toBe(true);
+    const second = store().selectPeriod("P2");
+    const replacement = await workerAt(1);
+    replacement.finish();
+    await Promise.all([first, second]);
+    expect(keysOf()).toEqual(["P2"]);
+    expect(replacement.terminated).toBe(true);
   });
 });

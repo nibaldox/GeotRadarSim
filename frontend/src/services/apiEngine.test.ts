@@ -3,7 +3,8 @@
  * Only the connection is tested here; validation and the watchdog are covered by api.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cancelLOSAnalysis, cancelSensitivityAnalysis, generateSynthetic, releaseTerrain, runLOSAnalysis, runSensitivityAnalysis } from "./api";
+import { cancelLOSAnalysis, cancelSensitivityAnalysis, generateSynthetic, releaseTerrain, selectLOSBatchConcurrency, runLOSAnalysis, runSensitivityAnalysis } from "./api";
+import { LOS_PERFORMANCE_STORAGE_KEY } from "./losPerformance";
 import { COMPUTE_ENGINE_STORAGE_KEY } from "./computeEngine";
 import { clearLocalTerrainCache, saveLocalTerrain } from "./localDataStore";
 import { LOSCellState, type SensitivityObservation } from "../types/api";
@@ -105,5 +106,36 @@ describe("api.ts compute-engine connection", () => {
     window.history.replaceState(null, "", "/GeotRadarSim/?engine=ts");
     expect(await postedLOSEngine()).toBe("ts");
     expect(await postedSensitivityEngine()).toBe("ts");
+  });
+});
+
+describe("viewer LOS batch scheduling", () => {
+  async function syntheticRequest() {
+    const terrain = await generateSynthetic({ size_x: 300, size_y: 300, depth: 1, resolution: 1 });
+    return {
+      terrain_id: terrain.terrain_id,
+      radar_position: { x: 150, y: 150, z: 5 },
+      radar_model_id: "groundprobe-ssr-fx",
+    };
+  }
+
+  it("uses one coordinator if any WASM radar merits partitions, accounting for range and sector overrides", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
+    const radar = await syntheticRequest();
+    const short = { ...radar, range_max_m: 60 };
+    const narrow = { ...radar, az_center_deg: 180, az_width_deg: 3 };
+    expect(selectLOSBatchConcurrency([short, narrow])).toBe(2);
+    expect(selectLOSBatchConcurrency([short, radar])).toBe(1);
+    localStorage.setItem(COMPUTE_ENGINE_STORAGE_KEY, "ts");
+    expect(selectLOSBatchConcurrency([radar, radar])).toBe(2);
+    releaseTerrain(radar.terrain_id);
+  });
+
+  it.each([["auto", 8], ["eco", 2], ["max", 12]] as const)("caps independent jobs in %s mode", async (mode, expected) => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
+    localStorage.setItem(LOS_PERFORMANCE_STORAGE_KEY, mode);
+    const short = { ...await syntheticRequest(), range_max_m: 60 };
+    expect(selectLOSBatchConcurrency(Array(20).fill(short))).toBe(expected);
+    releaseTerrain(short.terrain_id);
   });
 });

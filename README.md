@@ -78,10 +78,13 @@ dialog suggests a resolution that fits, and a binary STL is read faster than an 
 ### LOS calculation performance
 
 Go to **Análisis → Ajustes → Rendimiento LOS** (Analysis → Settings → LOS performance) to adjust parallelism for
-line-of-sight calculations in WebAssembly. Your browser saves the choice for analyses and plan calculations.
-In an analysis batch, each radar uses one worker. The plan can split a radar's line-of-sight calculation across workers
-when you click **Calcular todos** or as it calculates the first period on loading **Plan de ejemplo**.
-**Calcular todos** calculates the periods in order. PDF and CSV exports use it to calculate any pending figures.
+line-of-sight calculations in WebAssembly. Your browser saves the choice for analyses and plan calculations. When a
+viewer calculation can split a radar's work across multiple workers, its batch processes the radars in order. Other
+viewer workloads can analyze several radars at once, using one worker per radar.
+
+The plan can split a radar's calculation when you click **Calcular** (compute), select or view a period, click
+**Calcular todos** (compute all) or load **Plan de ejemplo** (example plan). The plan processes one period and one
+radar at a time. PDF and CSV exports use **Calcular todos** to calculate pending figures.
 
 - **Automático** (Automatic, default) adjusts the worker count to the device and the size of the calculation.
 - **Ahorro de recursos** (Resource saving) uses up to 2 calculation workers to reduce CPU and memory use.

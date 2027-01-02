@@ -43,6 +43,7 @@ import type { TerrainWorkerInput, TerrainWorkerMessage, TerrainWorkerOutput, Ter
 import type { LOSWorkerInput, LOSWorkerOutput, LOSWorkerRequest } from "../workers/losWorker";
 import type { SensitivityWorkerInput, SensitivityWorkerOutput } from "../workers/vectorWorker";
 import { getComputeEngineSelection } from "./computeEngine";
+import { losWorkerBudget, selectLOSPartitionCount } from "../utils/losParallelPolicy";
 import { getLOSPerformanceMode } from "./losPerformance";
 import { createModuleWorker } from "./moduleWorker";
 import { acquireReusableLOSWorker, claimLOSParallelCoordinator, keepLOSWorkerIdle, resetLOSWorkerReuse, terminateLOSWorker } from "./losWorkerReuse";
@@ -459,22 +460,7 @@ export function releaseTerrain(terrainId: string): void {
 // Analysis endpoints
 // ────────────────────────────────────────────
 
-export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boolean }): Promise<JobResponse> {
-  const terrain = getLocalTerrain(req.terrain_id);
-  if (!terrain) throw new Error("No hay terreno cargado.");
-
-  const metadataRows = terrain.metadata.grid_rows;
-  const metadataCols = terrain.metadata.grid_cols;
-  validateTerrainGridDimensions(metadataRows, metadataCols, "Terrain");
-  validateTerrainResolution(terrain.metadata.resolution, "Terrain");
-  const gridRows = terrain.grid.length;
-  const gridCols = terrain.grid[0]?.length ?? 0;
-  validateTerrainGridDimensions(gridRows, gridCols, "Terrain");
-  if (gridRows !== metadataRows || gridCols !== metadataCols ||
-      terrain.grid.some((row) => !Array.isArray(row) || row.length !== gridCols)) {
-    throw new RangeError("Las dimensiones de la malla del terreno no coinciden con los metadatos.");
-  }
-
+function effectiveLOSRadar(req: LOSRequest): RadarConfig {
   const radar = resolveRadar(req.radar_model_id);
   if (!radar) throw new Error("No se encontró el modelo de radar.");
 
@@ -494,6 +480,60 @@ export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boo
     effectiveRadar.scan_pattern = "RAR"; // Azimuth overrides use the RAR path; null range remains full-circle.
   }
 
+  return effectiveRadar;
+}
+
+/** A costly WASM batch reuses one coordinator and its resident terrain. Otherwise
+ * run independent single-worker jobs within the same hardware and mode budget. */
+export function selectLOSBatchConcurrency(requests: readonly LOSRequest[]): number {
+  if (requests.length < 2) return 1;
+  const terrain = getLocalTerrain(requests[0]!.terrain_id);
+  if (!terrain) throw new Error("No hay terreno cargado.");
+  const { grid_rows: rows, grid_cols: cols, bounds, resolution } = terrain.metadata;
+  const mode = getLOSPerformanceMode();
+  const budget = losWorkerBudget(rows * cols, mode);
+  if (budget > 1 && getComputeEngineSelection().engine === "wasm") {
+    for (const req of requests) {
+      const radar = effectiveLOSRadar(req);
+      const { x, y, z } = req.radar_position;
+      const az = radar.scan_pattern === "SAR360" ? null : radar.azimuth_range_deg;
+      const partitions = selectLOSPartitionCount(
+        [rows, cols, bounds.min_x, bounds.min_y, resolution],
+        [x, y, z, radar.min_range_m, radar.max_range_m, radar.elevation_min_deg, radar.elevation_max_deg,
+          !!az, az?.[0] ?? NaN, az?.[1] ?? NaN],
+        mode,
+      );
+      if (partitions > 1) return 1;
+    }
+  }
+  return Math.min(requests.length, budget);
+}
+
+const losCompletions = new Map<string, Set<(job: JobStatusResponse) => void>>();
+
+function notifyLOSCompletion(job: JobStatusResponse): void {
+  const listeners = losCompletions.get(job.job_id);
+  losCompletions.delete(job.job_id);
+  listeners?.forEach(resolve => resolve(job));
+}
+
+export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boolean }): Promise<JobResponse> {
+  const terrain = getLocalTerrain(req.terrain_id);
+  if (!terrain) throw new Error("No hay terreno cargado.");
+
+  const metadataRows = terrain.metadata.grid_rows;
+  const metadataCols = terrain.metadata.grid_cols;
+  validateTerrainGridDimensions(metadataRows, metadataCols, "Terrain");
+  validateTerrainResolution(terrain.metadata.resolution, "Terrain");
+  const gridRows = terrain.grid.length;
+  const gridCols = terrain.grid[0]?.length ?? 0;
+  validateTerrainGridDimensions(gridRows, gridCols, "Terrain");
+  if (gridRows !== metadataRows || gridCols !== metadataCols ||
+      terrain.grid.some((row) => !Array.isArray(row) || row.length !== gridCols)) {
+    throw new RangeError("Las dimensiones de la malla del terreno no coinciden con los metadatos.");
+  }
+
+  const effectiveRadar = effectiveLOSRadar(req);
   const jobId = `los-job-${Date.now().toString(16)}-${nextLOSJobSequence++}`;
   const createdAt = new Date().toISOString();
   losJobIds.add(jobId);
@@ -507,10 +547,14 @@ export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boo
     engine_explicit: selection.explicit,
   } satisfies Pick<LOSWorkerInput, "radar_position" | "radar_config" | "engine" | "engine_explicit">;
   jobTerrainLeaseReleases.set(jobId, acquireLocalTerrainLease(req.terrain_id));
+  const complete = (job: JobStatusResponse) => {
+    jobStore.set(jobId, job);
+    releaseJobTerrainLease(jobId);
+    notifyLOSCompletion(job);
+  };
   const markFailed = (error: string) => {
     if (!losJobIds.has(jobId) || jobStore.get(jobId)?.status !== "PENDING") return;
-    jobStore.set(jobId, { job_id: jobId, status: "FAILED", error, created_at: createdAt });
-    releaseJobTerrainLease(jobId);
+    complete({ job_id: jobId, status: "FAILED", error, created_at: createdAt });
   };
 
   // Arm the watchdog around the whole active worker lifetime. Every terminal
@@ -576,13 +620,12 @@ export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boo
             resultData.shadow_grid = shadow_grid;
             resultData.quality_grid = quality_grid;
           }
-          jobStore.set(jobId, {
+          complete({
             job_id: jobId,
             status: "COMPLETED",
             result: resultData,
             created_at: createdAt
           });
-          releaseJobTerrainLease(jobId);
           keepWorker = matchesJob && confirmsTerrain && getLocalTerrain(req.terrain_id) === terrain;
         }
       } catch (error) {
@@ -613,10 +656,18 @@ export async function runLOSAnalysis(req: LOSRequest, options?: { parallel?: boo
   return { job_id: jobId, status: synchronousFailure ? "FAILED" : "PENDING" };
 }
 
-export async function getLOSJob(jobId: string): Promise<JobStatusResponse> {
+/** Immediate status by default (also used for sensitivity). LOS consumers may
+ * subscribe atomically: no await separates the status check and registration. */
+export async function getLOSJob(jobId: string, options?: { waitForCompletion?: boolean }): Promise<JobStatusResponse> {
   const job = jobStore.get(jobId);
   if (!job) throw new Error("No se encontró el trabajo.");
-  return job;
+  if (!options?.waitForCompletion || job.status !== "PENDING") return job;
+  if (!losJobIds.has(jobId)) throw new Error("El trabajo no corresponde a un análisis LOS.");
+  return new Promise(resolve => {
+    const listeners = losCompletions.get(jobId) ?? new Set();
+    listeners.add(resolve);
+    losCompletions.set(jobId, listeners);
+  });
 }
 
 /** Release a terminal LOS job after its result or failure has been consumed. */
@@ -632,10 +683,14 @@ export function releaseLOSJob(jobId: string): void {
 /** Cancel an obsolete LOS job and discard any eventual worker message. */
 export function cancelLOSAnalysis(jobId: string): void {
   if (!losJobIds.has(jobId)) return;
+  const job = jobStore.get(jobId);
   losJobIds.delete(jobId);
   jobStore.delete(jobId);
   releaseJobTerrainLease(jobId);
   terminateLOSJobWorker(jobId);
+  if (job?.status === "PENDING") {
+    notifyLOSCompletion({ ...job, status: "FAILED", error: "El análisis LOS fue cancelado." });
+  }
 }
 
 // ────────────────────────────────────────────

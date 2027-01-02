@@ -216,7 +216,7 @@ describe("removeCustomRadar", () => {
     const run = useAnalysisStore.getState().runAnalysis("t-custom");
     job.resolve({ job_id: "job-late", status: "PENDING" });
     await vi.advanceTimersByTimeAsync(1100);
-    expect(getLOSJob).toHaveBeenCalledWith("job-late");
+    expect(getLOSJob).toHaveBeenCalledWith("job-late", { waitForCompletion: true });
     expect(useAnalysisStore.getState().loading).toBe(true);
 
     expect(useAnalysisStore.getState().removeCustomRadar(modelId).ok).toBe(true);

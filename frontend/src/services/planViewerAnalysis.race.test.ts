@@ -1,6 +1,5 @@
 /**
- * Paquete V · carreras de «Analizar en el visor» (DESIGN §14.9 V1–V6, V8, V9). Temporizadores falsos para el sondeo de 1 s
- * del store; cada prueba parte de un historial vacío (`resetStores`).
+ * Paquete V · carreras de «Analizar en el visor» (DESIGN §14.9 V1–V6, V8, V9). Cada prueba parte de un historial vacío (`resetStores`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,7 +95,7 @@ function installApi(): void {
     const req = jobs.get(id)!;
     const hook = behavior.at.get(Number(id.split("-").pop()));
     if (hook) { behavior.at.delete(Number(id.split("-").pop())); hook(); }
-    if (behavior.hang) return { job_id: id, status: "PENDING", created_at: "now" };
+    if (behavior.hang) return new Promise<never>(() => {});
     if (behavior.failAt !== null && Number(id.split("-").pop()) === behavior.failAt) {
       return { job_id: id, status: "FAILED", created_at: "now", error: "falló el LOS" };
     }

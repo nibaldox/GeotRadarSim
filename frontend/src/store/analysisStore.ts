@@ -15,6 +15,7 @@ import {
   getRadarCatalog as apiGetRadarCatalog,
   getBuiltinRadars as apiGetBuiltinRadars,
   getLOSJob,
+  selectLOSBatchConcurrency,
 } from "../services/api";
 import { resetLOSWorkerReuse } from "../services/losWorkerReuse";
 import { CUSTOM_RADAR_NOT_FOUND_ERROR, deleteCustomRadar, isCustomRadarId, saveCustomRadar } from "../services/customRadars";
@@ -455,20 +456,18 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           return;
         }
 
-        const poll = async () => {
-          if (!isCurrentSingleRequest(requestId, snapshot)) {
-            cancelRequestLOSJobs(requestId);
-            finish(requestId, { status: "superseded", analysisId: null, error: null });
-            return;
-          }
+        // runAnalysis resolves on submission. Only runAnalysisAndWait waits for publication.
+        const publishWhenComplete = async () => {
           try {
-            const statusResp = await getLOSJob(jobResp.job_id);
+            const statusResp = await getLOSJob(jobResp.job_id, { waitForCompletion: true });
             if (!isCurrentSingleRequest(requestId, snapshot)) {
               cancelRequestLOSJobs(requestId);
               finish(requestId, { status: "superseded", analysisId: null, error: null });
               return;
             }
-            if (statusResp.status === "COMPLETED" && statusResp.result) {
+            const result: LOSResponse | undefined = statusResp.result;
+            if (statusResp.status === "COMPLETED" && result) {
+              const coveragePct = result.coverage_pct;
               let published = false;
               try { set((state) => {
                 if (requestId !== requestGeneration || !snapshotIsCurrent(state, snapshot)) return {};
@@ -492,9 +491,9 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                 const entry: HistoryEntry = {
                   ...(resolve ? { origin: "agent" as const } : {}),
                   position: { ...snapshot.position },
-                  coveragePct: statusResp.result.coverage_pct,
+                  coveragePct,
                   timestamp: new Date().toLocaleTimeString(),
-                  result: statusResp.result,
+                  result,
                   radarId: snapshot.radarId,
                   selected: true,
                   terrain_id: snapshot.terrainKey.terrain_id,
@@ -504,7 +503,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                 lastHistoryNumber = identity.number;
                 published = true;
                 return {
-                  losResult: statusResp.result,
+                  losResult: result,
                   activeSnapshot: analysisSnapshot,
                   loading: false,
                   inFlightOrigin: null,
@@ -515,37 +514,36 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
                 finish(requestId, published ? { status: "published", analysisId: jobResp.job_id, error: null } : { status: "superseded", analysisId: null, error: null });
                 settleLOSJob(requestId, jobResp.job_id, !published);
               }
-            } else if (statusResp.status === "FAILED") {
-              if (!isCurrentSingleRequest(requestId, snapshot)) {
-                cancelRequestLOSJobs(requestId);
-                finish(requestId, { status: "superseded", analysisId: null, error: null });
-                return;
-              }
-              set({ error: statusResp.error || "El análisis falló.", loading: false, inFlightOrigin: null, losResult: null });
-              settleLOSJob(requestId, jobResp.job_id, false);
-              finish(requestId, { status: "failed", analysisId: null, error: statusResp.error || "El análisis falló." });
             } else {
-              setTimeout(resolve ? () => { void poll().catch(err => finish(requestId, { status: "failed", analysisId: null, error: err instanceof Error ? err.message : "Error desconocido." })); } : poll, 1000);
+              const error = statusResp.error || "El análisis falló.";
+              try {
+                set({ error, loading: false, inFlightOrigin: null, losResult: null });
+              } finally {
+                settleLOSJob(requestId, jobResp.job_id, false);
+                finish(requestId, { status: "failed", analysisId: null, error });
+              }
             }
           } catch (err) {
-            if (resolve && get().activeSnapshot?.analysisId === jobResp.job_id) return;
+            if (!trackedLOSJobs.get(requestId)?.has(jobResp.job_id)) return;
             if (!isCurrentSingleRequest(requestId, snapshot)) {
               cancelRequestLOSJobs(requestId);
               finish(requestId, { status: "superseded", analysisId: null, error: null });
               return;
             }
-            set({
-              error: err instanceof Error ? err.message : "Error al consultar el estado del trabajo.",
-              loading: false,
-              inFlightOrigin: null,
-            });
-            cancelRequestLOSJobs(requestId);
-            finish(requestId, { status: "failed", analysisId: null, error: err instanceof Error ? err.message : "Error al consultar el estado del trabajo." });
+            const error = err instanceof Error ? err.message : "Error al recibir el resultado del trabajo.";
+            try {
+              set({ error, loading: false, inFlightOrigin: null });
+            } finally {
+              cancelRequestLOSJobs(requestId);
+              finish(requestId, { status: "failed", analysisId: null, error });
+            }
           }
         };
 
-        if (isCurrentSingleRequest(requestId, snapshot)) setTimeout(resolve ? () => { void poll().catch(err => finish(requestId, { status: "failed", analysisId: null, error: err instanceof Error ? err.message : "Error desconocido." })); } : poll, 1000);
-        else { cancelRequestLOSJobs(requestId); finish(requestId, { status: "superseded", analysisId: null, error: null }); }
+        void publishWhenComplete().catch(err => {
+          // A subscriber may have thrown after the state was already applied.
+          finish(requestId, { status: "failed", analysisId: null, error: err instanceof Error ? err.message : "Error desconocido." });
+        });
       } catch (err) {
         if (!isCurrentSingleRequest(requestId, snapshot)) { finish(requestId, { status: "superseded", analysisId: null, error: null }); return; }
         set({
@@ -727,7 +725,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
       // are preserved and the shared loadRadars catalog fetch is left alone
       // (the UI hides the control while the radar catalog is loading).
       if (!state.loading && !state.multiLoading) return;
-      // advanceRequestGeneration fences every pending single/multi poll and
+      // advanceRequestGeneration fences every pending single/multi completion and
       // terminates all tracked LOS jobs via cancelLOSAnalysis; jobs created
       // afterwards settle stale and get cancelled on arrival. A pending
       // `runAnalysisAndWait` learns that the USER cancelled (R4 WP4B-10).
@@ -942,61 +940,51 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
 
       const snapshotIsCurrent = () => isCurrentMultiRequest(requestId, terrainKey, deployedSnapshot);
       try {
-        const jobs = await Promise.all(deployedSnapshot.map(async (radar) => {
-          const job = await apiRunLOS({
-            terrain_id: terrainKey.terrain_id,
-            radar_position: { ...radar.position },
-            radar_model_id: radar.modelId,
-            range_min_m: radar.rangeMin,
-            range_max_m: radar.rangeMax,
-            el_min_deg: radar.elMin,
-            el_max_deg: radar.elMax,
-            az_center_deg: radar.azCenter,
-            az_width_deg: radar.azWidth,
-          }, { parallel: deployedSnapshot.length === 1 });
-          trackLOSJob(requestId, job.job_id);
-          if (!snapshotIsCurrent()) settleLOSJob(requestId, job.job_id, true);
-          return job;
+        const requests = deployedSnapshot.map(radar => ({
+          terrain_id: terrainKey.terrain_id,
+          radar_position: { ...radar.position },
+          radar_model_id: radar.modelId,
+          range_min_m: radar.rangeMin,
+          range_max_m: radar.rangeMax,
+          el_min_deg: radar.elMin,
+          el_max_deg: radar.elMax,
+          az_center_deg: radar.azCenter,
+          az_width_deg: radar.azWidth,
         }));
+        const concurrency = selectLOSBatchConcurrency(requests);
+        const jobIds = new Array<string>(requests.length);
+        const completedResults = new Array<LOSResponse>(requests.length);
+        let next = 0;
+        let stopped = false;
+        const runQueue = async () => {
+          try {
+            while (!stopped && snapshotIsCurrent() && next < requests.length) {
+              const index = next++;
+              const { job_id } = await apiRunLOS(requests[index]!, { parallel: concurrency === 1 });
+              trackLOSJob(requestId, job_id);
+              if (stopped || !snapshotIsCurrent()) {
+                settleLOSJob(requestId, job_id, true);
+                return;
+              }
+              const response = await getLOSJob(job_id, { waitForCompletion: true });
+              if (stopped || !snapshotIsCurrent()) return;
+              if (response.status !== "COMPLETED" || !response.result) {
+                throw new Error(response.error || "El análisis falló.");
+              }
+              jobIds[index] = job_id;
+              completedResults[index] = response.result;
+            }
+          } catch (err) {
+            // Fence pending submissions and prevent dispatch of queued radars.
+            stopped = true;
+            throw err;
+          }
+        };
+        await Promise.all(Array.from({ length: concurrency }, runQueue));
         if (!snapshotIsCurrent()) {
           cancelRequestLOSJobs(requestId);
           return;
         }
-
-        const pollJob = (jobId: string): Promise<LOSResponse | null> =>
-          new Promise((resolve, reject) => {
-            const check = async () => {
-              if (!snapshotIsCurrent()) {
-                cancelRequestLOSJobs(requestId);
-                resolve(null);
-                return;
-              }
-              try {
-                const response = await getLOSJob(jobId);
-                if (!snapshotIsCurrent()) {
-                  cancelRequestLOSJobs(requestId);
-                  resolve(null);
-                  return;
-                }
-                if (response.status === "COMPLETED" && response.result) resolve(response.result);
-                else if (response.status === "FAILED") reject(new Error(response.error ?? "El análisis falló."));
-                else setTimeout(check, 1000);
-              } catch (err) {
-                if (!snapshotIsCurrent()) {
-                  cancelRequestLOSJobs(requestId);
-                  resolve(null);
-                } else reject(err);
-              }
-            };
-            setTimeout(check, 1000);
-          });
-
-        const results = await Promise.all(jobs.map((job) => pollJob(job.job_id)));
-        if (!snapshotIsCurrent() || results.some((result) => result === null)) {
-          cancelRequestLOSJobs(requestId);
-          return;
-        }
-        const completedResults = results as LOSResponse[];
         const unified = mergeResults(completedResults);
         if (!snapshotIsCurrent()) {
           cancelRequestLOSJobs(requestId);
@@ -1024,7 +1012,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
               azWidth: radar.azWidth ?? null,
             },
           })),
-          jobs.map((job) => job.job_id),
+          jobIds,
           requestId,
         );
         let published = false;
@@ -1048,12 +1036,12 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => {
           cancelRequestLOSJobs(requestId);
           return;
         }
+        cancelRequestLOSJobs(requestId);
         set({
           error: err instanceof Error ? err.message : "El análisis múltiple falló.",
           multiLoading: false,
           inFlightOrigin: null,
         });
-        cancelRequestLOSJobs(requestId);
       }
     },
   };

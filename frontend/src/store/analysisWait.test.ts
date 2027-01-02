@@ -27,7 +27,6 @@ describe("agent store hooks", () => {
     vi.mocked(runLOSAnalysis).mockResolvedValue({ job_id: "a", status: "PENDING" });
     vi.mocked(getLOSJob).mockResolvedValue({ job_id: "a", status: "COMPLETED", result: los, created_at: "now" });
     const promise = useAnalysisStore.getState().runAnalysisAndWait("t");
-    await vi.advanceTimersByTimeAsync(1000);
     expect(await promise).toEqual({ status: "published", analysisId: "a", error: null, terrainId: "t", epoch: 1 });
     expect(useAnalysisStore.getState().history[0]?.origin).toBe("agent");
   });

@@ -39,7 +39,7 @@ function terminateWorker(worker: Worker): void {
   revokeModuleWorkerBootstrap(worker);
 }
 
-/** Una corrida de varios períodos puede reutilizar el coordinador y sus módulos WASM. */
+/** Captura el modo de la corrida y permite reutilizar el coordinador mientras avanza su cola. */
 export class PlanEvaluationBatch {
   readonly performanceMode = getLOSPerformanceMode();
   private worker?: Worker;
@@ -192,6 +192,7 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
   });
   const reused = los.size;
   return new Promise((resolve, reject) => {
+    let batch = input.batch;
     let worker: Worker | undefined;
     let coordinator: Worker | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -199,7 +200,7 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
     const stop = (completed: boolean): void => {
       clearTimeout(timer);
       if (worker && worker !== coordinator) terminateWorker(worker);
-      if (!completed) input.batch?.dispose();
+      if (!completed || !input.batch) batch?.dispose();
       if (active?.cancel === cancel) active = null;
     };
     const cancel = (): void => {
@@ -269,7 +270,8 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
       const { rows, cols, bounds, resolution } = terrain.ref;
       const grid: LOSGridArgs = [rows, cols, bounds.min_x, bounds.min_y, resolution];
       const createWorker = input.workerFactory ?? (() => createModuleWorker(workerUrl));
-      coordinator = input.batch?.coordinator(grid, missing, createWorker);
+      batch ??= new PlanEvaluationBatch();
+      coordinator = batch.coordinator(grid, missing, createWorker);
       worker = coordinator ?? createWorker();
       worker.onerror = () => fail(new Error("No se pudo calcular el plan."));
       worker.onmessageerror = () => fail(new Error("No se pudo recibir el cálculo del plan."));
@@ -282,7 +284,7 @@ export function evaluatePlanPeriod(input: PlanEvaluationInput): Promise<PlanEval
       const values = flattenGridForWasm(terrain.grid);
       const request: PlanWorkerRequest = {
         type: "evaluate", runId, periodId, values, rows, cols, min_x: bounds.min_x, min_y: bounds.min_y,
-        resolution, jobs: missing, performanceMode: coordinator ? input.batch?.performanceMode : undefined,
+        resolution, jobs: missing, performanceMode: coordinator ? batch.performanceMode : undefined,
       };
       arm();
       worker.postMessage(request, [values.buffer]);

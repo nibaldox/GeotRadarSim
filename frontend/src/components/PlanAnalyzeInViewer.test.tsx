@@ -103,7 +103,8 @@ function installApi(): void {
     const req = jobs.get(id)!;
     const hook = behavior.onFirstPoll;
     if (hook) { behavior.onFirstPoll = null; hook(); }
-    if (behavior.hang) return { job_id: id, status: "PENDING", created_at: "now" };
+    if (behavior.hang) return new Promise<never>(() => {});
+    await new Promise(resolve => setTimeout(resolve, 1000));
     if (behavior.failAt !== null && Number(id.split("-").pop()) === behavior.failAt) {
       return { job_id: id, status: "FAILED", created_at: "now", error: "falló el LOS" };
     }
@@ -112,7 +113,7 @@ function installApi(): void {
   }) as unknown as typeof api.getLOSJob);
 }
 
-/** Avanza los temporizadores falsos (sondeo de 1 s del store) dentro de `act`. */
+/** Avanza los temporizadores falsos (1 s por respuesta del worker simulado) dentro de `act`. */
 async function tick(ms = 1100): Promise<void> {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 }

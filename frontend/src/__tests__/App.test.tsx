@@ -290,7 +290,7 @@ it("shows a FAILED polling response as a visible analysis alert", async () => {
     await vi.advanceTimersByTimeAsync(1000);
   });
 
-  expect(getLOSJob).toHaveBeenCalledWith("job-poll-failed");
+  expect(getLOSJob).toHaveBeenCalledWith("job-poll-failed", { waitForCompletion: true });
   expect(screen.getByRole("alert")).toHaveTextContent("polling reported a worker failure");
   vi.useRealTimers();
 });

@@ -7,7 +7,7 @@ import { useVectorStore as V } from "./vectorStore";
 import { cancelLOSAnalysis, getLOSJob, runLOSAnalysis, runSensitivityAnalysis } from "../services/api";
 
 vi.mock("../services/api", () => ({
-  runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), cancelLOSAnalysis: vi.fn(), releaseLOSJob: vi.fn(),
+  selectLOSBatchConcurrency: (requests: unknown[]) => requests.length, runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), cancelLOSAnalysis: vi.fn(), releaseLOSJob: vi.fn(),
   runSensitivityAnalysis: vi.fn(), cancelSensitivityAnalysis: vi.fn(), releaseSensitivityJob: vi.fn(),
 }));
 
@@ -24,6 +24,12 @@ function track(p: Promise<AnalysisOutcome>) {
 }
 let jobSeq = 0;
 
+// Keep a simulated Worker in flight until the test advances the clock.
+async function workerReply(id: string) {
+  await new Promise(resolve => setTimeout(resolve, 10));
+  return { job_id: id, status: "COMPLETED" as const, created_at: "now", result: los() };
+}
+
 beforeEach(() => {
   vi.useFakeTimers(); vi.resetAllMocks(); jobSeq = 0;
   V.getState().reset();
@@ -32,7 +38,7 @@ beforeEach(() => {
   vi.mocked(runLOSAnalysis).mockImplementation(async () => ({ job_id: `j${++jobSeq}`, status: "PENDING" }));
   vi.mocked(getLOSJob).mockImplementation(async id => id.startsWith("s")
     ? { job_id: id, status: "COMPLETED", created_at: "now", result: sensResult(["a1"]) } as never
-    : { job_id: id, status: "COMPLETED", created_at: "now", result: los() });
+    : workerReply(id));
 });
 afterEach(() => { V.getState().reset(); A.getState().beginTerrainTransition(); A.getState().activateTerrain({ terrain_id: "t", epoch: 99 }); vi.useRealTimers(); });
 
@@ -40,21 +46,21 @@ async function publishAgent() { const p = A.getState().runAnalysisAndWait("t"); 
 
 describe("C3 · WP1A-3/WP1B-2 oyente que lanza", () => {
   it("LOS: lanza una vez al publicar → published, resultado visible, sin rechazo", async () => {
-    const box = track(A.getState().runAnalysisAndWait("t")); await vi.advanceTimersByTimeAsync(0);
+    const box = track(A.getState().runAnalysisAndWait("t"));
     let n = 0; const off = A.subscribe(s => { if (s.losResult && n++ === 0) throw new Error("boom"); });
     await vi.advanceTimersByTimeAsync(1000); off();
     expect(box.value).toMatchObject({ status: "published", analysisId: "j1" });
     expect(A.getState().activeSnapshot?.analysisId).toBe("j1"); expect(A.getState().inFlightOrigin).toBeNull();
   });
   it("LOS: lanza siempre → published una vez, sin rechazo no manejado", async () => {
-    const box = track(A.getState().runAnalysisAndWait("t")); await vi.advanceTimersByTimeAsync(0);
+    const box = track(A.getState().runAnalysisAndWait("t"));
     const off = A.subscribe(s => { if (s.losResult) throw new Error("boom always"); });
     await vi.advanceTimersByTimeAsync(5000); for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0); off();
     expect(box.value).toMatchObject({ status: "published" }); expect(box.count).toBe(1);
   });
   it("LOS: lanza en el set de FAILED → failed, resuelve, sin rechazo", async () => {
     vi.mocked(getLOSJob).mockResolvedValue({ job_id: "j1", status: "FAILED", error: "bad", created_at: "now" });
-    const box = track(A.getState().runAnalysisAndWait("t")); await vi.advanceTimersByTimeAsync(0);
+    const box = track(A.getState().runAnalysisAndWait("t"));
     const off = A.subscribe(s => { if (s.error) throw new Error("boom on error"); });
     await vi.advanceTimersByTimeAsync(3000); off();
     console.log(`[C3-failed] outcome=${JSON.stringify(box.value)} inFlight=${A.getState().inFlightOrigin}`);
@@ -156,7 +162,7 @@ describe("C7 · WP1A-7 abort nunca cancela al usuario", () => {
     vi.mocked(runSensitivityAnalysis).mockResolvedValue({ job_id: "s1", status: "PENDING" });
     vi.mocked(getLOSJob).mockImplementation(async id => id.startsWith("s")
       ? { job_id: id, status: "COMPLETED", created_at: "now", result: sensResult(["j1"]) } as never
-      : { job_id: id, status: "PENDING", created_at: "now" } as never);
+      : workerReply(id));
     void V.getState().computeSensitivityMap("t"); await vi.advanceTimersByTimeAsync(250);
     expect(V.getState().sensitivityMap).not.toBeNull();
     const c = new AbortController();
@@ -188,13 +194,12 @@ describe("C8 · inFlightOrigin vuelve a null", () => {
   it.each(exits)("LOS agente y usuario: %s", async (_n, act) => {
     for (const agent of [true, false]) {
       if (agent) void A.getState().runAnalysisAndWait("t"); else void A.getState().runAnalysis("t");
-      await Promise.resolve(); await Promise.resolve();
       expect(A.getState().inFlightOrigin).toBe(agent ? "agent" : "user");
       await act(agent);
       await vi.advanceTimersByTimeAsync(3000);
       expect(A.getState().inFlightOrigin, `agent=${agent}`).toBeNull();
       A.getState().beginTerrainTransition(); A.getState().activateTerrain({ terrain_id: "t", epoch: 1 + jobSeq + 10 });
-      A.getState().setRadarPosition({ x: 1, y: 2, z: 3 }); vi.mocked(getLOSJob).mockImplementation(async id => ({ job_id: id, status: "COMPLETED", created_at: "now", result: los() }));
+      A.getState().setRadarPosition({ x: 1, y: 2, z: 3 }); vi.mocked(getLOSJob).mockImplementation(workerReply);
     }
   });
   it("runLOS rechaza (agente y usuario)", async () => {
@@ -217,7 +222,7 @@ describe("C8 · inFlightOrigin vuelve a null", () => {
     await vi.advanceTimersByTimeAsync(2000); expect(A.getState().inFlightOrigin).toBeNull();
     vi.mocked(getLOSJob).mockResolvedValue({ job_id: "x", status: "FAILED", error: "m", created_at: "now" });
     void A.getState().runMultiAnalysis("t"); await vi.advanceTimersByTimeAsync(2000); expect(A.getState().inFlightOrigin).toBeNull();
-    vi.mocked(getLOSJob).mockResolvedValue({ job_id: "x", status: "PENDING", created_at: "now" } as never);
+    vi.mocked(getLOSJob).mockImplementation(workerReply);
     void A.getState().runMultiAnalysis("t"); await Promise.resolve(); A.getState().cancelAnalysis(); expect(A.getState().inFlightOrigin).toBeNull();
   });
   it("oyente que lanza al arrancar (LOS y sensibilidad)", async () => {

@@ -5,7 +5,7 @@ import type { LOSResponse, RadarConfig } from "../types/api";
 import { deleteCustomRadar, saveCustomRadar } from "../services/customRadars";
 import { runLOSAnalysis, getLOSJob } from "../services/api";
 
-vi.mock("../services/api", () => ({ runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), getRadarCatalog: vi.fn(), getBuiltinRadars: vi.fn(), cancelLOSAnalysis: vi.fn(), releaseLOSJob: vi.fn() }));
+vi.mock("../services/api", () => ({ selectLOSBatchConcurrency: (requests: unknown[]) => requests.length, runLOSAnalysis: vi.fn(), getLOSJob: vi.fn(), listRadars: vi.fn(), getRadarCatalog: vi.fn(), getBuiltinRadars: vi.fn(), cancelLOSAnalysis: vi.fn(), releaseLOSJob: vi.fn() }));
 const profile: RadarConfig = { model_id: "r", display_name: "r", manufacturer: "x", min_range_m: 1, max_range_m: 100, h_beam_width_deg: 150, v_beam_width_deg: 30, elevation_min_deg: -30, elevation_max_deg: 30, scan_pattern: "RAR", azimuth_range_deg: [-75, 75], scan_time_min: 4 };
 const los: LOSResponse = { shadow_grid: [[false]], cell_states: new Uint8Array([5]), grid_rows: 1, grid_cols: 1, resolution: 1, coverage_polygon: [], coverage_pct: 100, completeness_pct: 100, visible_area_m2: 1, shadow_zones: [] };
 let id = 0;

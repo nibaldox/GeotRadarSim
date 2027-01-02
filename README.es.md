@@ -78,10 +78,13 @@ sugiere una resolución que cabe y un STL binario se lee más rápido que uno AS
 ### Rendimiento del cálculo LOS
 
 En **Análisis → Ajustes → Rendimiento LOS** puedes ajustar el paralelismo del cálculo de línea de visión en WebAssembly.
-El navegador guarda la preferencia para los análisis y los cálculos del plan. En un lote de análisis se usa un worker
-por radar. El plan puede repartir el cálculo de línea de visión de un radar entre varios workers al usar **Calcular
-todos** o al calcular el primer período durante la carga del **Plan de ejemplo**. **Calcular todos** calcula los
-períodos en orden. Las exportaciones PDF y CSV lo usan para calcular las cifras que falten.
+El navegador guarda la preferencia para los análisis y los cálculos del plan. Cuando el cálculo en el visor puede
+repartirse entre varios workers por radar, un lote procesa los radares en orden. En las demás cargas del visor se
+pueden analizar varios radares a la vez, con un worker por radar.
+
+El plan puede repartir el cálculo de un radar al presionar **Calcular**, seleccionar o ver un período, usar
+**Calcular todos** o cargar el **Plan de ejemplo**. El plan procesa un período y un radar a la vez. Las exportaciones
+PDF y CSV usan **Calcular todos** para completar las cifras pendientes.
 
 - **Automático** (predeterminado) ajusta el número de hilos al equipo y al tamaño del cálculo.
 - **Ahorro de recursos** usa hasta 2 hilos de cálculo para reducir el uso de CPU y memoria.

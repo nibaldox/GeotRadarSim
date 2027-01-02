@@ -104,7 +104,7 @@ export interface PlanState {
   setMinedThreshold: (meters: number) => void;
   setPeriodArea: (periodId: PlanPeriodId, area: "drawn" | null) => void;
   selectPeriod: (id: PlanPeriodId) => Promise<void>;
-  viewPeriod: (id: PlanPeriodId, initialEvaluation?: boolean) => Promise<void>;
+  viewPeriod: (id: PlanPeriodId) => Promise<void>;
   evaluatePeriod: (id: PlanPeriodId) => Promise<void>;
   evaluateAll: () => Promise<void>;
   cancelEvaluation: () => void;
@@ -138,7 +138,7 @@ interface RunQueue {
   token: number;
   pending: PlanPeriodId[];
   several: boolean;
-  batch?: PlanEvaluationBatch;
+  batch: PlanEvaluationBatch;
   done: Promise<void>;
 }
 let runQueue: RunQueue | null = null;
@@ -364,10 +364,17 @@ export const usePlanStore = create<PlanState>((set, get) => {
     set({ ...extra, plan, terrains, results, error: null });
   };
 
+  const cancelRunEvaluation = (): void => {
+    evalToken++;
+    const previous = runQueue;
+    runQueue = null;
+    cancelPlanEvaluation();
+    previous?.batch.dispose();
+  };
+
   const resetRuntime = (): void => {
     generation++;
-    evalToken++;
-    cancelPlanEvaluation();
+    cancelRunEvaluation();
     retainedPlanLos.clear();
     viewsMemo.clear();
   };
@@ -465,7 +472,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const message = error instanceof Error ? error.message : "No se pudo calcular el plan.";
       set({ evaluation: { ...IDLE, status: "error", runId, message }, error: message });
     } finally {
-      queue.batch?.dispose();
+      queue.batch.dispose();
       if (runQueue === queue) runQueue = null;
       // Toda salida de la corrida dueña deja un estado terminal: nunca `running` tras resolverse la promesa.
       if (!stale() && get().evaluation.status === "running") set({ evaluation: IDLE });
@@ -476,17 +483,17 @@ export const usePlanStore = create<PlanState>((set, get) => {
    * Evalúa los períodos dados, en orden y de a uno (una sola corrida activa en el canal). Con una corrida viva,
    * `auto` se suma a ella; `command` también si no trae nada que la corrida no cubra. Si no, empieza una nueva.
    */
-  const evaluate = (ids: readonly PlanPeriodId[], mode: EvaluateMode, batch = false): Promise<void> => {
+  const evaluate = (ids: readonly PlanPeriodId[], mode: EvaluateMode): Promise<void> => {
     const todo = withoutFigure(ids, mode);
     if (todo.length === 0) return Promise.resolve();
     const joined = joinLiveRun(todo, mode);
     if (joined) return joined;
     const gen = generation;
-    const token = ++evalToken;
+    cancelRunEvaluation();
+    const token = evalToken;
     const several = todo.length > 1;
-    cancelPlanEvaluation();
     const queue: RunQueue = { token, pending: todo.slice(1), several, done: Promise.resolve(),
-      batch: batch ? new PlanEvaluationBatch() : undefined };
+      batch: new PlanEvaluationBatch() };
     runQueue = queue;
     set({ evaluation: { status: "running", runId: `plan-eval-${token}`, done: 0, total: several ? todo.length : 0,
       periodId: todo[0]!, message: null }, error: null });
@@ -659,11 +666,11 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const current = (): boolean => gen === generation && planInstance === instance;
       let viewError: string | null = null;
       if (current() && canViewPeriodWithoutConfirm()) {
-        await get().viewPeriod("P1", true);
+        await get().viewPeriod("P1");
         if (!current()) return;
         if (get().viewed === null) viewError = get().error;
       }
-      await evaluate(["P1"], "command", true);
+      await evaluate(["P1"], "command");
       // `evaluate` limpia el error al empezar: si falló la vista y la evaluación no trajo uno propio, el de la vista queda.
       if (viewError !== null && current() && get().error === null) set({ error: viewError });
     },
@@ -710,8 +717,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const running = state.evaluation.periodId === id;
       let evaluation = running ? IDLE : state.evaluation;
       if (running) {
-        evalToken++;
-        cancelPlanEvaluation();
+        cancelRunEvaluation();
       } else if (runQueue?.token === evalToken) {
         // Un período pendiente de la corrida sale de la cola; la corrida sigue con los restantes.
         const at = runQueue.pending.indexOf(id);
@@ -947,7 +953,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
       return evaluate([id], "auto");
     },
 
-    viewPeriod: async (id, initialEvaluation = false) => {
+    viewPeriod: async (id) => {
       const state = get();
       const terrain = state.terrains.get(id);
       if (!state.plan || !terrain) return fail("Carga el terreno de este período para verlo.");
@@ -971,7 +977,7 @@ export const usePlanStore = create<PlanState>((set, get) => {
         };
         set({ viewed: shown, error: null });
         // La cifra del período se calcula con la misma evaluación que «Calcular»; la cobertura del visor no la espera.
-        void evaluate([id], "auto", initialEvaluation);
+        void evaluate([id], "auto");
       } else {
         set({
           viewed: null,
@@ -982,10 +988,9 @@ export const usePlanStore = create<PlanState>((set, get) => {
     },
 
     evaluatePeriod: (id) => evaluate([id], "command"),
-    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], "command", true),
+    evaluateAll: () => evaluate(get().plan?.periods.map((p) => p.id) ?? [], "command"),
     cancelEvaluation: () => {
-      evalToken++;
-      cancelPlanEvaluation();
+      cancelRunEvaluation();
       set({ evaluation: IDLE });
     },
 
